@@ -6,7 +6,7 @@
 '
 '  Why not point the shortcut straight at start-naota.vbs: that script ALWAYS stops the old
 '  instance first, so clicking the icon a second time would restart the server and kill every
-'  job running in the background. Same rule as "NAOTA.bat", minus the black console window.
+'  job running in the background. Same rule as "NAOAI.bat", minus the black console window.
 '
 '  ASCII only: wscript reads this file with the ANSI codepage.
 ' ============================================

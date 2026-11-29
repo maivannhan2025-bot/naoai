@@ -1,6 +1,6 @@
 #!/bin/bash
 # ============================================================
-# NAOTA.app (the one inside Naota-macOS.dmg) - what a double-click runs.
+# NAOAI.app (the one inside Naota-macOS.dmg) - what a double-click runs.
 #
 # First run (no Naota in ~/Naota yet): opens Terminal on bootstrap.sh, which checks the Mac,
 # installs what is missing and starts Naota. Terminal on purpose: the first install takes
@@ -8,7 +8,7 @@
 # Every run after that: bin/naota-start.sh, which only opens the window when Naota is already
 # up and starts it first when it is not. It never restarts a running server.
 #
-# Unlike the in-repo "NAOTA.app" (which must stay inside the repo folder), this bundle can
+# Unlike the in-repo "NAOAI.app" (which must stay inside the repo folder), this bundle can
 # live in /Applications: it finds Naota through NAOTA_HOME, default ~/Naota.
 # ============================================================
 NAOTA_HOME="${NAOTA_HOME:-$HOME/Naota}"

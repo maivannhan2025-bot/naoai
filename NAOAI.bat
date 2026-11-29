@@ -4,7 +4,7 @@ title NAOTA
 cd /d "%~dp0"
 
 REM ============================================================
-REM  NAOTA - mo nhu mot app tren Windows (ban sao cua "NAOTA.app" ben Mac).
+REM  NAOTA - mo nhu mot app tren Windows (ban sao cua "NAOAI.app" ben Mac).
 REM  Double-click: server tu chay nen (khong cua so den) roi dashboard tu mo
 REM  thanh CUA SO RIENG (Edge/Chrome che do --app: khong thanh dia chi, co o
 REM  rieng tren taskbar). Tu khoi dong cung may: naota-autostart.bat install.

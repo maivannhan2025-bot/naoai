@@ -1,6 +1,6 @@
 #!/bin/bash
 # ============================================================
-# Build dist/Naota-macOS.dmg: "NAOTA.app" plus a shortcut to Applications, so the
+# Build dist/Naota-macOS.dmg: "NAOAI.app" plus a shortcut to Applications, so the
 # person drags the app across like any other Mac app.
 #
 #   bash packaging/macos/build-dmg.sh          # needs macOS (hdiutil)
@@ -18,7 +18,7 @@ HERE="${ROOT}/packaging/macos"
 DIST="${ROOT}/dist"
 VERSION="$(tr -d ' \r\n' < "${ROOT}/VERSION")"
 STAGE="${DIST}/dmg-stage"
-APP="${STAGE}/NAOTA.app"
+APP="${STAGE}/NAOAI.app"
 
 rm -rf "${STAGE}"
 mkdir -p "${APP}/Contents/MacOS" "${APP}/Contents/Resources"
@@ -33,8 +33,8 @@ cat > "${APP}/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>NAOTA</string>
-    <key>CFBundleDisplayName</key><string>NAOTA</string>
+    <key>CFBundleName</key><string>NAOAI</string>
+    <key>CFBundleDisplayName</key><string>NAOAI</string>
     <key>CFBundleIdentifier</key><string>ai.vuong.naota</string>
     <key>CFBundleVersion</key><string>${VERSION}</string>
     <key>CFBundleShortVersionString</key><string>${VERSION}</string>
@@ -63,7 +63,7 @@ ln -s /Applications "${STAGE}/Applications"
 # image: build read-write, flag it, then compress. Missing SetFile only loses the icon.
 cp "${ROOT}/packaging/assets/naota.icns" "${STAGE}/.VolumeIcon.icns"
 rm -f "${DIST}/Naota-macOS.dmg" "${DIST}/rw.dmg"
-hdiutil create -volname "NAOTA" -srcfolder "${STAGE}" -ov -format UDRW "${DIST}/rw.dmg"
+hdiutil create -volname "NAOAI" -srcfolder "${STAGE}" -ov -format UDRW "${DIST}/rw.dmg"
 MNT="$(hdiutil attach -nobrowse -readwrite "${DIST}/rw.dmg" | awk -F'\t' '/\/Volumes\//{print $NF}')"
 if SETFILE="$(xcrun --find SetFile 2>/dev/null)" && [ -n "${MNT}" ]; then
   "${SETFILE}" -a C "${MNT}" && echo "Volume icon set"

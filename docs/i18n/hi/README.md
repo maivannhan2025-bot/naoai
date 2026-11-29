@@ -292,7 +292,7 @@ chmod +x install.sh && ./install.sh
 
 Script Python, Node और CLI ब्रेन इंस्टॉल करती है, एक venv बनाती है, boot पर शुरू होने वाली एक service register करती है, और address दिखाती है।
 
-🍎 **macOS पर इसे app की तरह खोलिए:** `NAOTA.app` (या `Start NAOTA.command`) पर double-click कीजिए। Login पर शुरू करने के लिए: `./bin/naota-autostart.sh install`। विवरण: [bin/README.md](../../../bin/README.md)।
+🍎 **macOS पर इसे app की तरह खोलिए:** `NAOAI.app` (या `Start NAOAI.command`) पर double-click कीजिए। Login पर शुरू करने के लिए: `./bin/naota-autostart.sh install`। विवरण: [bin/README.md](../../../bin/README.md)।
 
 </details>
 
@@ -313,7 +313,7 @@ Stop:                                  stop-naota.bat
 Dashboard:                             http://localhost:7777
 ```
 
-🪟 **इसे app की तरह खोलिए:** पहली बार चलाने के बाद **`NAOTA.bat`** पर double-click कीजिए। Server background में शुरू होता है और dashboard **अपनी अलग window** में खुलता है, जिसकी taskbar में अपनी entry होती है। Login पर शुरू करने के लिए: `naota-autostart.bat install` (हटाने के लिए: `uninstall`)।
+🪟 **इसे app की तरह खोलिए:** पहली बार चलाने के बाद **`NAOAI.bat`** पर double-click कीजिए। Server background में शुरू होता है और dashboard **अपनी अलग window** में खुलता है, जिसकी taskbar में अपनी entry होती है। Login पर शुरू करने के लिए: `naota-autostart.bat install` (हटाने के लिए: `uninstall`)।
 
 </details>
 

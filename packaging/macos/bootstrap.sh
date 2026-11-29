@@ -1,6 +1,6 @@
 #!/bin/bash
 # ============================================================
-# NAOTA - first install on a Mac (NAOTA.app opens Terminal on this file).
+# NAOTA - first install on a Mac (NAOAI.app opens Terminal on this file).
 #
 #   bash bootstrap.sh            # installs into ~/Naota (NAOTA_HOME to change it)
 #

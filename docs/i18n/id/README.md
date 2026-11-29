@@ -292,7 +292,7 @@ chmod +x install.sh && ./install.sh
 
 Script ini menginstal Python, Node, dan otak CLI, membuat venv, mendaftarkan service yang berjalan saat boot, lalu menampilkan alamatnya.
 
-🍎 **macOS, buka seperti aplikasi:** klik dua kali `NAOTA.app` (atau `Start NAOTA.command`). Jalankan saat login: `./bin/naota-autostart.sh install`. Detail: [bin/README.md](../../../bin/README.md).
+🍎 **macOS, buka seperti aplikasi:** klik dua kali `NAOAI.app` (atau `Start NAOAI.command`). Jalankan saat login: `./bin/naota-autostart.sh install`. Detail: [bin/README.md](../../../bin/README.md).
 
 </details>
 
@@ -313,7 +313,7 @@ Stop:                                  stop-naota.bat
 Dashboard:                             http://localhost:7777
 ```
 
-🪟 **Buka seperti aplikasi:** setelah dijalankan pertama kali, klik dua kali **`NAOTA.bat`**. Server berjalan di background dan dashboard terbuka di **jendelanya sendiri** dengan entri taskbar sendiri. Jalankan saat login: `naota-autostart.bat install` (hapus: `uninstall`).
+🪟 **Buka seperti aplikasi:** setelah dijalankan pertama kali, klik dua kali **`NAOAI.bat`**. Server berjalan di background dan dashboard terbuka di **jendelanya sendiri** dengan entri taskbar sendiri. Jalankan saat login: `naota-autostart.bat install` (hapus: `uninstall`).
 
 </details>
 

@@ -292,7 +292,7 @@ chmod +x install.sh && ./install.sh
 
 스크립트가 Python, Node, CLI 브레인을 설치하고, venv를 만들고, 부팅 시 시작되는 서비스를 등록한 뒤 접속 주소를 출력합니다.
 
-🍎 **macOS에서 앱처럼 열기:** `NAOTA.app`(또는 `Start NAOTA.command`)을 더블클릭합니다. 로그인 시 자동 시작: `./bin/naota-autostart.sh install`. 자세한 내용: [bin/README.md](../../../bin/README.md).
+🍎 **macOS에서 앱처럼 열기:** `NAOAI.app`(또는 `Start NAOAI.command`)을 더블클릭합니다. 로그인 시 자동 시작: `./bin/naota-autostart.sh install`. 자세한 내용: [bin/README.md](../../../bin/README.md).
 
 </details>
 
@@ -313,7 +313,7 @@ Stop:                                  stop-naota.bat
 Dashboard:                             http://localhost:7777
 ```
 
-🪟 **앱처럼 열기:** 처음 실행한 뒤에는 **`NAOTA.bat`** 을 더블클릭합니다. 서버가 백그라운드에서 시작되고 대시보드가 작업 표시줄 항목을 가진 **별도 창** 으로 열립니다. 로그인 시 자동 시작: `naota-autostart.bat install`(제거: `uninstall`).
+🪟 **앱처럼 열기:** 처음 실행한 뒤에는 **`NAOAI.bat`** 을 더블클릭합니다. 서버가 백그라운드에서 시작되고 대시보드가 작업 표시줄 항목을 가진 **별도 창** 으로 열립니다. 로그인 시 자동 시작: `naota-autostart.bat install`(제거: `uninstall`).
 
 </details>
 

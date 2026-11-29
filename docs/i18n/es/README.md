@@ -292,7 +292,7 @@ chmod +x install.sh && ./install.sh
 
 El script instala Python, Node y los cerebros CLI, crea un venv, registra un servicio que arranca con el sistema y muestra la dirección.
 
-🍎 **macOS, ábrelo como una app:** haz doble clic en `NAOTA.app` (o en `Start NAOTA.command`). Para arrancar al iniciar sesión: `./bin/naota-autostart.sh install`. Detalles: [bin/README.md](../../../bin/README.md).
+🍎 **macOS, ábrelo como una app:** haz doble clic en `NAOAI.app` (o en `Start NAOAI.command`). Para arrancar al iniciar sesión: `./bin/naota-autostart.sh install`. Detalles: [bin/README.md](../../../bin/README.md).
 
 </details>
 
@@ -313,7 +313,7 @@ Stop:                                  stop-naota.bat
 Dashboard:                             http://localhost:7777
 ```
 
-🪟 **Ábrelo como una app:** después de la primera ejecución, haz doble clic en **`NAOTA.bat`**. El servidor arranca en segundo plano y el panel se abre en **su propia ventana**, con su propia entrada en la barra de tareas. Para arrancar al iniciar sesión: `naota-autostart.bat install` (para quitarlo: `uninstall`).
+🪟 **Ábrelo como una app:** después de la primera ejecución, haz doble clic en **`NAOAI.bat`**. El servidor arranca en segundo plano y el panel se abre en **su propia ventana**, con su propia entrada en la barra de tareas. Para arrancar al iniciar sesión: `naota-autostart.bat install` (para quitarlo: `uninstall`).
 
 </details>
 

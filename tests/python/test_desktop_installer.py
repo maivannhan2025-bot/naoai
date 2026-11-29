@@ -231,7 +231,7 @@ check("get-naota.ps1 downloads the published setup and opens it",
 check("get-naota.sh downloads the published .dmg", REL + "Naota-macOS.dmg" in gsh)
 check("get-naota.sh gives the installer the keyboard back (stdin is the curl pipe)", "< /dev/tty" in gsh)
 check("get-naota.sh only replaces the app bundle, never ~/Naota (the brain)",
-      'rm -rf "${DEST}/NAOTA.app"' in gsh and not any("rm -rf" in ln and "Naota" in ln and ".app" not in ln
+      'rm -rf "${DEST}/NAOAI.app"' in gsh and not any("rm -rf" in ln and "Naota" in ln and ".app" not in ln
                                                          for ln in gsh.splitlines()))
 check("get-naota.sh is executable", os.access(GET_SH, os.X_OK))
 raw = "https://raw.githubusercontent.com/maivannhan2025-bot/naoai/main/"
@@ -245,7 +245,7 @@ dist = ROOT / "dist" / "dmg-stage"
 if shutil.which("bash") and os.name != "nt":
     r = subprocess.run(["bash", str(BUILD_DMG)], env={**os.environ, "NO_DMG": "1"}, capture_output=True, text=True)
     check("build-dmg.sh NO_DMG=1 assembles the app", r.returncode == 0, r.stderr[-400:])
-    app = dist / "NAOTA.app" / "Contents"
+    app = dist / "NAOAI.app" / "Contents"
     if r.returncode == 0:
         info = plistlib.loads((app / "Info.plist").read_bytes())
         ver = (ROOT / "VERSION").read_text().strip()
@@ -258,8 +258,8 @@ if shutil.which("bash") and os.name != "nt":
 for f in (LAUNCHER, BOOT_SH, BUILD_DMG, PK / "macos" / "get-naota.sh", ROOT / "install.sh", ROOT / "bin" / "naota-start.sh"):
     r = subprocess.run(["bash", "-n", str(f)], capture_output=True, text=True)
     check(f"bash -n {f.relative_to(ROOT)}", r.returncode == 0, r.stderr)
-check("in-repo NAOTA.app now has the icon its Info.plist names",
-      (ROOT / "NAOTA.app" / "Contents" / "Resources" / "naota.icns").exists())
+check("in-repo NAOAI.app now has the icon its Info.plist names",
+      (ROOT / "NAOAI.app" / "Contents" / "Resources" / "naota.icns").exists())
 
 # ---- publishing and docs agree on the download links ----
 base = "https://github.com/maivannhan2025-bot/naoai/releases/download/desktop/"

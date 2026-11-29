@@ -219,7 +219,7 @@ chmod +x install.sh && ./install.sh
 ```
 Script tự cài Python + Node + hai engine CLI (Claude Code, Codex), tạo venv, đăng ký dịch vụ systemd tự chạy khi boot, in ra địa chỉ. Báo Claude chưa đăng nhập thì chạy 1 lần: `claude auth login --claudeai`.
 
-> 🍎 **macOS - mở như một app:** sau khi cài xong, double-click `NAOTA.app` (hoặc `Start NAOTA.command`) để chạy server + mở dashboard; `./install.sh` cho Naota tự chạy khi đăng nhập máy và tự mở dashboard (tắt: `./bin/naota-autostart.sh uninstall`). Chi tiết: [bin/README.md](../../../bin/README.md).
+> 🍎 **macOS - mở như một app:** sau khi cài xong, double-click `NAOAI.app` (hoặc `Start NAOAI.command`) để chạy server + mở dashboard; `./install.sh` cho Naota tự chạy khi đăng nhập máy và tự mở dashboard (tắt: `./bin/naota-autostart.sh uninstall`). Chi tiết: [bin/README.md](../../../bin/README.md).
 
 ### Cách 4 - Windows (máy cá nhân)
 
@@ -243,7 +243,7 @@ Mở dashboard:                          http://localhost:7777
 
 > ⚠️ **Cài thêm một CLI sau khi Naota đang chạy thì phải khởi động lại Naota** (`stop-naota.bat` rồi `start-naota.vbs`). Tiến trình đang chạy giữ PATH của lúc nó bật, nên CLI vừa cài nó không thấy - trang Models sẽ vẫn báo "CLI chưa cài" cho một CLI đã nằm sẵn trên ổ đĩa.
 
-> 🪟 **Windows - mở như một app:** sau khi `setup.bat` chạy xong lần đầu, từ đó về sau chỉ cần double-click **`NAOTA.bat`** - server tự chạy nền (không cửa sổ đen) rồi dashboard tự mở thành **cửa sổ riêng** không thanh địa chỉ, có ô riêng trên taskbar. Bộ cài cho Naota tự chạy khi đăng nhập máy và tự mở dashboard (tắt: `naota-autostart.bat uninstall` hoặc nút trong Cài đặt).
+> 🪟 **Windows - mở như một app:** sau khi `setup.bat` chạy xong lần đầu, từ đó về sau chỉ cần double-click **`NAOAI.bat`** - server tự chạy nền (không cửa sổ đen) rồi dashboard tự mở thành **cửa sổ riêng** không thanh địa chỉ, có ô riêng trên taskbar. Bộ cài cho Naota tự chạy khi đăng nhập máy và tự mở dashboard (tắt: `naota-autostart.bat uninstall` hoặc nút trong Cài đặt).
 
 ### Nhiều bản Naota trên cùng một VPS (mỗi bản một link riêng)
 

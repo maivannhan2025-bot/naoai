@@ -292,7 +292,7 @@ chmod +x install.sh && ./install.sh
 
 Скрипт ставит Python, Node и CLI-мозги, создаёт venv, регистрирует службу, которая стартует при загрузке системы, и выводит адрес.
 
-🍎 **macOS, запуск как приложения:** дважды щёлкните `NAOTA.app` (или `Start NAOTA.command`). Запуск при входе в систему: `./bin/naota-autostart.sh install`. Подробности: [bin/README.md](../../../bin/README.md).
+🍎 **macOS, запуск как приложения:** дважды щёлкните `NAOAI.app` (или `Start NAOAI.command`). Запуск при входе в систему: `./bin/naota-autostart.sh install`. Подробности: [bin/README.md](../../../bin/README.md).
 
 </details>
 
@@ -313,7 +313,7 @@ Stop:                                  stop-naota.bat
 Dashboard:                             http://localhost:7777
 ```
 
-🪟 **Запуск как приложения:** после первого запуска дважды щёлкните **`NAOTA.bat`**. Сервер стартует в фоне, а панель открывается в **отдельном окне** со своим значком на панели задач. Запуск при входе в систему: `naota-autostart.bat install` (удалить: `uninstall`).
+🪟 **Запуск как приложения:** после первого запуска дважды щёлкните **`NAOAI.bat`**. Сервер стартует в фоне, а панель открывается в **отдельном окне** со своим значком на панели задач. Запуск при входе в систему: `naota-autostart.bat install` (удалить: `uninstall`).
 
 </details>
 

@@ -5,7 +5,7 @@
 Không chạy được .bat/.ps1 trên CI Linux nên đây là test TĨNH: canh các bất biến mà
 vi phạm là hành vi hỏng thật, không canh câu chữ trang trí.
 
-Bất biến quan trọng nhất: "NAOTA.bat" phải THĂM DÒ /health TRƯỚC khi gọi
+Bất biến quan trọng nhất: "NAOAI.bat" phải THĂM DÒ /health TRƯỚC khi gọi
 start-naota.vbs - vì vbs đó LUÔN kill instance cũ trước khi bật. Thiếu bước thăm dò
 là double-click lần hai (mở lại cửa sổ) thành restart server, giết sạch việc nền
 đang chạy dở. Đó là loại lỗi bấm thấy chạy được ngay nên không ai nghi ngờ.
@@ -22,18 +22,18 @@ def check(ten, cond, them=""):
         _fails.append(ten)
 
 
-BAT = ROOT / "NAOTA.bat"
+BAT = ROOT / "NAOAI.bat"
 AS_BAT = ROOT / "naota-autostart.bat"
 AS_PS1 = ROOT / "naota-autostart.ps1"
 
-check("có NAOTA.bat ở gốc repo (đối xứng NAOTA.app bên Mac)", BAT.exists())
+check("có NAOAI.bat ở gốc repo (đối xứng NAOAI.app bên Mac)", BAT.exists())
 check("có naota-autostart.bat + .ps1", AS_BAT.exists() and AS_PS1.exists())
 
 bat = BAT.read_text(encoding="utf-8")
 ps1 = AS_PS1.read_text(encoding="utf-8")
 as_bat = AS_BAT.read_text(encoding="utf-8")
 
-# ---- NAOTA.bat ----
+# ---- NAOAI.bat ----
 i_health = bat.find("/health")
 i_vbs = bat.find("wscript //nologo start-naota.vbs")   # dòng GỌI thật, không phải comment nhắc tên
 check("CANARY: thăm dò /health TRƯỚC khi gọi start-naota.vbs (vbs kill instance cũ - "
@@ -62,11 +62,11 @@ check("wrapper .bat gọi ps1 với ExecutionPolicy Bypass (máy user mặc đ�
 # ---- README hai thứ tiếng đều chỉ tới launcher ----
 vi = (ROOT / "docs" / "i18n" / "vi" / "README.md").read_text(encoding="utf-8")
 en = (ROOT / "README.en.md").read_text(encoding="utf-8")
-check("README (vi) nhắc NAOTA.bat", "NAOTA.bat" in vi and "naota-autostart.bat" in vi)
-check("README (en) nhắc NAOTA.bat", "NAOTA.bat" in en and "naota-autostart.bat" in en)
+check("README (vi) nhắc NAOAI.bat", "NAOAI.bat" in vi and "naota-autostart.bat" in vi)
+check("README (en) nhắc NAOAI.bat", "NAOAI.bat" in en and "naota-autostart.bat" in en)
 
 # ---- không em dash (luật repo, TTS khựng) ----
-for ten, s in (("NAOTA.bat", bat), ("naota-autostart.ps1", ps1), ("naota-autostart.bat", as_bat)):
+for ten, s in (("NAOAI.bat", bat), ("naota-autostart.ps1", ps1), ("naota-autostart.bat", as_bat)):
     check(f"{ten} không dùng em dash", "—" not in s)
 
 print()

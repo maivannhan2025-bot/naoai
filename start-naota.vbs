@@ -39,7 +39,7 @@ sh.Run "cmd /c cd /d """ & root & """ && .venv\Scripts\python.exe server\main.py
 
 ' /open = cho server len roi MO dashboard (luc dang nhap may, luc cai xong). Yeu cau:
 ' "cai naota tren win hoac mac thi cai khoi dong cung trinh duyet". Khong co /open (nut Cap nhat, start-naota.bat)
-' thi van chay ngam nhu cu, khong bat cua so nao. Mo dang cua so app giong NAOTA.bat; chu trong file nay chi
+' thi van chay ngam nhu cu, khong bat cua so nao. Mo dang cua so app giong NAOAI.bat; chu trong file nay chi
 ' dung ASCII vi wscript doc file theo ANSI codepage.
 If WScript.Arguments.Count > 0 Then
   If LCase(WScript.Arguments(0)) = "/open" Then MoDashboard

@@ -292,7 +292,7 @@ chmod +x install.sh && ./install.sh
 
 スクリプトが Python、Node、CLI 頭脳をインストールし、venv を作成し、起動時に立ち上がるサービスを登録して、アクセス先のアドレスを表示します。
 
-🍎 **macOS でアプリのように開く：** `NAOTA.app`（または `Start NAOTA.command`）をダブルクリックします。ログイン時に起動するには：`./bin/naota-autostart.sh install`。詳細：[bin/README.md](../../../bin/README.md)。
+🍎 **macOS でアプリのように開く：** `NAOAI.app`（または `Start NAOAI.command`）をダブルクリックします。ログイン時に起動するには：`./bin/naota-autostart.sh install`。詳細：[bin/README.md](../../../bin/README.md)。
 
 </details>
 
@@ -313,7 +313,7 @@ Stop:                                  stop-naota.bat
 Dashboard:                             http://localhost:7777
 ```
 
-🪟 **アプリのように開く：** 初回の実行後は **`NAOTA.bat`** をダブルクリックします。サーバーがバックグラウンドで起動し、ダッシュボードが **専用のウィンドウ** で、タスクバーにも独立して表示されます。ログイン時に起動するには：`naota-autostart.bat install`（解除は `uninstall`）。
+🪟 **アプリのように開く：** 初回の実行後は **`NAOAI.bat`** をダブルクリックします。サーバーがバックグラウンドで起動し、ダッシュボードが **専用のウィンドウ** で、タスクバーにも独立して表示されます。ログイン時に起動するには：`naota-autostart.bat install`（解除は `uninstall`）。
 
 </details>
 

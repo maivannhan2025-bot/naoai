@@ -48,7 +48,7 @@ i_open = vbs.find('If LCase(WScript.Arguments(0)) = "/open" Then MoDashboard')
 check("vbs: /open chỉ chạy SAU khi đã bật server", 0 < i_run < i_open, (i_run, i_open))
 check("vbs: chờ /health có giới hạn (60 lần, mỗi lần 1 giây)", "For i = 1 To 60" in vbs and '"/health"' in vbs)
 check("vbs: tôn trọng NAOTA_PORT", "%NAOTA_PORT%" in vbs)
-check("vbs: mở dạng cửa sổ app như NAOTA.bat", "--app=" in vbs and "msedge.exe" in vbs and "chrome.exe" in vbs)
+check("vbs: mở dạng cửa sổ app như NAOAI.bat", "--app=" in vbs and "msedge.exe" in vbs and "chrome.exe" in vbs)
 check("vbs: không có Edge/Chrome thì mở trình duyệt mặc định", "sh.Run url, 1, False" in vbs)
 check("vbs: phần mới chỉ dùng ASCII (wscript đọc file theo ANSI)",
       all(ord(c) < 128 for c in vbs[vbs.find("' 0.306.0"):]))

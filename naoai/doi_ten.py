@@ -12,7 +12,8 @@ Chi doi:
   3. Cau danh tinh cua bot: "You are Naota" -> "You are NAOAI".
   4. Logo: chep naoai/logo/* de len dashboard/ (logo, favicon, icon app).
   5. README: ten tac gia va chu NAOTA -> Mai Van Nhan / NAOAI.
-KHONG doi: bien NAOTA_*, duong dan /opt/naota, chu thuong naota, ten file, LICENSE.
+  6. Ten file nguoi dung bam: NAOTA.app, NAOTA.bat, Start/Stop NAOTA.command -> NAOAI (kem cho goi toi).
+KHONG doi: bien NAOTA_*, duong dan /opt/naota, chu thuong naota (ke ca ten file chu thuong), LICENSE.
 """
 import os
 import re
@@ -74,6 +75,24 @@ RIENG = {
     ],
 }
 
+# Ten file / thu muc nguoi dung bam vao (chu HOA NAOTA) -> NAOAI, kem moi cho goi toi ten cu.
+# Chu thuong naota (import Python, plugin, service, script noi bo) giu nguyen de khong hong ban cai.
+DOI_TEN_FILE = [
+    ("NAOTA.app", "NAOAI.app"),
+    ("NAOTA.bat", "NAOAI.bat"),
+    ("Start NAOTA.command", "Start NAOAI.command"),
+    ("Stop NAOTA.command", "Stop NAOAI.command"),
+]
+R_TEN_FILE = re.compile(r"NAOTA(?=\.(?:app|bat|command)\b)")
+# Ten app hien tren Dock / Finder / o dia.
+TEN_APP_MAC = {
+    "NAOAI.app/Contents/Info.plist": [(r"<string>NAOTA</string>", f"<string>{TEN}</string>")],
+    "packaging/macos/build-dmg.sh": [
+        (r"<string>NAOTA</string>", f"<string>{TEN}</string>"),
+        (r'-volname "NAOTA"', f'-volname "{TEN}"'),
+    ],
+}
+
 GHI_CONG = ("<!-- naoai-ghi-cong -->\n> **NAOAI** © 2026 Mai Văn Nhận (maivannhan.com). "
             "Tự động cập nhật bản mới.\n\n")
 R_GHI_CONG_CU = re.compile(r"<!-- naoai-ghi-cong -->\n>[^\n]*\n\n")
@@ -111,8 +130,24 @@ def ghi(p, cu, moi):
     return 0
 
 
-def main(goc):
+def doi_ten_file(goc):
     doi = 0
+    for cu, moi in DOI_TEN_FILE:
+        p_cu, p_moi = os.path.join(goc, cu), os.path.join(goc, moi)
+        if not os.path.lexists(p_cu):
+            continue
+        if os.path.lexists(p_moi):
+            if os.path.isdir(p_moi) and not os.path.islink(p_moi):
+                shutil.rmtree(p_moi)
+            else:
+                os.remove(p_moi)
+        os.rename(p_cu, p_moi)
+        doi += 1
+    return doi
+
+
+def main(goc):
+    doi = doi_ten_file(goc)
     for thu_muc, con, files in os.walk(goc):
         con[:] = [c for c in con if c not in BO_QUA_THU_MUC]
         for ten in files:
@@ -122,9 +157,22 @@ def main(goc):
             if os.path.islink(p):
                 continue
             cu = doc(p)
-            if cu is None or "vuongtex/naota" not in cu:
+            if cu is None or ("vuongtex/naota" not in cu and "NAOTA." not in cu):
                 continue
-            doi += ghi(p, cu, R_KHO.sub(KHO_MOI, cu))
+            moi = R_KHO.sub(KHO_MOI, cu)
+            moi = R_TEN_FILE.sub(TEN, moi)
+            doi += ghi(p, cu, moi)
+
+    for rel, luat in TEN_APP_MAC.items():
+        p = os.path.join(goc, rel)
+        cu = doc(p)
+        if cu is None:
+            print(f"  [thieu file] {rel}")
+            continue
+        moi = cu
+        for mau, thay in luat:
+            moi = re.sub(mau, thay, moi)
+        doi += ghi(p, cu, moi)
 
     for rel, luat in RIENG.items():
         p = os.path.join(goc, rel)

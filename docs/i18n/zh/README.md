@@ -292,7 +292,7 @@ chmod +x install.sh && ./install.sh
 
 该脚本会安装 Python、Node 和各个 CLI 大脑，创建 venv，注册一个开机自启的服务，并打印访问地址。
 
-🍎 **在 macOS 上像应用一样打开：** 双击 `NAOTA.app`（或 `Start NAOTA.command`）。登录时自动启动：`./bin/naota-autostart.sh install`。详情：[bin/README.md](../../../bin/README.md)。
+🍎 **在 macOS 上像应用一样打开：** 双击 `NAOAI.app`（或 `Start NAOAI.command`）。登录时自动启动：`./bin/naota-autostart.sh install`。详情：[bin/README.md](../../../bin/README.md)。
 
 </details>
 
@@ -313,7 +313,7 @@ Stop:                                  stop-naota.bat
 Dashboard:                             http://localhost:7777
 ```
 
-🪟 **像应用一样打开：** 首次运行之后，双击 **`NAOTA.bat`**。服务器会在后台启动，仪表盘在**独立窗口**中打开，并拥有自己的任务栏图标。登录时自动启动：`naota-autostart.bat install`（移除：`uninstall`）。
+🪟 **像应用一样打开：** 首次运行之后，双击 **`NAOAI.bat`**。服务器会在后台启动，仪表盘在**独立窗口**中打开，并拥有自己的任务栏图标。登录时自动启动：`naota-autostart.bat install`（移除：`uninstall`）。
 
 </details>
 

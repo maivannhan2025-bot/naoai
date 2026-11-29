@@ -14,10 +14,10 @@ start it like a normal app.
 
 ## Run
 
-- **`NAOTA.app`** (repo root) - double-click in Finder to start the server and
+- **`NAOAI.app`** (repo root) - double-click in Finder to start the server and
   open `http://127.0.0.1:7777`. Keep the `.app` inside the repo folder (it finds
   the repo relative to its own location).
-- **`Start NAOTA.command`** / **`Stop NAOTA.command`** - double-clickable
+- **`Start NAOAI.command`** / **`Stop NAOAI.command`** - double-clickable
   Finder alternatives.
 - **`bin/naota-start.sh`** / **`bin/naota-stop.sh`** - the underlying scripts.
 - **`bin/naota-autostart.sh [install|uninstall]`** - run the server at login via a
