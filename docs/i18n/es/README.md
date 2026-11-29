@@ -50,8 +50,8 @@ Ejecútalo en tu portátil o en un VPS pequeño. Háblale con la voz. Conecta Cl
 
 | Máquina | Un solo comando lo instala todo |
 |---|---|
-| **Linux / macOS** | `git clone https://github.com/maivannhan2025-bot/naoai.git naota && cd naota && chmod +x install.sh && ./install.sh` |
-| **Windows** | `git clone https://github.com/maivannhan2025-bot/naoai.git naota; cd naota; powershell -ExecutionPolicy Bypass -File install.ps1` |
+| **Linux / macOS** | `git clone https://github.com/maivannhan2025-bot/naoai.git naoai && cd naoai && chmod +x install.sh && ./install.sh` |
+| **Windows** | `git clone https://github.com/maivannhan2025-bot/naoai.git naoai; cd naoai; powershell -ExecutionPolicy Bypass -File install.ps1` |
 | **Docker** | `curl -fsSLO https://raw.githubusercontent.com/maivannhan2025-bot/naoai/main/docker-compose.yml && docker compose up -d` |
 
 Después abre **http://localhost:7777**. El instalador configura Python, los cuatro cerebros CLI de suscripción (`claude`, `codex`, `agy`, `grok`) y un `.env`, y luego arranca el servidor. Inicias sesión en cada cerebro **desde la página Models del panel**, sin tener que escribir más comandos.
@@ -269,7 +269,7 @@ Detalles y solución de problemas: [DEPLOY.en.md](../../../DEPLOY.en.md).
 
 ```bash
 # Docker required (don't have it?  curl -fsSL https://get.docker.com | sh)
-mkdir naota && cd naota
+mkdir naoai && cd naoai
 curl -fsSLO https://raw.githubusercontent.com/maivannhan2025-bot/naoai/main/docker-compose.yml
 
 docker compose run --rm naota claude auth login --claudeai   # sign in to Claude once (optional)
@@ -286,7 +286,7 @@ Acceso remoto sin dominio: `docker compose --profile tunnel up -d`, y luego `doc
 <summary><b>Opción 3: Linux o macOS, sin Docker</b></summary>
 
 ```bash
-git clone https://github.com/maivannhan2025-bot/naoai.git naota && cd naota
+git clone https://github.com/maivannhan2025-bot/naoai.git naoai && cd naoai
 chmod +x install.sh && ./install.sh
 ```
 
@@ -300,7 +300,7 @@ El script instala Python, Node y los cerebros CLI, crea un venv, registra un ser
 <summary><b>Opción 4: Windows (equipo personal)</b></summary>
 
 ```powershell
-git clone https://github.com/maivannhan2025-bot/naoai.git naota; cd naota
+git clone https://github.com/maivannhan2025-bot/naoai.git naoai; cd naoai
 powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
@@ -398,7 +398,7 @@ Todas las líneas pueden quedarse vacías y Naota sigue funcionando. Copia `env.
 
 ## 🔄 Actualización
 
-En la app: **Settings → Updates → Update now**, con una barra de progreso y un botón para revertir si la nueva versión falla. En un VPS: `cd naota && ./update.sh` (descarga la nueva imagen y reinicia; tus datos en los volúmenes se conservan).
+En la app: **Settings → Updates → Update now**, con una barra de progreso y un botón para revertir si la nueva versión falla. En un VPS: `cd naoai && ./update.sh` (descarga la nueva imagen y reinicia; tus datos en los volúmenes se conservan).
 
 ---
 

@@ -18,7 +18,7 @@ For anything bigger than a small fix, open an issue first so the direction can b
 ## Getting set up
 
 ```bash
-git clone https://github.com/<you>/naota.git && cd naota
+git clone https://github.com/<you>/naoai.git && cd naoai
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt pytest
 .venv/bin/python -m uvicorn main:app --app-dir server --port 7777   # http://localhost:7777
 ```

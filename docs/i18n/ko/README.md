@@ -50,8 +50,8 @@
 
 | 환경 | 명령 하나로 전부 설치 |
 |---|---|
-| **Linux / macOS** | `git clone https://github.com/maivannhan2025-bot/naoai.git naota && cd naota && chmod +x install.sh && ./install.sh` |
-| **Windows** | `git clone https://github.com/maivannhan2025-bot/naoai.git naota; cd naota; powershell -ExecutionPolicy Bypass -File install.ps1` |
+| **Linux / macOS** | `git clone https://github.com/maivannhan2025-bot/naoai.git naoai && cd naoai && chmod +x install.sh && ./install.sh` |
+| **Windows** | `git clone https://github.com/maivannhan2025-bot/naoai.git naoai; cd naoai; powershell -ExecutionPolicy Bypass -File install.ps1` |
 | **Docker** | `curl -fsSLO https://raw.githubusercontent.com/maivannhan2025-bot/naoai/main/docker-compose.yml && docker compose up -d` |
 
 그런 다음 **http://localhost:7777** 을 엽니다. 설치 프로그램이 Python, 구독형 CLI 브레인 네 가지(`claude`, `codex`, `agy`, `grok`), `.env` 를 준비한 뒤 서버를 시작합니다. 각 브레인 로그인은 **대시보드의 Models 페이지에서** 하므로 더 이상 명령을 입력할 필요가 없습니다.
@@ -269,7 +269,7 @@ Hostinger의 Traefik이 HTTPS 인증서를 발급하도록 `DOMAIN_NAME` 을 설
 
 ```bash
 # Docker required (don't have it?  curl -fsSL https://get.docker.com | sh)
-mkdir naota && cd naota
+mkdir naoai && cd naoai
 curl -fsSLO https://raw.githubusercontent.com/maivannhan2025-bot/naoai/main/docker-compose.yml
 
 docker compose run --rm naota claude auth login --claudeai   # sign in to Claude once (optional)
@@ -286,7 +286,7 @@ docker compose up -d                                          # pull the image a
 <summary><b>방법 3: Docker 없이 Linux 또는 macOS</b></summary>
 
 ```bash
-git clone https://github.com/maivannhan2025-bot/naoai.git naota && cd naota
+git clone https://github.com/maivannhan2025-bot/naoai.git naoai && cd naoai
 chmod +x install.sh && ./install.sh
 ```
 
@@ -300,7 +300,7 @@ chmod +x install.sh && ./install.sh
 <summary><b>방법 4: Windows (개인 컴퓨터)</b></summary>
 
 ```powershell
-git clone https://github.com/maivannhan2025-bot/naoai.git naota; cd naota
+git clone https://github.com/maivannhan2025-bot/naoai.git naoai; cd naoai
 powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
@@ -398,7 +398,7 @@ Naota를 열면 설정 마법사가 브라우저 언어로 차근차근 안내�
 
 ## 🔄 업데이트
 
-앱에서: **Settings → Updates → Update now**. 진행률 표시줄이 있고, 새 빌드에 문제가 있으면 롤백 버튼으로 되돌릴 수 있습니다. VPS에서: `cd naota && ./update.sh` (새 이미지를 받아 재시작하며, 볼륨에 있는 데이터는 유지됩니다).
+앱에서: **Settings → Updates → Update now**. 진행률 표시줄이 있고, 새 빌드에 문제가 있으면 롤백 버튼으로 되돌릴 수 있습니다. VPS에서: `cd naoai && ./update.sh` (새 이미지를 받아 재시작하며, 볼륨에 있는 데이터는 유지됩니다).
 
 ---
 

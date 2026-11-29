@@ -50,8 +50,8 @@ Lancez-le sur votre ordinateur portable ou sur un petit VPS. Parlez-lui à voix 
 
 | Machine | Une seule commande installe tout |
 |---|---|
-| **Linux / macOS** | `git clone https://github.com/maivannhan2025-bot/naoai.git naota && cd naota && chmod +x install.sh && ./install.sh` |
-| **Windows** | `git clone https://github.com/maivannhan2025-bot/naoai.git naota; cd naota; powershell -ExecutionPolicy Bypass -File install.ps1` |
+| **Linux / macOS** | `git clone https://github.com/maivannhan2025-bot/naoai.git naoai && cd naoai && chmod +x install.sh && ./install.sh` |
+| **Windows** | `git clone https://github.com/maivannhan2025-bot/naoai.git naoai; cd naoai; powershell -ExecutionPolicy Bypass -File install.ps1` |
 | **Docker** | `curl -fsSLO https://raw.githubusercontent.com/maivannhan2025-bot/naoai/main/docker-compose.yml && docker compose up -d` |
 
 Ouvrez ensuite **http://localhost:7777**. L'installateur met en place Python, les quatre cerveaux CLI par abonnement (`claude`, `codex`, `agy`, `grok`) et un `.env`, puis démarre le serveur. Vous vous connectez à chaque cerveau **depuis la page Models du tableau de bord**, sans plus taper de commandes.
@@ -269,7 +269,7 @@ Détails et dépannage : [DEPLOY.en.md](../../../DEPLOY.en.md).
 
 ```bash
 # Docker required (don't have it?  curl -fsSL https://get.docker.com | sh)
-mkdir naota && cd naota
+mkdir naoai && cd naoai
 curl -fsSLO https://raw.githubusercontent.com/maivannhan2025-bot/naoai/main/docker-compose.yml
 
 docker compose run --rm naota claude auth login --claudeai   # sign in to Claude once (optional)
@@ -286,7 +286,7 @@ Accès à distance sans domaine : `docker compose --profile tunnel up -d`, puis 
 <summary><b>Option 3 : Linux ou macOS, sans Docker</b></summary>
 
 ```bash
-git clone https://github.com/maivannhan2025-bot/naoai.git naota && cd naota
+git clone https://github.com/maivannhan2025-bot/naoai.git naoai && cd naoai
 chmod +x install.sh && ./install.sh
 ```
 
@@ -300,7 +300,7 @@ Le script installe Python, Node et les cerveaux CLI, crée un venv, enregistre u
 <summary><b>Option 4 : Windows (machine personnelle)</b></summary>
 
 ```powershell
-git clone https://github.com/maivannhan2025-bot/naoai.git naota; cd naota
+git clone https://github.com/maivannhan2025-bot/naoai.git naoai; cd naoai
 powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
@@ -398,7 +398,7 @@ Vous avez trouvé une vulnérabilité ? Merci de suivre [SECURITY.md](../../../S
 
 ## 🔄 Mise à jour
 
-Dans l'application : **Settings → Updates → Update now**, avec une barre de progression et un bouton de retour arrière si la nouvelle version pose problème. Sur un VPS : `cd naota && ./update.sh` (récupère la nouvelle image et redémarre ; vos données dans les volumes sont conservées).
+Dans l'application : **Settings → Updates → Update now**, avec une barre de progression et un bouton de retour arrière si la nouvelle version pose problème. Sur un VPS : `cd naoai && ./update.sh` (récupère la nouvelle image et redémarre ; vos données dans les volumes sont conservées).
 
 ---
 

@@ -50,8 +50,8 @@ Rode no seu notebook ou em uma VPS pequena. Converse com ele por voz. Conecte Cl
 
 | Máquina | Um comando instala tudo |
 |---|---|
-| **Linux / macOS** | `git clone https://github.com/maivannhan2025-bot/naoai.git naota && cd naota && chmod +x install.sh && ./install.sh` |
-| **Windows** | `git clone https://github.com/maivannhan2025-bot/naoai.git naota; cd naota; powershell -ExecutionPolicy Bypass -File install.ps1` |
+| **Linux / macOS** | `git clone https://github.com/maivannhan2025-bot/naoai.git naoai && cd naoai && chmod +x install.sh && ./install.sh` |
+| **Windows** | `git clone https://github.com/maivannhan2025-bot/naoai.git naoai; cd naoai; powershell -ExecutionPolicy Bypass -File install.ps1` |
 | **Docker** | `curl -fsSLO https://raw.githubusercontent.com/maivannhan2025-bot/naoai/main/docker-compose.yml && docker compose up -d` |
 
 Depois abra **http://localhost:7777**. O instalador configura o Python, os quatro cérebros CLI por assinatura (`claude`, `codex`, `agy`, `grok`) e um `.env`, e então inicia o servidor. Você faz login em cada cérebro **na página Models (Modelos) do dashboard**, sem precisar digitar mais nenhum comando.
@@ -269,7 +269,7 @@ Detalhes e solução de problemas: [DEPLOY.en.md](../../../DEPLOY.en.md).
 
 ```bash
 # Docker required (don't have it?  curl -fsSL https://get.docker.com | sh)
-mkdir naota && cd naota
+mkdir naoai && cd naoai
 curl -fsSLO https://raw.githubusercontent.com/maivannhan2025-bot/naoai/main/docker-compose.yml
 
 docker compose run --rm naota claude auth login --claudeai   # sign in to Claude once (optional)
@@ -286,7 +286,7 @@ Acesso remoto sem domínio: `docker compose --profile tunnel up -d`, e então `d
 <summary><b>Opção 3: Linux ou macOS, sem Docker</b></summary>
 
 ```bash
-git clone https://github.com/maivannhan2025-bot/naoai.git naota && cd naota
+git clone https://github.com/maivannhan2025-bot/naoai.git naoai && cd naoai
 chmod +x install.sh && ./install.sh
 ```
 
@@ -300,7 +300,7 @@ O script instala Python, Node e os cérebros CLI, cria um venv, registra um serv
 <summary><b>Opção 4: Windows (máquina pessoal)</b></summary>
 
 ```powershell
-git clone https://github.com/maivannhan2025-bot/naoai.git naota; cd naota
+git clone https://github.com/maivannhan2025-bot/naoai.git naoai; cd naoai
 powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
@@ -398,7 +398,7 @@ Encontrou uma vulnerabilidade? Siga o [SECURITY.md](../../../SECURITY.md) em vez
 
 ## 🔄 Atualização
 
-No app: **Settings → Updates → Update now**, com uma barra de progresso e um botão de rollback caso a nova versão quebre algo. Em uma VPS: `cd naota && ./update.sh` (baixa a nova imagem e reinicia; os seus dados nos volumes são mantidos).
+No app: **Settings → Updates → Update now**, com uma barra de progresso e um botão de rollback caso a nova versão quebre algo. Em uma VPS: `cd naoai && ./update.sh` (baixa a nova imagem e reinicia; os seus dados nos volumes são mantidos).
 
 ---
 

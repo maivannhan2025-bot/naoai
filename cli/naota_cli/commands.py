@@ -242,7 +242,7 @@ def _tim_naota() -> Path:
     if os.getenv("NAOTA_HOME"):
         ung_vien.append(Path(os.environ["NAOTA_HOME"]))
     ung_vien += [Path.cwd(), Path.cwd().parent,
-                 Path(os.path.expanduser("~")) / "naota"]
+                 Path(os.path.expanduser("~")) / "naoai", Path(os.path.expanduser("~")) / "naota"]
     for p in ung_vien:
         try:
             if (p / "server" / "main.py").is_file():

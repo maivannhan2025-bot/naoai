@@ -50,8 +50,8 @@ Lass ihn auf deinem Laptop oder einem kleinen VPS laufen. Sprich mit ihm per Sti
 
 | Rechner | Ein Befehl installiert alles |
 |---|---|
-| **Linux / macOS** | `git clone https://github.com/maivannhan2025-bot/naoai.git naota && cd naota && chmod +x install.sh && ./install.sh` |
-| **Windows** | `git clone https://github.com/maivannhan2025-bot/naoai.git naota; cd naota; powershell -ExecutionPolicy Bypass -File install.ps1` |
+| **Linux / macOS** | `git clone https://github.com/maivannhan2025-bot/naoai.git naoai && cd naoai && chmod +x install.sh && ./install.sh` |
+| **Windows** | `git clone https://github.com/maivannhan2025-bot/naoai.git naoai; cd naoai; powershell -ExecutionPolicy Bypass -File install.ps1` |
 | **Docker** | `curl -fsSLO https://raw.githubusercontent.com/maivannhan2025-bot/naoai/main/docker-compose.yml && docker compose up -d` |
 
 Öffne danach **http://localhost:7777**. Der Installer richtet Python, die vier Abo-CLI-Gehirne (`claude`, `codex`, `agy`, `grok`) und eine `.env` ein und startet dann den Server. Bei jedem Gehirn meldest du dich **auf der Seite Models im Dashboard** an, ganz ohne weitere Befehle.
@@ -269,7 +269,7 @@ Details und Fehlerbehebung: [DEPLOY.en.md](../../../DEPLOY.en.md).
 
 ```bash
 # Docker required (don't have it?  curl -fsSL https://get.docker.com | sh)
-mkdir naota && cd naota
+mkdir naoai && cd naoai
 curl -fsSLO https://raw.githubusercontent.com/maivannhan2025-bot/naoai/main/docker-compose.yml
 
 docker compose run --rm naota claude auth login --claudeai   # sign in to Claude once (optional)
@@ -286,7 +286,7 @@ Fernzugriff ohne Domain: `docker compose --profile tunnel up -d`, dann gibt `doc
 <summary><b>Option 3: Linux oder macOS, ohne Docker</b></summary>
 
 ```bash
-git clone https://github.com/maivannhan2025-bot/naoai.git naota && cd naota
+git clone https://github.com/maivannhan2025-bot/naoai.git naoai && cd naoai
 chmod +x install.sh && ./install.sh
 ```
 
@@ -300,7 +300,7 @@ Das Skript installiert Python, Node und die CLI-Gehirne, legt ein venv an, regis
 <summary><b>Option 4: Windows (persönlicher Rechner)</b></summary>
 
 ```powershell
-git clone https://github.com/maivannhan2025-bot/naoai.git naota; cd naota
+git clone https://github.com/maivannhan2025-bot/naoai.git naoai; cd naoai
 powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
@@ -398,7 +398,7 @@ Eine Sicherheitslücke gefunden? Bitte folge [SECURITY.md](../../../SECURITY.md)
 
 ## 🔄 Aktualisieren
 
-In der App: **Settings → Updates → Update now**, mit Fortschrittsbalken und einem Rollback-Button, falls der neue Build etwas kaputt macht. Auf einem VPS: `cd naota && ./update.sh` (zieht das neue Image und startet neu; deine Daten in den Volumes bleiben erhalten).
+In der App: **Settings → Updates → Update now**, mit Fortschrittsbalken und einem Rollback-Button, falls der neue Build etwas kaputt macht. Auf einem VPS: `cd naoai && ./update.sh` (zieht das neue Image und startet neu; deine Daten in den Volumes bleiben erhalten).
 
 ---
 

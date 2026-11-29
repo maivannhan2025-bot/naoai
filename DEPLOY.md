@@ -49,7 +49,7 @@ màn **tạo tài khoản admin**.
 
 Cần Docker. Chưa có? `curl -fsSL https://get.docker.com | sh`
 ```bash
-mkdir naota && cd naota
+mkdir naoai && cd naoai
 curl -fsSLO https://raw.githubusercontent.com/maivannhan2025-bot/naoai/main/docker-compose.yml
 
 docker compose run --rm naota claude auth login --claudeai   # ĐĂNG NHẬP CLAUDE 1 LẦN (link + code)
@@ -270,7 +270,7 @@ Mở giao diện Naota từ máy khác mà KHÔNG cần mở port / không cần
 ## Cách 2 - Cài trực tiếp lên Linux/macOS (không Docker)
 
 ```bash
-git clone https://github.com/maivannhan2025-bot/naoai.git naota && cd naota
+git clone https://github.com/maivannhan2025-bot/naoai.git naoai && cd naoai
 chmod +x install.sh && ./install.sh
 ```
 
@@ -351,7 +351,7 @@ Repo & image GHCR đều **Public** → `git clone`/`pull` và `docker pull` kh�
 Mỗi khi bạn push code mới, trên VPS chỉ cần:
 
 ```bash
-cd naota && ./update.sh
+cd naoai && ./update.sh
 ```
 
 Script tự `git pull` rồi:

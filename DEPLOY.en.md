@@ -53,7 +53,7 @@ hPanel → VPS) and you get the **create admin account** screen.
 
 Docker is required. Do not have it? `curl -fsSL https://get.docker.com | sh`
 ```bash
-mkdir naota && cd naota
+mkdir naoai && cd naoai
 curl -fsSLO https://raw.githubusercontent.com/maivannhan2025-bot/naoai/main/docker-compose.yml
 
 docker compose run --rm naota claude auth login --claudeai   # SIGN CLAUDE IN ONCE (link + code)
@@ -294,7 +294,7 @@ Trust (free), take the token, put `TUNNEL_TOKEN=...` into `.env`, change the `tu
 ## Way 2 - Installing directly on Linux/macOS (no Docker)
 
 ```bash
-git clone https://github.com/maivannhan2025-bot/naoai.git naota && cd naota
+git clone https://github.com/maivannhan2025-bot/naoai.git naoai && cd naoai
 chmod +x install.sh && ./install.sh
 ```
 
@@ -382,7 +382,7 @@ The repo and the GHCR image are both **Public**, so `git clone`/`pull` and `dock
 Whenever you push new code, on the VPS all you need is:
 
 ```bash
-cd naota && ./update.sh
+cd naoai && ./update.sh
 ```
 
 The script runs `git pull` then:

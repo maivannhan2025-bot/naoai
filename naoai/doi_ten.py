@@ -13,7 +13,10 @@ Chi doi:
   4. Logo: chep naoai/logo/* de len dashboard/ (logo, favicon, icon app).
   5. README: ten tac gia va chu NAOTA -> Mai Van Nhan / NAOAI.
   6. Ten file nguoi dung bam: NAOTA.app, NAOTA.bat, Start/Stop NAOTA.command -> NAOAI (kem cho goi toi).
-KHONG doi: bien NAOTA_*, duong dan /opt/naota, chu thuong naota (ke ca ten file chu thuong), LICENSE.
+  7. Thu muc cai trong huong dan (.md): git clone ... naota, cd naota, mkdir naota -> naoai.
+     Script cai tu do vi tri cua chinh no nen ten thu muc khong anh huong. CLI tim them ~/naoai.
+     May da cai trong thu muc naota van chay binh thuong.
+KHONG doi: bien NAOTA_*, duong dan /opt/naota, ~/naota-shop..., chu thuong naota trong code, LICENSE.
 """
 import os
 import re
@@ -98,6 +101,17 @@ GHI_CONG = ("<!-- naoai-ghi-cong -->\n> **NAOAI** © 2026 Mai Văn Nhận (maiva
 R_GHI_CONG_CU = re.compile(r"<!-- naoai-ghi-cong -->\n>[^\n]*\n\n")
 R_TEN_README = re.compile(r"\b(NAOTA|Naota)\b")
 
+# Thu muc cai trong huong dan .md (khong dung ~/naota-shop, /opt/naota, naota_cli...).
+THU_MUC_THAY = [
+    (re.compile(r"(naoai\.git) naota(?![\w.-])"), r"\1 naoai"),
+    (re.compile(r"/naota\.git(?= && cd naota)"), "/naoai.git"),
+    (re.compile(r"\b(cd|mkdir) naota(?![\w.-])"), r"\1 naoai"),
+]
+# CLI tim ban cai: them ~/naoai truoc ~/naota (giu ~/naota cho may cai cu).
+CLI_FILE = os.path.join("cli", "naota_cli", "commands.py")
+CLI_CU = 'Path(os.path.expanduser("~")) / "naota"]'
+CLI_MOI = 'Path(os.path.expanduser("~")) / "naoai", Path(os.path.expanduser("~")) / "naota"]'
+
 # Chu tac gia trong README (ban goc ghi ten nguoi khac) -> Mai Van Nhan.
 README_THAY = [
     (r"Làm bởi \*\*\[[^\]]*\]\([^)]*\)\*\*[^\n]*",
@@ -157,11 +171,19 @@ def main(goc):
             if os.path.islink(p):
                 continue
             cu = doc(p)
-            if cu is None or ("vuongtex/naota" not in cu and "NAOTA." not in cu):
+            if cu is None:
                 continue
-            moi = R_KHO.sub(KHO_MOI, cu)
+            moi = R_KHO.sub(KHO_MOI, cu) if "vuongtex/naota" in cu else cu
             moi = R_TEN_FILE.sub(TEN, moi)
+            if ten.lower().endswith(".md"):
+                for mau, thay in THU_MUC_THAY:
+                    moi = mau.sub(thay, moi)
             doi += ghi(p, cu, moi)
+
+    p = os.path.join(goc, CLI_FILE)
+    cu = doc(p)
+    if cu is not None and CLI_MOI not in cu:
+        doi += ghi(p, cu, cu.replace(CLI_CU, CLI_MOI))
 
     for rel, luat in TEN_APP_MAC.items():
         p = os.path.join(goc, rel)
