@@ -58,7 +58,7 @@ fi
 codesign --force --deep --sign - "${APP}" || echo "codesign skipped"
 
 ln -s /Applications "${STAGE}/Applications"
-# The Naota star as the icon of the mounted disk (Finder sidebar and desktop) instead of the
+# The NAOAI star as the icon of the mounted disk (Finder sidebar and desktop) instead of the
 # generic drive. Needs the volume's "custom icon" flag, which can only be set on a writable
 # image: build read-write, flag it, then compress. Missing SetFile only loses the icon.
 cp "${ROOT}/packaging/assets/naota.icns" "${STAGE}/.VolumeIcon.icns"

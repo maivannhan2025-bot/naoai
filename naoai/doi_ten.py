@@ -80,6 +80,8 @@ RIENG = {
     "packaging/windows/naota-setup.iss": [
         (r"^AppName=NAOTA$", f"AppName={TEN}"),
         (r"^AppVerName=NAOTA$", f"AppVerName={TEN}"),
+        (r"^AppPublisher=Hoang Ngoc Vuong$", "AppPublisher=Mai Van Nhan"),
+        (r"^VersionInfoCompany=Hoang Ngoc Vuong$", "VersionInfoCompany=Mai Van Nhan"),
     ],
 }
 
@@ -100,6 +102,19 @@ TEN_APP_MAC = {
         (r'-volname "NAOTA"', f'-volname "{TEN}"'),
     ],
 }
+
+# File bo cai desktop co chu hien ra cho khach luc tai, cai, go.
+BO_CAI_HIEN_CHU = (
+    "packaging/windows/naota-setup.iss",
+    "packaging/windows/bootstrap.ps1",
+    "packaging/windows/get-naota.ps1",
+    "packaging/macos/bootstrap.sh",
+    "packaging/macos/build-dmg.sh",
+    "packaging/macos/get-naota.sh",
+    "packaging/macos/launcher.sh",
+)
+BO_CAI_GIU = ("/Naota", "\\Naota", '"Naota"', "'Naota'", "DefaultDirName", "OutputBaseFilename")
+R_CHU_BO_CAI = re.compile(r"\b(?:NAOTA|Naota)\b(?!_)")
 
 GHI_CONG = ("<!-- naoai-ghi-cong -->\n> **NAOAI** © 2026 Mai Văn Nhận (maivannhan.com). "
             "Tự động cập nhật bản mới.\n\n")
@@ -326,12 +341,26 @@ def main(goc):
             except OSError:
                 cu = None
             doi += ghi(p, cu, noi_dung)
+    # Bo cai desktop: chu NAOTA/Naota hien tren man hinh -> NAOAI. Giu dong co duong dan thu muc
+    # may da cai (~/Naota, %USERPROFILE%\\Naota), thu muc cai Windows, ten file build ra.
+    for rel in BO_CAI_HIEN_CHU:
+        p = os.path.join(goc, rel)
+        cu = doc(p)
+        if cu is None:
+            continue
+        dong = []
+        for d in cu.split("\n"):
+            if not any(g in d for g in BO_CAI_GIU):
+                d = R_CHU_BO_CAI.sub(TEN, d)
+            dong.append(d)
+        doi += ghi(p, cu, "\n".join(dong))
+
     for rel in ("packaging/macos/get-naota.sh", "packaging/windows/get-naota.ps1"):
         cu = doc(os.path.join(goc, rel))
         if cu is None:
             continue
         p = os.path.join(goc, rel.replace("get-naota", "get-naoai"))
-        doi += ghi(p, doc(p), cu.replace("get-naota", "get-naoai"))
+        doi += ghi(p, doc(p), cu.replace("get-naota", "get-naoai").replace("/desktop/Naota-", "/desktop/NAOAI-"))
         if rel.endswith(".sh"):
             os.chmod(p, 0o755)
 

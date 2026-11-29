@@ -1,5 +1,5 @@
 # ============================================================
-# NAOTA - what Naota-Setup.exe runs after it copies its own few files.
+# NAOAI - what NAOAI-Setup.exe runs after it copies its own few files.
 #
 #   powershell -ExecutionPolicy Bypass -File bootstrap.ps1 [-Dir <folder>] [-LogFile <path>]
 #
@@ -42,7 +42,7 @@ $ProgressPreference = "SilentlyContinue"
 # UTF-8 without BOM: the wizard reads these lines as UTF-8, and a BOM would show up as a stray
 # character at the start of its log.
 try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { }
-try { $Host.UI.RawUI.WindowTitle = "NAOTA - cai dat" } catch { }
+try { $Host.UI.RawUI.WindowTitle = "NAOAI - cai dat" } catch { }
 if ($LogFile) { try { Start-Transcript -Path $LogFile -Force | Out-Null } catch { } }
 
 function Line($t) { Write-Host $t }
@@ -101,11 +101,11 @@ function Finish($code) {
     Line ""
     Err "Cai dat chua xong. Doc cac dong mau do o tren de biet thieu gi."
     if ($LogFile) { Line "    Nhat ky: $LogFile" }
-    Line "    Sua xong thi chay lai Naota-Setup.exe, cac buoc da xong se duoc bo qua."
+    Line "    Sua xong thi chay lai NAOAI-Setup.exe, cac buoc da xong se duoc bo qua."
     if (-not $NoPause) { Read-Host "Nhan Enter de dong cua so nay" | Out-Null }
   } else {
     Line ""
-    Ok "Xong. Lan sau mo Naota bang bieu tuong NAOTA tren Desktop hoac Start menu."
+    Ok "Xong. Lan sau mo NAOAI bang bieu tuong NAOAI tren Desktop hoac Start menu."
     if (-not $NoPause) { Start-Sleep -Seconds 3 }
   }
   exit $code
@@ -113,7 +113,7 @@ function Finish($code) {
 
 Line ""
 Line " =========================================="
-Line "  NAOTA - kiem tra va cai nhung gi may con thieu"
+Line "  NAOAI - kiem tra va cai nhung gi may con thieu"
 Line "  Thu muc cai: $Dir"
 Line " =========================================="
 
@@ -148,29 +148,29 @@ if (-not (Have "git")) {
   }
 }
 if (-not (Have "git")) {
-  Err "Chua co Git. Cai Git o https://git-scm.com/download/win roi chay lai Naota-Setup.exe."
+  Err "Chua co Git. Cai Git o https://git-scm.com/download/win roi chay lai NAOAI-Setup.exe."
   Finish 1
 }
 Ok ((git --version) 2>&1)
 
 # ---------------------------------------------------------------- [B] ma nguon
-Step "B" "Tai Naota ve may"
+Step "B" "Tai NAOAI ve may"
 if (Test-Path (Join-Path $Dir ".git")) {
   # Re-running the setup (repair, or after a failed step) must not touch an existing clone:
   # it holds the user's brain, and updates go through the Update button.
-  Ok "Da co ban Naota o $Dir, giu nguyen (cap nhat bang nut Cap nhat trong app)"
+  Ok "Da co ban NAOAI o $Dir, giu nguyen (cap nhat bang nut Cap nhat trong app)"
 } else {
   if ((Test-Path $Dir) -and (Get-ChildItem -Force $Dir | Select-Object -First 1)) {
-    Err "Thu muc $Dir da co file nhung khong phai ban Naota tai bang git."
-    Line "    Doi ten hoac chuyen thu muc do di cho khac, roi chay lai Naota-Setup.exe."
+    Err "Thu muc $Dir da co file nhung khong phai ban NAOAI tai bang git."
+    Line "    Doi ten hoac chuyen thu muc do di cho khac, roi chay lai NAOAI-Setup.exe."
     Finish 1
   }
   # blob:none = every commit, file contents fetched only when needed. The updater merges and
   # rolls back on this history, which a --depth clone can refuse to do.
-  Line "    Dang tai ma nguon Naota (1-2 phut)..."
+  Line "    Dang tai ma nguon NAOAI (1-2 phut)..."
   git clone --filter=blob:none --branch $Branch $Repo $Dir
   if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $Dir "install.ps1"))) {
-    Err "Khong tai duoc Naota tu $Repo (kiem tra mang Internet)."
+    Err "Khong tai duoc NAOAI tu $Repo (kiem tra mang Internet)."
     Finish 1
   }
   Ok "Da tai ve $Dir"

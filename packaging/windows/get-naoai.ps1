@@ -1,9 +1,9 @@
 # ============================================================
-# NAOTA - one-line install for Windows, no red SmartScreen screen
+# NAOAI - one-line install for Windows, no red SmartScreen screen
 #
 #   irm https://raw.githubusercontent.com/maivannhan2025-bot/naoai/main/packaging/windows/get-naoai.ps1 | iex
 #
-# Downloads the same Naota-Setup.exe the website links to and opens its wizard.
+# Downloads the same NAOAI-Setup.exe the website links to and opens its wizard.
 # Why this avoids "Windows protected your PC": SmartScreen checks files the BROWSER saved
 # (they carry a "downloaded from the Internet" mark) and the .exe is not code-signed yet.
 # A file PowerShell downloads itself carries no such mark. Claude Code, Antigravity and Grok
@@ -17,10 +17,10 @@
   $ErrorActionPreference = "Stop"
   $ProgressPreference = "SilentlyContinue"   # the PS 5.1 progress bar makes downloads 10x slower
   [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-  $url = "https://github.com/maivannhan2025-bot/naoai/releases/download/desktop/Naota-Setup.exe"
-  $out = Join-Path $env:TEMP "Naota-Setup.exe"
+  $url = "https://github.com/maivannhan2025-bot/naoai/releases/download/desktop/NAOAI-Setup.exe"
+  $out = Join-Path $env:TEMP "NAOAI-Setup.exe"
   Write-Host ""
-  Write-Host "  NAOTA: dang tai bo cai... (downloading the installer)" -ForegroundColor Cyan
+  Write-Host "  NAOAI: dang tai bo cai... (downloading the installer)" -ForegroundColor Cyan
   try {
     Invoke-WebRequest -Uri $url -OutFile $out -UseBasicParsing
   } catch {
@@ -28,10 +28,10 @@
     Write-Host "  Kiem tra mang Internet roi chay lai lenh." -ForegroundColor Red
     return
   }
-  Write-Host "  Da tai xong, dang mo trinh cai dat NAOTA... (opening the setup wizard)" -ForegroundColor Green
+  Write-Host "  Da tai xong, dang mo trinh cai dat NAOAI... (opening the setup wizard)" -ForegroundColor Green
   Start-Process -FilePath $out
-  # The rest happens inside the NAOTA Setup window, progress included. Say so, or people keep
+  # The rest happens inside the NAOAI Setup window, progress included. Say so, or people keep
   # watching this console and think the install is stuck.
-  Write-Host "  Moi thu tiep theo hien trong cua so NAOTA Setup. Co the dong cua so nay." -ForegroundColor Cyan
-  Write-Host "  (Everything else shows in the NAOTA Setup window. You can close this one.)" -ForegroundColor Cyan
+  Write-Host "  Moi thu tiep theo hien trong cua so NAOAI Setup. Co the dong cua so nay." -ForegroundColor Cyan
+  Write-Host "  (Everything else shows in the NAOAI Setup window. You can close this one.)" -ForegroundColor Cyan
 }

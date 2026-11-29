@@ -1,0 +1,109 @@
+# BO CAI NAOAI cho may tinh (Windows .exe, Mac .dmg) -> ban phat hanh "desktop".
+# Link tai co dinh: https://github.com/maivannhan2025-bot/naoai/releases/download/desktop/<ten file>
+# Chay khi: workflow "Cap nhat NAOAI" thay packaging/ doi, hoac bam chay tay.
+name: Bo cai NAOAI may tinh
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: naoai-desktop
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Cai Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          if (-not (Test-Path $iscc)) { throw "Khong tim thay ISCC.exe" }
+          "ISCC=$iscc" >> $env:GITHUB_ENV
+
+      - name: Chu tieng Viet cho trinh cai (neu tai duoc)
+        shell: pwsh
+        run: |
+          try {
+            Invoke-WebRequest -Uri "https://raw.githubusercontent.com/jrsoftware/issrc/main/Files/Languages/Unofficial/Vietnamese.isl" -OutFile packaging/windows/Vietnamese.isl -UseBasicParsing
+          } catch { Write-Host "Khong tai duoc Vietnamese.isl, build ban tieng Anh" }
+
+      - name: Build bo cai Windows
+        shell: pwsh
+        run: |
+          $v = (Get-Content VERSION -Raw).Trim()
+          & $env:ISCC "/DAppVersion=$v" packaging\windows\naota-setup.iss
+          if ($LASTEXITCODE -ne 0 -and (Test-Path packaging/windows/Vietnamese.isl)) {
+            Remove-Item packaging/windows/Vietnamese.isl
+            & $env:ISCC "/DAppVersion=$v" packaging\windows\naota-setup.iss
+          }
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Get-Item dist\Naota-Setup.exe | Format-List Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bo-cai-windows
+          path: dist/Naota-Setup.exe
+          if-no-files-found: error
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Build bo cai Mac
+        run: bash packaging/macos/build-dmg.sh
+
+      - name: Kiem file dmg
+        run: |
+          set -e
+          mnt="$(hdiutil attach -nobrowse -readonly dist/Naota-macOS.dmg | awk -F'\t' '/\/Volumes\//{print $NF}')"
+          test -d "$mnt/NAOAI.app"
+          test -f "$mnt/NAOAI.app/Contents/Resources/bootstrap.sh"
+          plutil -lint "$mnt/NAOAI.app/Contents/Info.plist"
+          hdiutil detach "$mnt"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bo-cai-mac
+          path: dist/Naota-macOS.dmg
+          if-no-files-found: error
+
+  dang:
+    needs: [ windows, macos ]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: tai
+
+      - name: Dang len ban phat hanh desktop
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -e
+          mkdir up
+          cp tai/bo-cai-windows/Naota-Setup.exe up/NAOAI-Setup.exe
+          cp tai/bo-cai-mac/Naota-macOS.dmg up/NAOAI-macOS.dmg
+          # Ten cu: giu cho link cu va may da cai khong hong
+          cp up/NAOAI-Setup.exe up/Naota-Setup.exe
+          cp up/NAOAI-macOS.dmg up/Naota-macOS.dmg
+          if ! gh release view desktop > /dev/null 2>&1; then
+            gh release create desktop --title "NAOAI cho may tinh" --latest=false \
+              --notes "Bo cai NAOAI cho Windows (NAOAI-Setup.exe) va Mac (NAOAI-macOS.dmg). Tai ve, bam mo, lam theo huong dan tren man hinh."
+          fi
+          gh release upload desktop up/* --clobber
+          echo "Da dang 4 file len ban phat hanh desktop" >> "$GITHUB_STEP_SUMMARY"

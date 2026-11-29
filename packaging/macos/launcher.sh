@@ -1,11 +1,11 @@
 #!/bin/bash
 # ============================================================
-# NAOAI.app (the one inside Naota-macOS.dmg) - what a double-click runs.
+# NAOAI.app (the one inside NAOAI-macOS.dmg) - what a double-click runs.
 #
 # First run (no Naota in ~/Naota yet): opens Terminal on bootstrap.sh, which checks the Mac,
-# installs what is missing and starts Naota. Terminal on purpose: the first install takes
+# installs what is missing and starts NAOAI. Terminal on purpose: the first install takes
 # minutes and may ask for the Mac password once, so the person must SEE what happens.
-# Every run after that: bin/naota-start.sh, which only opens the window when Naota is already
+# Every run after that: bin/naota-start.sh, which only opens the window when NAOAI is already
 # up and starts it first when it is not. It never restarts a running server.
 #
 # Unlike the in-repo "NAOAI.app" (which must stay inside the repo folder), this bundle can
@@ -18,7 +18,7 @@ if [ -d "${NAOTA_HOME}/.git" ] && [ -x "${NAOTA_HOME}/.venv/bin/python" ] && [ -
   exec "${NAOTA_HOME}/bin/naota-start.sh"
 fi
 
-# macOS asks once whether "NAOTA" may control Terminal. If the person clicks Don't Allow
+# macOS asks once whether "NAOAI" may control Terminal. If the person clicks Don't Allow
 # (or the prompt never shows), osascript fails and nothing would happen at all: fall back to
 # putting the command on the clipboard, opening Terminal, and saying "paste it".
 # Not `open -a Terminal bootstrap.sh`: a script copied off the downloaded .dmg carries the
@@ -35,5 +35,5 @@ then
   # %q escapes spaces and quotes in a form both bash and zsh (the Terminal default) accept.
   printf 'NAOTA_HOME=%q bash %q\n' "${NAOTA_HOME}" "${RES}/bootstrap.sh" | pbcopy
   open -a Terminal
-  osascript -e 'display alert "NAOTA" message "Terminal is open. Paste (Cmd+V) and press Enter to install NAOTA.\n\nTerminal da mo. Dan (Cmd+V) roi bam Enter de cai NAOTA."' >/dev/null 2>&1 || true
+  osascript -e 'display alert "NAOAI" message "Terminal is open. Paste (Cmd+V) and press Enter to install NAOAI.\n\nTerminal da mo. Dan (Cmd+V) roi bam Enter de cai NAOAI."' >/dev/null 2>&1 || true
 fi
