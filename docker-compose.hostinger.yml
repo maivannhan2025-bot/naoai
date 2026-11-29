@@ -1,5 +1,5 @@
 # ============================================================================
-# Naota - HOSTINGER VPS (Docker Manager). Domain + HTTPS through Hostinger's Traefik, or through
+# NAOAI - HOSTINGER VPS (Docker Manager). Domain + HTTPS through Hostinger's Traefik, or through
 # the bundled Caddy (service gateway) on a VPS without Traefik (plain Ubuntu 26 template).
 #
 # This file ALWAYS deploys:
@@ -9,18 +9,18 @@
 # HOW TO USE
 #   1) Docker Manager > Compose > URL > paste:
 #      https://raw.githubusercontent.com/maivannhan2025-bot/naoai/main/docker-compose.hostinger.yml
-#   2) Environment box, four useful fields: DOMAIN_NAME, NAOTA_ADMIN_USER, NAOTA_ADMIN_PASSWORD,
-#      NAOTA_AUTO_UPDATE (true = Naota updates itself daily; empty = "Update now" in the app).
+#   2) Environment box, four useful fields: DOMAIN_NAME, NAOAI_ADMIN_USER, NAOAI_ADMIN_PASSWORD,
+#      NAOAI_AUTO_UPDATE (true = NAOAI updates itself daily; empty = "Update now" in the app).
 #      DOMAIN_NAME, to get HTTPS:
-#        - free link, no domain to buy:  DOMAIN_NAME=naota.<vps-hostname>.hstgr.cloud
-#          (the hostname is under hPanel > VPS, e.g. DOMAIN_NAME=naota.srv1234567.hstgr.cloud)
+#        - free link, no domain to buy:  DOMAIN_NAME=naoai.<vps-hostname>.hstgr.cloud
+#          (the hostname is under hPanel > VPS, e.g. DOMAIN_NAME=naoai.srv1234567.hstgr.cloud)
 #        - your own domain:  DOMAIN_NAME=example.com  (point its DNS A record at the VPS IP first)
 #   3) Deploy, wait 1-3 minutes for the certificate, open  https://<DOMAIN_NAME>.
 #
 # No Environment box? Press Manage, edit the .yaml, change the labels traefik.enable and ...rule to:
 #      - traefik.enable=true
-#      - traefik.http.routers.naota.rule=Host(`naota.srv1234567.hstgr.cloud`)   (your VPS hostname)
-# VPS hostname unknown? Open http://<ip>:7777 > Settings > Domain: Naota shows the DOMAIN_NAME=... line.
+#      - traefik.http.routers.naoai.rule=Host(`naoai.srv1234567.hstgr.cloud`)   (your VPS hostname)
+# VPS hostname unknown? Open http://<ip>:7777 > Settings > Domain: NAOAI shows the DOMAIN_NAME=... line.
 #
 # NOTES
 #   - Declare NO networks: Hostinger's Traefik finds the container through its labels.
@@ -29,7 +29,7 @@
 #     with Caddy. Needs Docker and ports 80, 443 open in the firewall.
 #   - Not a Hostinger VPS: use docker-compose.yml + docker-compose.https.yml instead.
 #   - The GHCR image must be PUBLIC.
-#   - A second Naota on the same VPS: see the end of this file.
+#   - A second NAOAI on the same VPS: see the end of this file.
 #   - hPanel refuses a compose over 32,768 characters, so this file stays small: short ASCII
 #     comments here, the reasons in docs/dev/hostinger-compose.md
 #     (tests/python/test_hostinger_compose_size.py guards the size).
@@ -37,9 +37,9 @@
 services:
   naota:
     image: ghcr.io/maivannhan2025-bot/naoai:latest
-    # Container, Traefik router and service are all named after NAOTA_NAME (empty = "naota").
-    # A second instance on the same VPS needs another name, e.g. naota-shop.
-    container_name: ${NAOTA_NAME:-naota}
+    # Container, Traefik router and service are all named after NAOAI_NAME (empty = "naoai").
+    # A second instance on the same VPS needs another name, e.g. naoai-shop.
+    container_name: ${NAOAI_NAME:-${NAOTA_NAME:-naoai}}
     restart: unless-stopped
     pull_policy: always
     # The Hostinger target is set inside the command so it does not become an Environment field.
@@ -47,16 +47,16 @@ services:
     environment:
       # Only what the installer needs. Port, paths, state and brain have defaults in the image.
       DOMAIN_NAME: ${DOMAIN_NAME:-localhost}
-      NAOTA_ADMIN_USER: ${NAOTA_ADMIN_USER:-admin}
-      NAOTA_ADMIN_PASSWORD: ${NAOTA_ADMIN_PASSWORD:-}
+      NAOTA_ADMIN_USER: ${NAOAI_ADMIN_USER:-${NAOTA_ADMIN_USER:-admin}}
+      NAOTA_ADMIN_PASSWORD: ${NAOAI_ADMIN_PASSWORD:-${NAOTA_ADMIN_PASSWORD:-}}
       # Same token as the watchtower service below, so "Update now" can call it. Hard-coded on
       # purpose: every ${...} adds a field to the Environment form, and port 8080 is never published.
       WATCHTOWER_TOKEN: naota-update
     ports:
       # Fallback entry (Open button, http://<ip>:7777). A second instance must change the port
-      # (NAOTA_HOST_PORT=7778). With DOMAIN_NAME set it listens on 127.0.0.1 only, so the password
+      # (NAOAI_HOST_PORT=7778). With DOMAIN_NAME set it listens on 127.0.0.1 only, so the password
       # never travels over plain http. Locked out? Clear DOMAIN_NAME and Redeploy: it opens again.
-      - "${DOMAIN_NAME:+127.0.0.1:}${NAOTA_HOST_PORT:-7777}:7777"
+      - "${DOMAIN_NAME:+127.0.0.1:}${NAOAI_HOST_PORT:-${NAOTA_HOST_PORT:-7777}}:7777"
     labels:
       # Guide links shown in Docker Manager.
       - org.opencontainers.image.documentation=https://github.com/maivannhan2025-bot/naoai/blob/main/docs/README.md
@@ -67,11 +67,11 @@ services:
       # DOMAIN_NAME empty the two labels below are empty, so Traefik skips the container and hPanel's
       # Open button falls back to http://<ip>:7777 instead of localhost.
       - traefik.enable=${DOMAIN_NAME:+true}
-      - traefik.http.routers.${NAOTA_NAME:-naota}.rule=${DOMAIN_NAME:+Host(`}${DOMAIN_NAME:-}${DOMAIN_NAME:+`)}
-      - traefik.http.routers.${NAOTA_NAME:-naota}.entrypoints=websecure
-      - traefik.http.routers.${NAOTA_NAME:-naota}.tls.certresolver=letsencrypt
-      - traefik.http.routers.${NAOTA_NAME:-naota}.service=${NAOTA_NAME:-naota}
-      - traefik.http.services.${NAOTA_NAME:-naota}.loadbalancer.server.port=7777
+      - traefik.http.routers.${NAOAI_NAME:-${NAOTA_NAME:-naoai}}.rule=${DOMAIN_NAME:+Host(`}${DOMAIN_NAME:-}${DOMAIN_NAME:+`)}
+      - traefik.http.routers.${NAOAI_NAME:-${NAOTA_NAME:-naoai}}.entrypoints=websecure
+      - traefik.http.routers.${NAOAI_NAME:-${NAOTA_NAME:-naoai}}.tls.certresolver=letsencrypt
+      - traefik.http.routers.${NAOAI_NAME:-${NAOTA_NAME:-naoai}}.service=${NAOAI_NAME:-${NAOTA_NAME:-naoai}}
+      - traefik.http.services.${NAOAI_NAME:-${NAOTA_NAME:-naoai}}.loadbalancer.server.port=7777
     volumes:
       - naota-data:/data
       - naota-brains:/brains
@@ -88,10 +88,10 @@ services:
   # ------------------------------------------------------------------------
   # One-click update from the app ("Update now"). Uses the maintained fork nicholas-fedor/watchtower,
   # pinned to major 1: the old containrrr image speaks Docker API 1.25, which current Docker refuses.
-  # Naota keeps running if this container fails: then update with Redeploy. Logs: `naota-watchtower`.
+  # NAOAI keeps running if this container fails: then update with Redeploy. Logs: `naoai-watchtower`.
   watchtower:
     image: ghcr.io/nicholas-fedor/watchtower:1
-    container_name: ${NAOTA_NAME:-naota}-watchtower
+    container_name: ${NAOAI_NAME:-${NAOTA_NAME:-naoai}}-watchtower
     restart: unless-stopped
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
@@ -99,8 +99,8 @@ services:
       WATCHTOWER_HTTP_API_ENDPOINTS: update                 # takes the update call from the button
       WATCHTOWER_HTTP_API_TOKEN: naota-update               # matches WATCHTOWER_TOKEN above
       # Updates on its own, without the button. The installer's choice (fourth Environment field):
-      # Naota then restarts whenever a new version exists, cutting running work. Empty = off.
-      WATCHTOWER_HTTP_API_PERIODIC_POLLS: ${NAOTA_AUTO_UPDATE:-false}
+      # NAOAI then restarts whenever a new version exists, cutting running work. Empty = off.
+      WATCHTOWER_HTTP_API_PERIODIC_POLLS: ${NAOAI_AUTO_UPDATE:-${NAOTA_AUTO_UPDATE:-false}}
       WATCHTOWER_POLL_INTERVAL: 86400                       # 24h, only when the line above is on
       WATCHTOWER_CLEANUP: "true"                            # removes the old image after an update
       # Pull + removal of the old container; the default 10m ran out on a slow disk (see `guard`).
@@ -108,16 +108,16 @@ services:
     # Internal container: nothing to expose.
     labels:
       - traefik.enable=false
-    # Watches THIS instance's container only (a fixed "naota" would restart another instance).
-    command: ${NAOTA_NAME:-naota}
+    # Watches THIS instance's container only (a fixed "naoai" would restart another instance).
+    command: ${NAOAI_NAME:-${NAOTA_NAME:-naoai}}
 
   # ------------------------------------------------------------------------
-  # Brings Naota back when an update leaves it gone (404) or stopped, after 2 minutes; a Naota you stop
-  # by hand is left alone. Docker socket only, no network. Logs: container `naota-guard`. Below is a
+  # Brings NAOAI back when an update leaves it gone (404) or stopped, after 2 minutes; a NAOAI you stop
+  # by hand is left alone. Docker socket only, no network. Logs: container `naoai-guard`. Below is a
   # compact copy of docker/guard.py (explained there), written by tools/sync_guard.py: edit that file.
   guard:
     image: python:3.12-alpine
-    container_name: ${NAOTA_NAME:-naota}-guard
+    container_name: ${NAOAI_NAME:-${NAOTA_NAME:-naoai}}-guard
     restart: unless-stopped
     network_mode: none
     depends_on:
@@ -126,7 +126,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - guard-data:/guard
     environment:
-      NAOTA_NAME: ${NAOTA_NAME:-naota}
+      NAOTA_NAME: ${NAOAI_NAME:-${NAOTA_NAME:-naoai}}
     labels:
       - traefik.enable=false
     entrypoint: ["python", "-u", "-c"]
@@ -348,7 +348,7 @@ services:
   # HTTPS on a VPS WITHOUT Hostinger's Traefik. One link works on both templates:
   #   - another proxy holds 80/443 (Hostinger's Traefik) -> the gateway stays idle, Traefik serves SSL.
   #   - 80/443 free (plain Ubuntu 26) -> the gateway runs Caddy: Let's Encrypt for DOMAIN_NAME, then
-  #     forwards to Naota on the instance's host port.
+  #     forwards to NAOAI on the instance's host port.
   #   - DOMAIN_NAME empty -> it uses the VPS's own name when it has one, else it stays idle.
   # Host networking on purpose: publishing 80/443 next to Traefik fails the whole deploy with "port is
   # already allocated". The script checks the ports itself and looks again every 10 minutes.
@@ -356,16 +356,16 @@ services:
   # without Traefik: the first gateway holds 80/443, later ones use docker-compose.proxy.yml (DEPLOY.md).
   gateway:
     image: caddy:2-alpine
-    container_name: ${NAOTA_NAME:-naota}-gateway
+    container_name: ${NAOAI_NAME:-${NAOTA_NAME:-naoai}}-gateway
     restart: unless-stopped
     network_mode: host
     # The VPS's own hostname (srv<id>.hstgr.cloud) is visible here, so with DOMAIN_NAME empty the gateway
-    # still gets a link: naota.srv<id>.hstgr.cloud. Hostinger never tells a pasted compose that name at install time.
+    # still gets a link: naoai.srv<id>.hstgr.cloud. Hostinger never tells a pasted compose that name at install time.
     uts: host
     environment:
       DOMAIN_NAME: ${DOMAIN_NAME:-localhost}
-      NAOTA_HOST_PORT: ${NAOTA_HOST_PORT:-7777}
-      NAOTA_NAME: ${NAOTA_NAME:-naota}
+      NAOTA_HOST_PORT: ${NAOAI_HOST_PORT:-${NAOTA_HOST_PORT:-7777}}
+      NAOTA_NAME: ${NAOAI_NAME:-${NAOTA_NAME:-naoai}}
     entrypoint:
       - /bin/sh
       - -c
@@ -377,9 +377,9 @@ services:
         ghi() { mkdir -p /status 2>/dev/null; printf 'state=%s\nnames=%s\n' "$$1" "$$2" > "$$S" 2>/dev/null || true; }
         # Chua dat DOMAIN_NAME: lay ten VPS Hostinger (srv<so>.hstgr.cloud) lam link. KHONG doan qua DNS nua.
         # Ban truoc so dia chi bang getent, ma getent doc /etc/hosts cua VPS truoc (Ubuntu ghi ten may -> 127.0.1.1),
-        # nen Caddy xin cert cho srv<so>.hstgr.cloud con Naota lai cho naota.srv<so>.hstgr.cloud: lech nhau, khong ai
+        # nen Caddy xin cert cho srv<so>.hstgr.cloud con NAOAI lai cho naoai.srv<so>.hstgr.cloud: lech nhau, khong ai
         # duoc chuyen sang https. Gio Caddy phuc vu CA HAI ten (<ten-ban>.<may> va, voi ban
-        # mac dinh, chinh ten may); ten nao DNS tro ve may thi co cert. Danh sach ghi vao $$S de Naota thu dung cac ten nay.
+        # mac dinh, chinh ten may); ten nao DNS tro ve may thi co cert. Danh sach ghi vao $$S de NAOAI thu dung cac ten nay.
         if [ "$$D" = "localhost" ] || [ -z "$$D" ]; then
           M="$$( (hostname -f 2>/dev/null || hostname) | tr 'A-Z' 'a-z')"
           case "$$M" in
@@ -387,10 +387,10 @@ services:
             srv[0-9]*) case "$$M" in *.*) M="";; *) M="$$M.hstgr.cloud";; esac;;
             *) M="";;
           esac
-          N="$$(echo "$${NAOTA_NAME:-naota}" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9-\n' '-')"
+          N="$$(echo "$${NAOTA_NAME:-naoai}" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9-\n' '-')"
           if [ -n "$$M" ]; then
             D="$$N.$$M"
-            [ "$$N" = "naota" ] && D="$$D $$M"
+            [ "$$N" = "naoai" ] && D="$$D $$M"
             echo "[gateway] Chua dat DOMAIN_NAME: dung link cua VPS $$D"
           fi
         fi
@@ -420,17 +420,17 @@ services:
     volumes:
       - gateway-data:/data       # issued certificates, kept across Redeploy (no new request)
       - gateway-config:/config
-      # The gateway writes its state here (idle / busy / serving + names); Naota reads it (read only).
+      # The gateway writes its state here (idle / busy / serving + names); NAOAI reads it (read only).
       - gateway-status:/status
     labels:
       - traefik.enable=false
 
 # ============================================================================
-# SEVERAL NAOTA INSTANCES ON ONE HOSTINGER VPS
+# SEVERAL NAOAI INSTANCES ON ONE HOSTINGER VPS
 # Deploy this compose once more (a new stack in Docker Manager) and change ALL THREE:
-#   Stack 1:  DOMAIN_NAME=shop.srv1234567.hstgr.cloud  NAOTA_NAME=(empty)     NAOTA_HOST_PORT=(empty)
-#   Stack 2:  DOMAIN_NAME=home.srv1234567.hstgr.cloud  NAOTA_NAME=naota-home  NAOTA_HOST_PORT=7778
-# Same NAOTA_NAME -> Docker says the container name is in use; same NAOTA_HOST_PORT -> port taken;
+#   Stack 1:  DOMAIN_NAME=shop.srv1234567.hstgr.cloud  NAOAI_NAME=(empty)     NAOAI_HOST_PORT=(empty)
+#   Stack 2:  DOMAIN_NAME=home.srv1234567.hstgr.cloud  NAOAI_NAME=naoai-home  NAOAI_HOST_PORT=7778
+# Same NAOAI_NAME -> Docker says the container name is in use; same NAOAI_HOST_PORT -> port taken;
 # same DOMAIN_NAME -> two instances fight over one link. Any *.hstgr.cloud subdomain resolves at once.
 # Each stack has its own volumes: state, brain, admin account and Claude sign-in are separate, so
 # sign in to Claude once per instance (that stack's App terminal).

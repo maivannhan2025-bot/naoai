@@ -35,7 +35,7 @@ hPanel → VPS) and you get the **create admin account** screen.
 2. **Create the admin account safely** (Claude runs at full power, so account creation must not be
    open to everyone):
    - **Way A (recommended):** in the Hostinger compose, fill the two existing fields
-     `NAOTA_ADMIN_USER` + `NAOTA_ADMIN_PASSWORD`, and the admin is created at startup so opening
+     `NAOAI_ADMIN_USER` + `NAOAI_ADMIN_PASSWORD`, and the admin is created at startup so opening
      the app takes you **straight to sign-in**.
    - **Way B:** leave them empty, open the app **right after deploying** and set a username and
      password (at least 8 characters) yourself. Note: while no admin exists, **whoever opens the link
@@ -104,10 +104,10 @@ you **must set a `DOMAIN_NAME` variable**:
    ```
 3. The new template's **Environment** box has only 3 meaningful fields:
    - `DOMAIN_NAME`: set `naota.<vps-hostname>.hstgr.cloud`
-     (for example `naota.srv1234567.hstgr.cloud`), or your own domain with an A record pointed at the
+     (for example `naoai.srv1234567.hstgr.cloud`), or your own domain with an A record pointed at the
      VPS IP.
-   - `NAOTA_ADMIN_USER`: the username, `admin` by default.
-   - `NAOTA_ADMIN_PASSWORD`: a strong password you choose; leaving it empty means creating the
+   - `NAOAI_ADMIN_USER`: the username, `admin` by default.
+   - `NAOAI_ADMIN_PASSWORD`: a strong password you choose; leaving it empty means creating the
      account yourself on the first-run screen right after deploying (whoever opens the link first
      can create the admin).
 
@@ -117,7 +117,7 @@ you **must set a `DOMAIN_NAME` variable**:
 
 > **A VPS link right after install:** on a VPS without Traefik (plain Ubuntu 26) `DOMAIN_NAME` can
 > stay empty. The gateway reads the VPS name (`srvXXXX.hstgr.cloud`) and issues HTTPS for both
-> `naota.srvXXXX.hstgr.cloud` and `srvXXXX.hstgr.cloud` itself (whichever points at the machine gets a
+> `naoai.srvXXXX.hstgr.cloud` and `srvXXXX.hstgr.cloud` itself (whichever points at the machine gets a
 > certificate). **Settings → Domain** says whether the link works yet or is still waiting for its certificate. **Open** reaches
 > `http://<ip>:7777`, and the page moves to that HTTPS link as soon as it works and answers as this NAOAI. Add
 > `?stay=1` to the IP link to stay. Apps installed from Hostinger's Catalog (e.g. `omniroute-xxxx.srv....hstgr.cloud`)
@@ -126,22 +126,22 @@ you **must set a `DOMAIN_NAME` variable**:
 > the line to copy.
 >
 > **Hostinger VPS on Ubuntu 26 (or any plain OS without Traefik):** paste the SAME link, nothing to
-> change. The compose now carries a `naota-gateway` container (Caddy): when ports 80/443 are free it requests and
+> change. The compose now carries a `naoai-gateway` container (Caddy): when ports 80/443 are free it requests and
 > renews the Let's Encrypt certificate for `DOMAIN_NAME` itself; on a VPS with Hostinger's Traefik it stays idle and
 > leaves HTTPS to Traefik. Two requirements: Docker installed (Docker Manager does it, or
 > `curl -fsSL https://get.docker.com | sh`), and ports 80 + 443 open in the firewall. Before deploying, check the
 > name points at the VPS: `ping naota.<vps-hostname>.hstgr.cloud` must show the VPS IP (for your own domain, an A
-> record to the VPS IP). The `naota-gateway` log says what it is doing.
+> record to the VPS IP). The `naoai-gateway` log says what it is doing.
 >
 > **Traefik does not handle updates.** Traefik (or Caddy) only provides HTTPS for the domain. Updates are done by the
-> bundled `naota-watchtower` container, so the **⬆ Update now** button works the same on Ubuntu 24 and 26.
+> bundled `naoai-watchtower` container, so the **⬆ Update now** button works the same on Ubuntu 24 and 26.
 
 > Without `DOMAIN_NAME` it still deploys (running temporarily on `:7777` with no HTTPS), and the
 > **Open** button goes to `http://<vps-ip>:7777` instead of `localhost` (Open follows the domain in the Traefik
 > label, which used to say `localhost`). Don't know the VPS hostname? Open NAOAI by IP → **Settings → Domain**: NAOAI
-> looks it up and shows the line `DOMAIN_NAME=naota.srvXXXX.hstgr.cloud` with a copy button. No Environment box?
+> looks it up and shows the line `DOMAIN_NAME=naoai.srvXXXX.hstgr.cloud` with a copy button. No Environment box?
 > Click **Manage → edit the .yaml** and change the two label lines to `- traefik.enable=true` and
-> `- traefik.http.routers.naota.rule=Host(\`naota.srv1234567.hstgr.cloud\`)`.
+> `- traefik.http.routers.naoai.rule=Host(\`naoai.srv1234567.hstgr.cloud\`)`.
 > **The key point:** the Traefik labels attach straight to the service, with **NO
 > `networks:` / `external: traefik-proxy` declaration** (that is what used to make the deploy report
 > "network not found").
@@ -156,10 +156,10 @@ You no longer set `DOMAIN` at run time; enable Caddy once then declare the domai
 1. Enable Caddy (On-Demand TLS): `docker compose -f docker-compose.yml -f docker-compose.https.yml up -d`
    *(needs Docker Compose v2.23.1+, check with `docker compose version`)*
 2. Open `http://<vps-ip>:7777` → **Settings → Voice, branding and access → Domain and SSL** → enter
-   `naota.yourname.com` → **Save and check**.
-3. The wizard shows the exact DNS record to create (A: `naota.yourname.com → <vps-ip>`) with a copy
+   `naoai.yourname.com` → **Save and check**.
+3. The wizard shows the exact DNS record to create (A: `naoai.yourname.com → <vps-ip>`) with a copy
    button. Point the DNS then wait for propagation.
-4. Open `https://naota.yourname.com` and Caddy **obtains and renews** the certificate on the first
+4. Open `https://naoai.yourname.com` and Caddy **obtains and renews** the certificate on the first
    visit, with the Secure cookie turned on automatically. Done.
 
 > Safety: Caddy asks the backend (`/tls-check`) before requesting a certificate, so it **only** issues
@@ -180,8 +180,8 @@ and no instance sees another's brain or accounts.
 
 | Variable | Why it must differ | What a collision causes |
 |---|---|---|
-| `NAOTA_NAME` | Docker names containers machine-wide | `name is already in use`, the second instance never starts |
-| `NAOTA_HOST_PORT` | One host port can only be held by one container | `port is already allocated` |
+| `NAOAI_NAME` | Docker names containers machine-wide | `name is already in use`, the second instance never starts |
+| `NAOAI_HOST_PORT` | One host port can only be held by one container | `port is already allocated` |
 | `DOMAIN_NAME` | Each link must point at exactly one instance | Two instances fighting over one link |
 
 Leaving all three empty gives `naota` plus port `7777`, which is **exactly the old install**, so
@@ -192,8 +192,8 @@ running a single instance needs no change at all.
 Deploy `docker-compose.hostinger.yml` **once more** as a new stack, filling in the Environment:
 
 ```
-Stack 1:  DOMAIN_NAME=shop.srv1234567.hstgr.cloud     (NAOTA_NAME, NAOTA_HOST_PORT left empty)
-Stack 2:  DOMAIN_NAME=canhan.srv1234567.hstgr.cloud   NAOTA_NAME=naota-canhan   NAOTA_HOST_PORT=7778
+Stack 1:  DOMAIN_NAME=shop.srv1234567.hstgr.cloud     (NAOAI_NAME, NAOAI_HOST_PORT left empty)
+Stack 2:  DOMAIN_NAME=canhan.srv1234567.hstgr.cloud   NAOAI_NAME=naoai-canhan   NAOAI_HOST_PORT=7778
 ```
 
 The wildcard DNS `*.hstgr.cloud` is already there so any subdomain resolves immediately, and Traefik
@@ -213,16 +213,16 @@ docker compose -f docker-compose.proxy.yml -p naota-proxy up -d
 Then give each instance **its own folder**:
 
 ```bash
-mkdir -p ~/naota-shop && cd ~/naota-shop
+mkdir -p ~/naoai-shop && cd ~/naoai-shop
 curl -fsSLO https://raw.githubusercontent.com/maivannhan2025-bot/naoai/main/docker-compose.yml
 curl -fsSLO https://raw.githubusercontent.com/maivannhan2025-bot/naoai/main/docker-compose.multi.yml
 cat > .env <<'EOF'
-NAOTA_NAME=naota-shop
-NAOTA_HOST_PORT=7777
-NAOTA_BIND=127.0.0.1
+NAOAI_NAME=naoai-shop
+NAOAI_HOST_PORT=7777
+NAOAI_BIND=127.0.0.1
 DOMAIN_NAME=shop.yourname.com
-NAOTA_ADMIN_USER=admin
-NAOTA_ADMIN_PASSWORD=your-strong-password
+NAOAI_ADMIN_USER=admin
+NAOAI_ADMIN_PASSWORD=your-strong-password
 EOF
 chmod 600 .env
 
@@ -231,16 +231,16 @@ docker compose $CF run --rm naota claude auth login --claudeai   # sign Claude i
 docker compose $CF up -d
 ```
 
-Do the same for the second instance in `~/naota-canhan`, changing `.env` to `naota-canhan` / `7778` /
+Do the same for the second instance in `~/naoai-canhan`, changing `.env` to `naoai-canhan` / `7778` /
 `canhan.yourname.com`. Point an A record for each subdomain at the VPS IP and you are done: the proxy
 **discovers new instances through Docker labels**, so nothing on the proxy needs editing and it does
 not need restarting.
 
-> Each instance has its own admin account, so set `NAOTA_ADMIN_*` in **each** `.env` (with different
+> Each instance has its own admin account, so set `NAOAI_ADMIN_*` in **each** `.env` (with different
 > passwords). Leaving them empty opens that instance on the create-account screen, where whoever
 > opens the link first can create the admin, so create it right after starting.
 
-> `NAOTA_BIND=127.0.0.1` pulls the port back to loopback because the proxy handles HTTPS. You can
+> `NAOAI_BIND=127.0.0.1` pulls the port back to loopback because the proxy handles HTTPS. You can
 > still get in to debug with `ssh -L 7777:localhost:7777 user@<vps-ip>` while DNS has not propagated.
 
 **Updating** is still `./update.sh` in each folder; the script reads the `.env` of the folder you are
@@ -310,8 +310,8 @@ Managing the service: `journalctl -u naota -f` · `sudo systemctl restart naota`
 
 ## Way 3 - Windows (a personal machine)
 
-Double-click `setup.bat` (which shows a window) or `start-naota.vbs` (which runs in the background).
-Stop it with `stop-naota.bat`. Open http://localhost:7777
+Double-click `setup.bat` (which shows a window) or `start-naoai.bat` (which runs in the background).
+Stop it with `stop-naoai.bat`. Open http://localhost:7777
 
 ---
 
@@ -347,7 +347,7 @@ Stop it with `stop-naota.bat`. Open http://localhost:7777
 >   Only Watchtower is granted Docker access (the socket); the NAOAI app is NOT, which is what makes it
 >   safe. Going without it is fine too, and the panel then only *reports a new version* and explains how
 >   to update by hand.
-> - **The button is there but does nothing, and `naota-watchtower` keeps Restarting:** a stack
+> - **The button is there but does nothing, and `naoai-watchtower` keeps Restarting:** a stack
 >   built from a compose file from an older release uses the `containrrr/watchtower` image (no
 >   longer maintained), whose log says `client version 1.25 is too old`. Newer Docker rejects it.
 >   Redeploy ONCE from the new compose (Hostinger: Docker Manager, paste the compose URL again and
@@ -371,10 +371,10 @@ Stop it with `stop-naota.bat`. Open http://localhost:7777
 >   `watchtower` service exactly as in [`docker-compose.yml`](docker-compose.yml). Write errors after the
 >   switch: the mounted folders must belong to the container's user 10001, so run
 >   `sudo chown -R 10001:10001 brains data claude-auth codex-auth`.
-> - **Want it fully automatic, with no button:** set `NAOTA_AUTO_UPDATE=true` in `.env`
+> - **Want it fully automatic, with no button:** set `NAOAI_AUTO_UPDATE=true` in `.env`
 >   (Hostinger: the Environment box) and bring the stack up again. It is off by default because
 >   auto-updating means the app restarts itself whenever a new version lands, cutting across
->   background work. Change the cadence with `NAOTA_AUTO_UPDATE_INTERVAL` (seconds).
+>   background work. Change the cadence with `NAOAI_AUTO_UPDATE_INTERVAL` (seconds).
 > - **Native/Windows:** the button runs `update.sh` (git pull plus restart) for you.
 
 The repo and the GHCR image are both **Public**, so `git clone`/`pull` and `docker pull` need no login.

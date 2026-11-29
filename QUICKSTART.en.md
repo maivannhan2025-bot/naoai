@@ -11,7 +11,7 @@ Install NAOAI like any other app: download one file, open it, and you get a NAOA
 - **Windows 10/11:** download [NAOAI-Setup.exe](https://github.com/maivannhan2025-bot/naoai/releases/download/desktop/NAOAI-Setup.exe), double-click it and press Next to the end. The install progress shows inside the Setup window itself, step by step (a few minutes), with no separate black window. When it is done there is a NAOAI icon on the Desktop and in the Start menu.
 - **macOS 11 or newer:** open **Terminal** (Launchpad, type Terminal), paste this line and press Enter. Installed this way, macOS shows no warning:
   ```
-  curl -fsSL https://raw.githubusercontent.com/maivannhan2025-bot/naoai/main/packaging/macos/get-naota.sh | bash
+  curl -fsSL https://raw.githubusercontent.com/maivannhan2025-bot/naoai/main/packaging/macos/get-naoai.sh | bash
   ```
   It downloads NAOAI, copies **NAOAI** into **Applications** and installs it right there in the Terminal window (it may ask you to set a NAOAI admin account and for your Mac password once). After that, open NAOAI from Launchpad.
 
@@ -21,7 +21,7 @@ Clicking the icon opens NAOAI in its own window (no address bar), NAOAI starts w
 
 **Windows: install without the warning screen (recommended).** The Windows installer is not code-signed yet, so a browser download gets blocked the first time. Paste one line instead and you get the same installer with the NAOAI logo, unblocked: press Start, type `PowerShell`, open it, paste this line and press Enter:
 ```
-irm https://raw.githubusercontent.com/maivannhan2025-bot/naoai/main/packaging/windows/get-naota.ps1 | iex
+irm https://raw.githubusercontent.com/maivannhan2025-bot/naoai/main/packaging/windows/get-naoai.ps1 | iex
 ```
 
 If you already downloaded the file with the browser and it was blocked:
@@ -46,11 +46,11 @@ If you already downloaded the file with the browser and it was blocked:
    ```
    DOMAIN_NAME=naota.<vps-hostname>.hstgr.cloud
    ```
-   (Find the hostname under hPanel → VPS, e.g. `naota.srv1234567.hstgr.cloud`.)
+   (Find the hostname under hPanel → VPS, e.g. `naoai.srv1234567.hstgr.cloud`.)
 4. **Deploy**. Wait 1-3 minutes. Open the app with the **Open** button (or `https://<DOMAIN_NAME>`).
 5. On first run the screen asks you to create an admin account. After that, sign in to Claude Code once inside the container terminal: `claude auth login --claudeai`.
 
-VPS on **Ubuntu 26** or a plain OS without Hostinger's Traefik: paste the same link, `DOMAIN_NAME` may stay empty: **Open** moves you to `https://naota.srvXXXX.hstgr.cloud` or `https://srvXXXX.hstgr.cloud`. **Settings → Domain** says whether the link works yet. The bundled `naota-gateway` container issues HTTPS for `DOMAIN_NAME` when ports 80/443 are free; open ports 80 and 443 in the firewall.
+VPS on **Ubuntu 26** or a plain OS without Hostinger's Traefik: paste the same link, `DOMAIN_NAME` may stay empty: **Open** moves you to `https://naoai.srvXXXX.hstgr.cloud` or `https://srvXXXX.hstgr.cloud`. **Settings → Domain** says whether the link works yet. The bundled `naoai-gateway` container issues HTTPS for `DOMAIN_NAME` when ports 80/443 are free; open ports 80 and 443 in the firewall.
 
 To update: press **⬆ Update now** in the app (Updates page), or **Redeploy** in Docker Manager (image `:latest`, `pull_policy: always`). Brain data stays in the volume.
 
@@ -67,7 +67,7 @@ Open http://localhost:7777. For HTTPS through Caddy, add `-f docker-compose.http
 
 1. Install Python 3.12 + Node 22.
 2. In the project folder run `setup.bat` once - it creates .venv, installs dependencies, and installs the two CLI engines (Claude Code, Codex) for you.
-3. `start-naota.bat` to run in the background (`stop-naota.bat` to stop).
+3. `start-naoai.bat` to run in the background (`stop-naoai.bat` to stop).
 4. Open http://localhost:7777.
 
 ## Once it is running
@@ -83,6 +83,6 @@ See [docs/en/README.md](docs/en/README.md) - a guide per feature (chat/voice, kn
 
 ## Common problems
 
-- **The in-app update button does not work on Hostinger**: it needs the bundled `naota-watchtower` container (included). If the stack shows "Partially running", open that container's log; if it cannot be fixed, update with **Redeploy** in Docker Manager.
+- **The in-app update button does not work on Hostinger**: it needs the bundled `naoai-watchtower` container (included). If the stack shows "Partially running", open that container's log; if it cannot be fixed, update with **Redeploy** in Docker Manager.
 - **ChatGPT/Codex says "model not supported"**: pick a valid Codex model on the Models page (e.g. `gpt-5.5`). Do not use `gpt-5-mini` or `gpt-4o` - those are API models and a Codex account cannot run them.
 - More: [docs/17 - Troubleshooting](docs/en/17-troubleshooting.md).

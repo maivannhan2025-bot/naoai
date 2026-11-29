@@ -16,7 +16,12 @@ Chi doi:
   7. Thu muc cai trong huong dan (.md): git clone ... naota, cd naota, mkdir naota -> naoai.
      Script cai tu do vi tri cua chinh no nen ten thu muc khong anh huong. CLI tim them ~/naoai.
      May da cai trong thu muc naota van chay binh thuong.
-KHONG doi: bien NAOTA_*, duong dan /opt/naota, ~/naota-shop..., chu thuong naota trong code, LICENSE.
+  8. O cai dat compose: khach go NAOAI_*, may cai bang NAOTA_* van chay (${NAOAI_X:-${NAOTA_X:-...}}).
+     Ten mac dinh naoai: container naoai, link naoai.srvXXXX.hstgr.cloud. Them start-naoai.bat,
+     stop-naoai.bat, get-naoai.sh, get-naoai.ps1 (goi lai ban goc). Huong dan ghi ten moi.
+KHONG doi (doi la hong may khach): ten service naota, volume naota-data, mang naota-web,
+  systemd naota.service, /opt/naota, bien NAOTA_* khi cai thang bang install.sh (code doc ten do),
+  chu thuong naota trong code, LICENSE.
 """
 import os
 import re
@@ -127,6 +132,28 @@ README_THAY = [
     (r"Hoàng Ngọc Vương", "Mai Văn Nhận"),
 ]
 
+# O compose: ${NAOTA_X} / ${NAOTA_X:-md} chua boc (bo qua $${...} cua shell va ${NAOTA...} da long ben trong).
+R_BIEN_COMPOSE = re.compile(r"(?<![\$\w-])\$\{NAOTA_([A-Z0-9_]+)(:-([^{}]*))?\}")
+R_BIEN_DA_DOI = re.compile(r"\$\{NAOAI_([A-Z0-9_]+):-\$\{NAOTA_")
+# Chu trong huong dan cai (chi doi tren dong khong phai cai thang / systemd).
+HUONG_DAN_THAY = [
+    ("naota.<hostname-vps>", "naoai.<hostname-vps>"),
+    ("naota.srv", "naoai.srv"),
+    ("naota.tencuaban", "naoai.tencuaban"),
+    ("naota.yourname", "naoai.yourname"),
+    ("naota-gateway", "naoai-gateway"),
+    ("naota-watchtower", "naoai-watchtower"),
+    ("get-naota.", "get-naoai."),
+    ("start-naota.vbs", "start-naoai.bat"),
+    ("start-naota.bat", "start-naoai.bat"),
+    ("stop-naota.bat", "stop-naoai.bat"),
+    ("routers.naota.", "routers.naoai."),
+    ("naota-shop", "naoai-shop"),
+    ("naota-canhan", "naoai-canhan"),
+    ("repo `naota` → **Packages** → `naota`", "repo `naoai` → **Packages** → `naoai`"),
+]
+GIU_DONG = ("install.sh", ".service", "journalctl", "systemctl")
+
 
 def doc(p):
     try:
@@ -225,8 +252,93 @@ def main(goc):
         moi = R_TEN_README.sub(TEN, moi)
         doi += ghi(p, cu, GHI_CONG + moi)
 
-    # Huong dan cai (DEPLOY, QUICKSTART): chu NAOTA/Naota -> NAOAI, bo ma gioi thieu cua ban goc.
-    # Khong dung ten bien NAOTA_..., ten volume naota-data, ten mien naota.srv... (code va gateway dung).
+    # O cai dat trong file compose: khach go NAOAI_*; may da cai bang ten cu NAOTA_* van chay.
+    # ${NAOTA_X:-mac_dinh} -> ${NAOAI_X:-${NAOTA_X:-mac_dinh}}. Chi doi phia compose, code trong
+    # container van doc NAOTA_* nhu cu (khoa ben trai giu nguyen, $${...} cua shell giu nguyen).
+    # Ten mac dinh naota -> naoai: container, watchtower, gateway va link naoai.srvXXXX.hstgr.cloud.
+    # Giu: volume naota-data (du lieu may da cai), mang naota-web, ten service naota.
+    bien_compose = set()
+    for ten in sorted(os.listdir(goc)):
+        if not (ten.startswith("docker-compose") and ten.endswith((".yml", ".yaml"))):
+            continue
+        p = os.path.join(goc, ten)
+        cu = doc(p)
+        if cu is None:
+            continue
+
+        def _bien(m):
+            bien, md = m.group(1), m.group(3)
+            bien_compose.add(bien)
+            if md is None:
+                return "${NAOAI_%s:-${NAOTA_%s}}" % (bien, bien)
+            if bien == "NAME" and md == "naota":
+                md = "naoai"
+            return "${NAOAI_%s:-${NAOTA_%s:-%s}}" % (bien, bien, md)
+
+        moi = R_BIEN_COMPOSE.sub(_bien, cu)
+        for m in R_BIEN_DA_DOI.finditer(moi):
+            bien_compose.add(m.group(1))
+        moi = moi.replace("$${NAOTA_NAME:-naota}", "$${NAOTA_NAME:-naoai}")
+        moi = moi.replace("naota.srv", "naoai.srv").replace("routers.naota.", "routers.naoai.")
+        # Gateway: ban mac dinh (ten naoai) van xin chung chi cho ten srvXXXX.hstgr.cloud tran.
+        moi = moi.replace('[ "$$N" = "naota" ]', '[ "$$N" = "naoai" ]')
+        doi += ghi(p, cu, moi)
+
+    # Dong ghi chu (#) trong compose khach doc khi cai: NAOTA -> NAOAI, ten o NAOTA_* -> NAOAI_*.
+    # Chi dong bat dau bang #, khong dung code; volume naota-data, mang naota-web giu nguyen.
+    R_O_GC = re.compile(r"\bNAOTA_(" + "|".join(sorted(bien_compose, key=len, reverse=True)) + r")(?![A-Z0-9_])") if bien_compose else None
+    GHI_CHU_THAY = HUONG_DAN_THAY + [("naota.<vps-hostname>", "naoai.<vps-hostname>"), ("naota-home", "naoai-home"),
+                                     ("naota-ca-nhan", "naoai-ca-nhan"), ("naota-guard", "naoai-guard"), ('"naota"', '"naoai"'),
+                                     ("tự BẬT NAOTA_REQUIRE_LOGIN", "tự BẬT chế độ bắt đăng nhập")]
+    for ten in sorted(os.listdir(goc)):
+        if not (ten.startswith("docker-compose") and ten.endswith((".yml", ".yaml"))):
+            continue
+        p = os.path.join(goc, ten)
+        cu = doc(p)
+        if cu is None:
+            continue
+        dong = []
+        for d in cu.split("\n"):
+            if d.lstrip().startswith("#"):
+                if R_O_GC:
+                    d = R_O_GC.sub(r"NAOAI_\1", d)
+                for a, b in GHI_CHU_THAY:
+                    d = d.replace(a, b)
+                d = R_TEN_README.sub(TEN, d)
+            dong.append(d)
+        doi += ghi(p, cu, "\n".join(dong))
+
+    p = os.path.join(goc, "env.example")
+    cu = doc(p)
+    if cu is not None:
+        doi += ghi(p, cu, cu.replace("WORKSPACE_NAME=NAOTA", f"WORKSPACE_NAME={TEN}"))
+
+    # Ten script khach go: them ban mang ten naoai (goi lai ban goc, ban goc giu nguyen).
+    for rel, noi_dung in (
+        ("start-naoai.bat", '@echo off\r\nREM NAOAI - chay nen. Tat: stop-naoai.bat\r\ncall "%~dp0start-naota.bat" %*\r\n'),
+        ("stop-naoai.bat", '@echo off\r\nREM NAOAI - tat server\r\ncall "%~dp0stop-naota.bat" %*\r\n'),
+    ):
+        if os.path.exists(os.path.join(goc, rel.replace("naoai", "naota"))):
+            p = os.path.join(goc, rel)
+            try:
+                with open(p, "r", encoding="utf-8", newline="") as f:
+                    cu = f.read()
+            except OSError:
+                cu = None
+            doi += ghi(p, cu, noi_dung)
+    for rel in ("packaging/macos/get-naota.sh", "packaging/windows/get-naota.ps1"):
+        cu = doc(os.path.join(goc, rel))
+        if cu is None:
+            continue
+        p = os.path.join(goc, rel.replace("get-naota", "get-naoai"))
+        doi += ghi(p, doc(p), cu.replace("get-naota", "get-naoai"))
+        if rel.endswith(".sh"):
+            os.chmod(p, 0o755)
+
+    # Huong dan cai (DEPLOY, QUICKSTART): chu NAOTA/Naota -> NAOAI, bo ma gioi thieu cua ban goc,
+    # ten o compose NAOTA_* -> NAOAI_*, ten mien vi du naota.* -> naoai.*, ten script -> naoai.
+    # Giu NAOTA_* o dong cai khong Docker (install.sh, bang bien chay tay) vi code doc dung ten do.
+    R_O = re.compile(r"\bNAOTA_(" + "|".join(sorted(bien_compose, key=len, reverse=True)) + r"|ADMIN_\*)(?![A-Z0-9_])") if bien_compose else None
     for rel in ("DEPLOY.md", "DEPLOY.en.md", "QUICKSTART.md", "QUICKSTART.en.md"):
         p = os.path.join(goc, rel)
         cu = doc(p)
@@ -236,7 +348,15 @@ def main(goc):
         for mau, thay in README_THAY:
             moi = re.sub(mau, thay, moi)
         moi = R_TEN_README.sub(TEN, moi)
-        doi += ghi(p, cu, moi)
+        dong = []
+        for d in moi.split("\n"):
+            if not any(g in d for g in GIU_DONG):
+                if R_O:
+                    d = R_O.sub(r"NAOAI_\1", d)
+                for a, b in HUONG_DAN_THAY:
+                    d = d.replace(a, b)
+            dong.append(d)
+        doi += ghi(p, cu, "\n".join(dong))
 
     # Logo NAOAI thay logo goc (chi file anh trong dashboard/, khong dung code).
     for ten in LOGO_FILES:

@@ -23,16 +23,16 @@ Hostinger pull image + chạy. Mở app bằng `http://<ip-vps>:7777` (IP xem �
 màn **tạo tài khoản admin**.
 
 > 🌐 **Muốn LINK RIÊNG có HTTPS (bỏ `:7777`, để mic/voice chạy) mà KHÔNG cần mua tên miền?** Dùng
-> `docker-compose.hostinger.yml` + đặt `DOMAIN_NAME=naota.<hostname-vps>.hstgr.cloud` - xem mục
+> `docker-compose.hostinger.yml` + đặt `DOMAIN_NAME=naoai.<hostname-vps>.hstgr.cloud` - xem mục
 > **"Link mặc định + HTTPS trên Hostinger"** ở phần HTTPS bên dưới. Compose gốc này chỉ vào được bằng IP:7777.
 
 **3 việc làm 1 lần:**
-1. **Để image GHCR ở chế độ Public:** GitHub → repo `naota` → **Packages** → `naota`
+1. **Để image GHCR ở chế độ Public:** GitHub → repo `naoai` → **Packages** → `naoai`
    → *Package settings* → Visibility = **Public** (để Hostinger pull không cần đăng nhập registry).
    Image do CI tự build mỗi lần push lên `main` (xem mục Cập nhật).
 2. **Tạo tài khoản admin an toàn** (Claude chạy full quyền nên không để ai cũng tạo được):
    - **Cách A (khuyến nghị):** trong compose Hostinger, điền hai trường có sẵn
-     `NAOTA_ADMIN_USER` + `NAOTA_ADMIN_PASSWORD` → admin tạo sẵn lúc khởi động,
+     `NAOAI_ADMIN_USER` + `NAOAI_ADMIN_PASSWORD` → admin tạo sẵn lúc khởi động,
      mở app ra **đăng nhập luôn**.
    - **Cách B:** bỏ trống → mở app **ngay sau khi deploy** và tự đặt tên đăng nhập + mật khẩu
      (tối thiểu 8 ký tự). Lưu ý: khi chưa có admin, **ai mở link trước sẽ tạo được admin**, nên đừng
@@ -96,12 +96,12 @@ link riêng chạy HTTPS mà không cần mua tên miền. **Lưu ý (đã kiể
    https://raw.githubusercontent.com/maivannhan2025-bot/naoai/main/docker-compose.hostinger.yml
    ```
 3. Ô **Environment** của mẫu mới chỉ còn 3 trường có ý nghĩa:
-   - `DOMAIN_NAME`: đặt `naota.<hostname-vps>.hstgr.cloud`
-     (vd `naota.srv1234567.hstgr.cloud`), hoặc tên miền riêng đã trỏ DNS A về IP VPS.
-   - `NAOTA_ADMIN_USER`: tên đăng nhập, mặc định `admin`.
-   - `NAOTA_ADMIN_PASSWORD`: mật khẩu mạnh anh tự đặt; để trống thì phải tự tạo tài khoản trên
+   - `DOMAIN_NAME`: đặt `naoai.<hostname-vps>.hstgr.cloud`
+     (vd `naoai.srv1234567.hstgr.cloud`), hoặc tên miền riêng đã trỏ DNS A về IP VPS.
+   - `NAOAI_ADMIN_USER`: tên đăng nhập, mặc định `admin`.
+   - `NAOAI_ADMIN_PASSWORD`: mật khẩu mạnh anh tự đặt; để trống thì phải tự tạo tài khoản trên
      màn chạy lần đầu ngay sau khi deploy (ai mở link trước sẽ tạo được admin).
-   - `NAOTA_AUTO_UPDATE` (tuỳ chọn): đặt `true` thì NAOAI TỰ cập nhật mỗi ngày. Bỏ trống thì
+   - `NAOAI_AUTO_UPDATE` (tuỳ chọn): đặt `true` thì NAOAI TỰ cập nhật mỗi ngày. Bỏ trống thì
      vẫn cập nhật được bằng nút **⬆ Cập nhật ngay** trong app - Stack Hostinger đã
      kèm sẵn Watchtower nên nút đó có ngay từ lần cài đầu.
 
@@ -110,7 +110,7 @@ link riêng chạy HTTPS mà không cần mua tên miền. **Lưu ý (đã kiể
 4. **Deploy** → đợi 1-3 phút Traefik cấp SSL → mở `https://<DOMAIN_NAME>`.
 
 > **Mở ra là có link VPS:** trên VPS không có Traefik (Ubuntu 26 trắng), bỏ trống `DOMAIN_NAME` cũng
-> được. Gateway đọc tên VPS (`srvXXXX.hstgr.cloud`) và tự cấp HTTPS cho cả `naota.srvXXXX.hstgr.cloud` lẫn chính
+> được. Gateway đọc tên VPS (`srvXXXX.hstgr.cloud`) và tự cấp HTTPS cho cả `naoai.srvXXXX.hstgr.cloud` lẫn chính
 > `srvXXXX.hstgr.cloud` (tên nào trỏ về máy thì tên đó có chứng chỉ). **Cài đặt → Tên miền** cho biết
 > link đã chạy chưa, hay còn đang chờ chứng chỉ. Bấm **Open** ra `http://<ip>:7777`, trang tự chuyển sang link
 > HTTPS đó ngay khi nó chạy và đúng là NAOAI này. Thêm `?stay=1` vào link IP nếu muốn ở lại. Ứng dụng cài từ Catalog
@@ -119,21 +119,21 @@ link riêng chạy HTTPS mà không cần mua tên miền. **Lưu ý (đã kiể
 > phải đặt `DOMAIN_NAME` một lần: mở NAOAI bằng IP → **Cài đặt → Tên miền** có sẵn dòng để sao chép.
 >
 > **VPS Hostinger cài Ubuntu 26 (hoặc hệ điều hành trắng, không có Traefik):** vẫn dán ĐÚNG link trên,
-> không phải đổi gì. Compose có thêm container `naota-gateway` (Caddy): thấy cổng 80/443 trống là nó tự xin và tự gia
+> không phải đổi gì. Compose có thêm container `naoai-gateway` (Caddy): thấy cổng 80/443 trống là nó tự xin và tự gia
 > hạn SSL Let's Encrypt cho `DOMAIN_NAME`; máy có Traefik của Hostinger thì nó đứng yên nhường Traefik. Cần hai điều:
 > máy đã có Docker (Docker Manager cài sẵn, hoặc `curl -fsSL https://get.docker.com | sh`), và tường lửa mở cổng
-> 80 + 443. Trước khi Deploy, kiểm tra tên miền đã trỏ về VPS: `ping naota.<hostname-vps>.hstgr.cloud` phải ra
-> đúng IP VPS (tên miền riêng thì tạo bản ghi A về IP VPS). Xem log `naota-gateway` để biết nó đang làm gì.
+> 80 + 443. Trước khi Deploy, kiểm tra tên miền đã trỏ về VPS: `ping naoai.<hostname-vps>.hstgr.cloud` phải ra
+> đúng IP VPS (tên miền riêng thì tạo bản ghi A về IP VPS). Xem log `naoai-gateway` để biết nó đang làm gì.
 >
 > **Traefik không lo việc cập nhật.** Traefik (hay Caddy) chỉ lo HTTPS cho tên miền. Cập nhật là việc của container
-> `naota-watchtower` đi kèm, nên nút **⬆ Cập nhật ngay** trong app chạy như nhau trên Ubuntu 24 lẫn 26.
+> `naoai-watchtower` đi kèm, nên nút **⬆ Cập nhật ngay** trong app chạy như nhau trên Ubuntu 24 lẫn 26.
 
 > Thiếu `DOMAIN_NAME` thì vẫn deploy được (chạy tạm ở `:7777`, chưa có HTTPS), và nút **Open** mở
 > `http://<ip-vps>:7777` chứ không ra `localhost` nữa (nút Open đi theo tên miền trong nhãn Traefik, bản cũ ghi
 > `localhost` ở đó). Không biết hostname VPS? Mở NAOAI bằng IP → **Cài đặt → Tên miền**: NAOAI tự dò và hiện sẵn
-> dòng `DOMAIN_NAME=naota.srvXXXX.hstgr.cloud` kèm nút sao chép. Không thấy ô Environment? Bấm **Manage → sửa .yaml**,
+> dòng `DOMAIN_NAME=naoai.srvXXXX.hstgr.cloud` kèm nút sao chép. Không thấy ô Environment? Bấm **Manage → sửa .yaml**,
 > đổi hai dòng nhãn thành `- traefik.enable=true` và
-> `- traefik.http.routers.naota.rule=Host(\`naota.srv1234567.hstgr.cloud\`)`.
+> `- traefik.http.routers.naoai.rule=Host(\`naoai.srv1234567.hstgr.cloud\`)`.
 > **Điểm mấu chốt:** nhãn Traefik gắn thẳng vào service, **KHÔNG khai báo
 > `networks:` / `external: traefik-proxy`** (chỗ này trước đây làm deploy báo "network not found").
 > **Đừng ghép thêm `docker-compose.https.yml` trên Hostinger**: nó publish cổng 80/443, đụng Traefik của họ. Compose
@@ -145,10 +145,10 @@ link riêng chạy HTTPS mà không cần mua tên miền. **Lưu ý (đã kiể
 Không cần đặt `DOMAIN` lúc chạy nữa - bật Caddy một lần rồi khai báo tên miền trong giao diện.
 1. Bật Caddy (On-Demand TLS): `docker compose -f docker-compose.yml -f docker-compose.https.yml up -d`
    *(cần Docker Compose v2.23.1+ - kiểm tra `docker compose version`)*
-2. Mở `http://<ip-vps>:7777` → **Cài đặt → Giọng nói, thương hiệu & truy cập → Tên miền & SSL** → nhập `naota.tencuaban.com` → **Lưu & kiểm tra**.
-3. Wizard hiện đúng bản ghi DNS cần tạo (A: `naota.tencuaban.com → <ip-vps>`) và có nút sao chép.
+2. Mở `http://<ip-vps>:7777` → **Cài đặt → Giọng nói, thương hiệu & truy cập → Tên miền & SSL** → nhập `naoai.tencuaban.com` → **Lưu & kiểm tra**.
+3. Wizard hiện đúng bản ghi DNS cần tạo (A: `naoai.tencuaban.com → <ip-vps>`) và có nút sao chép.
    Trỏ DNS xong, đợi lan.
-4. Mở `https://naota.tencuaban.com` → Caddy **tự xin + gia hạn** chứng chỉ ở lần mở đầu, cookie
+4. Mở `https://naoai.tencuaban.com` → Caddy **tự xin + gia hạn** chứng chỉ ở lần mở đầu, cookie
    Secure tự bật. Xong.
 
 > An toàn: Caddy hỏi backend (`/tls-check`) trước khi xin cert → **chỉ** cấp cho đúng tên miền bạn đã
@@ -168,8 +168,8 @@ riêng, không bản nào thấy brain hay tài khoản của bản nào.
 
 | Biến | Vì sao phải khác | Trùng thì bị gì |
 |---|---|---|
-| `NAOTA_NAME` | Docker đặt tên container theo phạm vi cả máy | `name is already in use`, bản sau không lên |
-| `NAOTA_HOST_PORT` | Một cổng máy chủ chỉ một container giữ được | `port is already allocated` |
+| `NAOAI_NAME` | Docker đặt tên container theo phạm vi cả máy | `name is already in use`, bản sau không lên |
+| `NAOAI_HOST_PORT` | Một cổng máy chủ chỉ một container giữ được | `port is already allocated` |
 | `DOMAIN_NAME` | Mỗi link phải trỏ về đúng một bản | Hai bản giành nhau một link |
 
 Bỏ trống cả ba = `naota` + cổng `7777`, tức **y hệt cách cài cũ** - đang chạy một bản thì không
@@ -180,8 +180,8 @@ phải sửa gì.
 Deploy `docker-compose.hostinger.yml` **thêm một lần nữa** thành stack mới, điền Environment:
 
 ```
-Stack 1:  DOMAIN_NAME=shop.srv1234567.hstgr.cloud     (NAOTA_NAME, NAOTA_HOST_PORT bỏ trống)
-Stack 2:  DOMAIN_NAME=canhan.srv1234567.hstgr.cloud   NAOTA_NAME=naota-canhan   NAOTA_HOST_PORT=7778
+Stack 1:  DOMAIN_NAME=shop.srv1234567.hstgr.cloud     (NAOAI_NAME, NAOAI_HOST_PORT bỏ trống)
+Stack 2:  DOMAIN_NAME=canhan.srv1234567.hstgr.cloud   NAOAI_NAME=naoai-canhan   NAOAI_HOST_PORT=7778
 ```
 
 Wildcard DNS `*.hstgr.cloud` có sẵn nên tên miền phụ nào cũng trỏ được ngay, Traefik tự cấp SSL.
@@ -200,16 +200,16 @@ docker compose -f docker-compose.proxy.yml -p naota-proxy up -d
 Rồi mỗi bản một **thư mục riêng**:
 
 ```bash
-mkdir -p ~/naota-shop && cd ~/naota-shop
+mkdir -p ~/naoai-shop && cd ~/naoai-shop
 curl -fsSLO https://raw.githubusercontent.com/maivannhan2025-bot/naoai/main/docker-compose.yml
 curl -fsSLO https://raw.githubusercontent.com/maivannhan2025-bot/naoai/main/docker-compose.multi.yml
 cat > .env <<'EOF'
-NAOTA_NAME=naota-shop
-NAOTA_HOST_PORT=7777
-NAOTA_BIND=127.0.0.1
+NAOAI_NAME=naoai-shop
+NAOAI_HOST_PORT=7777
+NAOAI_BIND=127.0.0.1
 DOMAIN_NAME=shop.tencuaban.com
-NAOTA_ADMIN_USER=admin
-NAOTA_ADMIN_PASSWORD=matkhau-manh-cua-ban
+NAOAI_ADMIN_USER=admin
+NAOAI_ADMIN_PASSWORD=matkhau-manh-cua-ban
 EOF
 chmod 600 .env
 
@@ -218,15 +218,15 @@ docker compose $CF run --rm naota claude auth login --claudeai   # đăng nhập
 docker compose $CF up -d
 ```
 
-Bản thứ hai làm y hệt ở `~/naota-canhan`, đổi `.env` thành `naota-canhan` / `7778` /
+Bản thứ hai làm y hệt ở `~/naoai-canhan`, đổi `.env` thành `naoai-canhan` / `7778` /
 `canhan.tencuaban.com`. Trỏ DNS bản ghi A cho từng tên miền phụ về IP VPS là xong - proxy **tự
 phát hiện bản mới qua nhãn Docker**, không phải sửa gì ở proxy, cũng không phải restart nó.
 
-> Mỗi bản là một tài khoản admin riêng, nên đặt `NAOTA_ADMIN_*` cho **từng** `.env` (mật khẩu
+> Mỗi bản là một tài khoản admin riêng, nên đặt `NAOAI_ADMIN_*` cho **từng** `.env` (mật khẩu
 > khác nhau). Bỏ trống thì bản đó mở ra màn tạo tài khoản, ai vào link trước sẽ tạo được admin,
 > nên phải tạo ngay sau khi chạy.
 
-> `NAOTA_BIND=127.0.0.1` thu cổng về loopback vì đã có proxy lo HTTPS. Vẫn vào gỡ rối được bằng
+> `NAOAI_BIND=127.0.0.1` thu cổng về loopback vì đã có proxy lo HTTPS. Vẫn vào gỡ rối được bằng
 > `ssh -L 7777:localhost:7777 user@<ip-vps>` khi DNS chưa lan tới.
 
 **Cập nhật** vẫn là `./update.sh` trong từng thư mục - script đọc `.env` của thư mục đang đứng
@@ -285,8 +285,8 @@ Quản lý dịch vụ: `journalctl -u naota -f` · `sudo systemctl restart naot
 
 ## Cách 3 - Windows (máy cá nhân)
 
-Double-click `setup.bat` (chạy hiện cửa sổ) hoặc `start-naota.vbs` (chạy ngầm).
-Dừng bằng `stop-naota.bat`. Mở http://localhost:7777
+Double-click `setup.bat` (chạy hiện cửa sổ) hoặc `start-naoai.bat` (chạy ngầm).
+Dừng bằng `stop-naoai.bat`. Mở http://localhost:7777
 
 ---
 
@@ -319,7 +319,7 @@ Dừng bằng `stop-naota.bat`. Mở http://localhost:7777
 >   Chưa muốn đổi file compose thì bật riêng cũng được: `docker compose --profile update up -d`.
 >   Chỉ Watchtower được cấp quyền Docker (socket); app NAOAI KHÔNG → an toàn. Không có nó cũng
 >   được, khung sẽ chỉ *báo có bản mới* + chỉ cách cập nhật tay.
-> - **Có nút mà bấm không chạy, container `naota-watchtower` cứ Restarting:** stack dựng bằng
+> - **Có nút mà bấm không chạy, container `naoai-watchtower` cứ Restarting:** stack dựng bằng
 >   compose của bản cũ dùng image `containrrr/watchtower` (đã ngừng phát triển), log báo
 >   `client version 1.25 is too old`. Docker mới từ chối bản đó. Dựng lại MỘT LẦN bằng compose
 >   mới (Hostinger: Docker Manager, dán lại URL compose rồi Deploy; VPS: hai lệnh ở trên), compose
@@ -341,9 +341,9 @@ Dừng bằng `stop-naota.bat`. Mở http://localhost:7777
 >   service thì mở file sửa tay đúng dòng của NAOAI. Muốn có nút cập nhật trong app thì thêm service
 >   `watchtower` y như trong [`docker-compose.yml`](docker-compose.yml). Lỗi quyền ghi sau khi đổi: thư
 >   mục gắn vào phải thuộc user 10001 của container, chạy `sudo chown -R 10001:10001 brains data claude-auth codex-auth`.
-> - **Muốn TỰ cập nhật, khỏi bấm nút:** đặt `NAOTA_AUTO_UPDATE=true` trong `.env` (Hostinger: ô
+> - **Muốn TỰ cập nhật, khỏi bấm nút:** đặt `NAOAI_AUTO_UPDATE=true` trong `.env` (Hostinger: ô
 >   Environment) rồi dựng lại. Mặc định tắt vì tự cập nhật là app tự khởi động lại bất cứ lúc
->   nào có bản mới, cắt ngang việc nền. Chu kỳ đổi bằng `NAOTA_AUTO_UPDATE_INTERVAL` (giây).
+>   nào có bản mới, cắt ngang việc nền. Chu kỳ đổi bằng `NAOAI_AUTO_UPDATE_INTERVAL` (giây).
 > - **Native/Windows:** nút chạy `update.sh` (git pull + restart) giúp bạn.
 
 Repo & image GHCR đều **Public** → `git clone`/`pull` và `docker pull` không cần đăng nhập.
