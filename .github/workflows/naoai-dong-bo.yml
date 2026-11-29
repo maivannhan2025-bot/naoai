@@ -1,0 +1,110 @@
+# CAU NOI: NAOTA goc (vuongtex/naota) ra ban moi -> tu dong thanh ban NAOAI cua anh Nhan.
+# Moi 6 tieng kiem 1 lan. Ban goc chua co commit moi thi thoat ngay (khoang 15 giay).
+# Co ban moi: chep ma goc vao day, chay naoai/doi_ten.py, day len nhanh main,
+# roi build image ghcr.io/maivannhan2025-bot/naoai (latest + so phien ban).
+# May khach: Watchtower tu keo image moi; ban cai bang git tu keo nhanh main.
+name: Cap nhat NAOAI
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      ep_build:
+        description: "Build lai image du ban goc khong doi"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: naoai-dong-bo
+  cancel-in-progress: false
+
+env:
+  GOC_KHO: https://github.com/vuongtex/naota.git
+  GOC_IMAGE: ghcr.io/vuongtex/naota
+  IMAGE: ghcr.io/maivannhan2025-bot/naoai
+
+jobs:
+  dong-bo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+
+      - name: Kiem ban goc co gi moi khong
+        id: kiem
+        shell: bash
+        run: |
+          GOC=$(git ls-remote "$GOC_KHO" refs/heads/main | cut -f1)
+          CU=$(tr -d ' \n\r' < naoai/ban-goc.txt 2>/dev/null || true)
+          echo "goc=$GOC" >> "$GITHUB_OUTPUT"
+          echo "Ban goc: $GOC | Da dong bo: ${CU:-chua co}" >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$GOC" ]; then echo "Khong doc duoc kho goc"; echo "lam=0" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "$GOC" = "$CU" ] && [ "${{ inputs.ep_build }}" != "true" ]; then
+            echo "Khong co ban moi, thoat." >> "$GITHUB_STEP_SUMMARY"; echo "lam=0" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          # Cho image goc cua dung commit nay build xong (ban goc build sau khi push vai phut).
+          if docker manifest inspect "$GOC_IMAGE:$GOC" > /dev/null 2>&1; then
+            echo "lam=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "Image goc cho $GOC chua co, de lan sau." >> "$GITHUB_STEP_SUMMARY"; echo "lam=0" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Chep ma goc va doi ten
+        if: steps.kiem.outputs.lam == '1'
+        shell: bash
+        env:
+          GOC: ${{ steps.kiem.outputs.goc }}
+        run: |
+          set -e
+          mkdir /tmp/goc && cd /tmp/goc
+          git init -q && git remote add origin "$GOC_KHO"
+          git fetch -q --depth 1 origin "$GOC" && git checkout -q FETCH_HEAD
+          cd "$GITHUB_WORKSPACE"
+          find . -mindepth 1 -maxdepth 1 ! -name .git ! -name .github ! -name naoai -exec rm -rf {} +
+          rsync -a --exclude .git --exclude .github --exclude naoai /tmp/goc/ ./
+          python3 naoai/doi_ten.py .
+          echo "$GOC" > naoai/ban-goc.txt
+          echo "APP_VERSION=$(tr -d ' \n\r' < VERSION)" >> "$GITHUB_ENV"
+          git config user.name "naoai-dong-bo"
+          git config user.email "naoai-dong-bo@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Ma nguon khong doi." >> "$GITHUB_STEP_SUMMARY"
+          else
+            git commit -q -m "NAOAI $(cat VERSION)"
+            git push -q origin HEAD:main
+            echo "Da day ban $(cat VERSION) len main." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Dang nhap GHCR
+        if: steps.kiem.outputs.lam == '1'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build va day image NAOAI
+        if: steps.kiem.outputs.lam == '1'
+        shell: bash
+        env:
+          GOC: ${{ steps.kiem.outputs.goc }}
+        run: |
+          set -e
+          docker build --build-arg GOC_SHA="$GOC" \
+            -t "$IMAGE:latest" -t "$IMAGE:$APP_VERSION" -t "$IMAGE:$GOC" naoai
+          # Kiem nhanh: image moi phai hien NAOAI va tro ve kho cua anh.
+          docker run --rm --entrypoint sh "$IMAGE:latest" -c \
+            'grep -q "<title>NAOAI</title>" /app/dashboard/index.html && grep -q "maivannhan2025-bot/naoai" /app/server/updater.py'
+          docker push "$IMAGE:$GOC"
+          docker push "$IMAGE:$APP_VERSION"
+          docker push "$IMAGE:latest"
+          echo "Da day image $IMAGE:$APP_VERSION" >> "$GITHUB_STEP_SUMMARY"
