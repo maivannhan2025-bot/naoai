@@ -225,6 +225,19 @@ def main(goc):
         moi = R_TEN_README.sub(TEN, moi)
         doi += ghi(p, cu, GHI_CONG + moi)
 
+    # Huong dan cai (DEPLOY, QUICKSTART): chu NAOTA/Naota -> NAOAI, bo ma gioi thieu cua ban goc.
+    # Khong dung ten bien NAOTA_..., ten volume naota-data, ten mien naota.srv... (code va gateway dung).
+    for rel in ("DEPLOY.md", "DEPLOY.en.md", "QUICKSTART.md", "QUICKSTART.en.md"):
+        p = os.path.join(goc, rel)
+        cu = doc(p)
+        if cu is None:
+            continue
+        moi = cu.replace("?REFERRALCODE=VUONGTEX", "")
+        for mau, thay in README_THAY:
+            moi = re.sub(mau, thay, moi)
+        moi = R_TEN_README.sub(TEN, moi)
+        doi += ghi(p, cu, moi)
+
     # Logo NAOAI thay logo goc (chi file anh trong dashboard/, khong dung code).
     for ten in LOGO_FILES:
         nguon = os.path.join(THU_MUC_LOGO, ten)
