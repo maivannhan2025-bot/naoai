@@ -370,8 +370,30 @@ else
   ok "Started. Logs: $APP_DIR/server/naota.log"
 fi
 
-echo ""
-ok "NAOTA is up at: http://127.0.0.1:$PORT"
+# Chờ tối đa 60 giây cho /health (VPS khởi động chậm); chỉ khi lên thật mới báo OK (trước đây in OK dù server không chạy).
+# Lỗi thì KHÔNG thoát ngay: đặt NAOAI_LOI=1 và chạy tiếp để vẫn in khối mật khẩu tự sinh (chỉ hiện một lần)
+# và phần Cloudflare; exit 1 nằm ở dòng cuối file.
+NAOAI_LOI=0
+up=0
+for _ in $(seq 1 60); do
+  if curl -sf -m 2 -o /dev/null "http://127.0.0.1:$PORT/health"; then up=1; break; fi
+  sleep 1
+done
+if [ "$up" != "1" ]; then
+  NAOAI_LOI=1
+  echo -e "${RED}xx NAOAI chưa chạy được${NC} (không trả lời tại http://127.0.0.1:$PORT/health sau 60 giây)." >&2
+  if [ -f "$APP_DIR/server/naota.log" ]; then
+    echo "--- 30 dòng cuối của $APP_DIR/server/naota.log ---" >&2
+    tail -n 30 "$APP_DIR/server/naota.log" >&2
+    echo "--- hết log ---" >&2
+  fi
+  echo "Tự sửa (macOS), rồi chạy lại ./install.sh:" >&2
+  echo "  launchctl enable gui/$(id -u)/com.naota.os; launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.naota.os.plist" >&2
+  echo -e "${YELLOW}!!${NC} Mật khẩu admin (nếu có) vẫn in bên dưới - hãy chép lại trước khi sửa lỗi." >&2
+else
+  echo ""
+  ok "NAOTA is up at: http://127.0.0.1:$PORT"
+fi
 log "Remote access (SSH tunnel): ssh -L $PORT:localhost:$PORT $(whoami)@<vps-ip>"
 
 # Mật khẩu tự sinh chỉ in ra ĐÚNG chỗ này, đúng một lần. Không ghi vào log service, không in
@@ -395,3 +417,6 @@ else
   echo "    2) Install cloudflared:  curl -fsSL https://pkg.cloudflare.com/cloudflared.deb -o /tmp/cf.deb && $SUDO dpkg -i /tmp/cf.deb"
   echo "       Then:  cloudflared tunnel --url http://localhost:$PORT"
 fi
+
+# Lỗi health check ở trên: in hết mật khẩu và hướng dẫn rồi mới báo thất bại cho script gọi (CI, Watchtower, người dùng).
+if [ "${NAOAI_LOI:-0}" = "1" ]; then exit 1; fi

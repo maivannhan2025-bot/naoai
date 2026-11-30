@@ -24,10 +24,31 @@ OPEN_PLIST="${HOME}/Library/LaunchAgents/${OPEN_LABEL}.plist"
 PORT="${NAOTA_PORT:-7777}"
 PY="${APP_DIR}/.venv/bin/python"
 ACTION="${1:-install}"
+# Miền launchd của người dùng đang đăng nhập. Dùng bootout/bootstrap/enable (cách mới) thay cho unload/load:
+# load/unload cũ báo "Load failed: 5: Input/output error" khi macOS còn cờ disabled từ bản cài trước.
+UID_DOMAIN="gui/$(id -u)"
+
+# nap_plist <nhãn> <file plist>: xoá cờ chặn, gỡ bản đang chạy, nạp lại. Lỗi thì in cách tự sửa và exit 1.
+nap_plist() {
+  local label="$1" plist="$2" out
+  launchctl enable "${UID_DOMAIN}/${label}" 2>/dev/null || true
+  launchctl bootout "${UID_DOMAIN}/${label}" 2>/dev/null || true
+  if ! out="$(launchctl bootstrap "${UID_DOMAIN}" "${plist}" 2>&1)"; then
+    sleep 2   # bootout xong đôi khi macOS chưa kịp dọn nhãn cũ; thử lại một lần
+    if ! out="$(launchctl bootstrap "${UID_DOMAIN}" "${plist}" 2>&1)"; then
+      echo "Không nạp được LaunchAgent ${label}: ${out}" >&2
+      echo "Tự sửa bằng hai lệnh sau rồi chạy lại ./install.sh:" >&2
+      echo "  launchctl enable ${UID_DOMAIN}/${label}" >&2
+      echo "  launchctl bootstrap ${UID_DOMAIN} ${plist}" >&2
+      exit 1
+    fi
+  fi
+}
 
 if [ "${ACTION}" = "uninstall" ]; then
-  launchctl unload "${PLIST}" 2>/dev/null || true
-  launchctl unload "${OPEN_PLIST}" 2>/dev/null || true
+  # Chỉ bootout, KHÔNG disable: để lần cài sau không bị cờ chặn.
+  launchctl bootout "${UID_DOMAIN}/${LABEL}" 2>/dev/null || true
+  launchctl bootout "${UID_DOMAIN}/${OPEN_LABEL}" 2>/dev/null || true
   rm -f "${PLIST}" "${OPEN_PLIST}"
   echo "NAOTA auto-start removed."
   exit 0
@@ -71,12 +92,11 @@ cat > "${PLIST}" <<PLISTEOF
 </plist>
 PLISTEOF
 
-launchctl unload "${PLIST}" 2>/dev/null || true
-launchctl load "${PLIST}"
+nap_plist "${LABEL}" "${PLIST}"
 echo "NAOTA auto-start installed -> http://127.0.0.1:${PORT}"
 
-launchctl unload "${OPEN_PLIST}" 2>/dev/null || true
 if [ "${NAOTA_AUTOSTART_OPEN:-1}" = "0" ]; then
+  launchctl bootout "${UID_DOMAIN}/${OPEN_LABEL}" 2>/dev/null || true
   rm -f "${OPEN_PLIST}"
 else
   # Chờ tối đa 60 giây cho /health rồi mở; quá giờ vẫn mở để người dùng thấy trang báo lỗi thay vì không có gì.
@@ -96,8 +116,8 @@ else
 </dict>
 </plist>
 OPENEOF
-  # load chạy ngay một lần (RunAtLoad), nên cài xong là trình duyệt mở luôn.
-  launchctl load "${OPEN_PLIST}"
+  # bootstrap chạy ngay một lần (RunAtLoad), nên cài xong là trình duyệt mở luôn.
+  nap_plist "${OPEN_LABEL}" "${OPEN_PLIST}"
   echo "Dashboard opens in the browser at every login (NAOTA_AUTOSTART_OPEN=0 to turn off)."
 fi
 echo "Remove with: ./bin/naota-autostart.sh uninstall"
