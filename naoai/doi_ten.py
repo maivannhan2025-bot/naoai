@@ -19,10 +19,14 @@ Chi doi:
   8. O cai dat compose: khach go NAOAI_*, may cai bang NAOTA_* van chay (${NAOAI_X:-${NAOTA_X:-...}}).
      Ten mac dinh naoai: container naoai, link naoai.srvXXXX.hstgr.cloud. Them start-naoai.bat,
      stop-naoai.bat, get-naoai.sh, get-naoai.ps1 (goi lai ban goc). Huong dan ghi ten moi.
+  9. Ten mac dinh workspace_name "NAOTA" cung trong code (server/config.py, main.py, dashboard/*.js,
+     placeholder bo cai, tieu de FastAPI, thong bao): MAC_DINH_TEN, doi bam ngu canh -> NAOAI.
+     May da luu ten "NAOTA" trong settings: KHONG tu doi du lieu nguoi dung (xem naoai/va-loi/README.md).
 KHONG doi (doi la hong may khach): ten service naota, volume naota-data, mang naota-web,
   systemd naota.service, /opt/naota, bien NAOTA_* khi cai thang bang install.sh (code doc ten do),
   chu thuong naota trong code, LICENSE.
 """
+import glob
 import os
 import re
 import shutil
@@ -84,6 +88,55 @@ RIENG = {
         (r"^VersionInfoCompany=Hoang Ngoc Vuong$", "VersionInfoCompany=Mai Van Nhan"),
     ],
 }
+
+# Ten mac dinh NAOTA nam cung trong code (o nhap, gia tri tra ve cho dashboard, tieu de, thong bao).
+# Script doi chu tren trinh duyet BO QUA o INPUT nen "Ten NAOAI cua ban" van hien NAOTA tren may moi.
+# Moi luat bam dung ngu canh (workspace_name / brand / title / X-Title), KHONG dung bien NAOTA_*,
+# ten service naota, duong dan, LICENSE. Luat khong khop (ma goc doi cho) chi in canh bao, khong lam hong dong bo.
+# (file hoac "dashboard/*.js", [(mau regex, thay bang)])
+MAC_DINH_TEN = [
+    ("server/config.py", [(r'("workspace_name":\s*)"NAOTA"', rf'\g<1>"{TEN}"')]),
+    ("server/main.py", [
+        (r'FastAPI\(title="NAOTA"\)', f'FastAPI(title="{TEN}")'),
+        (r'(cfg\.get\("workspace_name"\) or )"NAOTA"', rf'\g<1>"{TEN}"'),
+        (r'(patch\["workspace_name"\] or )"NAOTA"', rf'\g<1>"{TEN}"'),
+        (r'(os\.getenv\("WORKSPACE_NAME", )"NAOTA"', rf'\g<1>"{TEN}"'),
+        (r'(\bbrand = (?:str\([^\n]*\) or )?)"NAOTA"', rf'\g<1>"{TEN}"'),
+        (r'f"NAOTA v\{rel', f'f"{TEN} v{{rel'),
+    ]),
+    ("server/messenger_oauth.py", [
+        (r'(def privacy_html\(brand: str = )"NAOTA"', rf'\g<1>"{TEN}"'),
+        (r'(str\(brand or )"NAOTA"', rf'\g<1>"{TEN}"'),
+    ]),
+    ("server/totp.py", [(r'(ten_workspace: str = )"NAOTA"', rf'\g<1>"{TEN}"')]),
+    ("server/engine.py", [(r'("X-Title":\s*)"NAOTA"', rf'\g<1>"{TEN}"')]),
+    ("server/oauth_mcp.py", [(r'("client_name":\s*)"NAOTA"', rf'\g<1>"{TEN}"')]),
+    # Cau khach nhin / nghe thay o tang may chu (trang chia se, thong bao cap nhat, loi, giong noi cua bot).
+    ("server/*.py", [
+        (r"(chia sẻ từ |shared from )NAOTA", rf"\g<1>{TEN}"),
+        (r"Bản cập nhật NAOTA mới", f"Bản cập nhật {TEN} mới"),
+        (r"A new NAOTA update", f"A new {TEN} update"),
+        (r"Skill hệ thống của NAOTA", f"Skill hệ thống của {TEN}"),
+        (r"This is a NAOTA system skill", f"This is a {TEN} system skill"),
+        (r"KHỞI ĐỘNG LẠI NAOTA:", f"KHỞI ĐỘNG LẠI {TEN}:"),
+        (r"RESTART NAOTA:", f"RESTART {TEN}:"),
+        (r"trong NAOTA, hệ trợ lý", f"trong {TEN}, hệ trợ lý"),
+        (r"working within NAOTA\.", f"working within {TEN}."),
+    ]),
+    # Chu giao dien (i18n): hop thoai confirm/alert va thong bao he dieu hanh khong di qua script doi chu DOM.
+    # Chi doi gia tri chu NAOTA/Naota (khoa luon chu thuong), khong dung NAOTA_*.
+    ("dashboard/i18n/*.json", [(r"\b(?:NAOTA|Naota)\b(?!_)", TEN)]),
+    ("dashboard/*.js", [
+        (r'(workspace_name\s*\|\|\s*)"NAOTA"', rf'\g<1>"{TEN}"'),
+        (r'(\.value\.trim\(\)\s*\|\|\s*)"NAOTA"', rf'\g<1>"{TEN}"'),
+        (r'(<span class="upd-name">)NAOTA(</span>)', rf'\g<1>{TEN}\g<2>'),
+        (r'(<span class="gcard-name">)NAOTA(</span>)', rf'\g<1>{TEN}\g<2>'),
+    ]),
+    ("dashboard/index.html", [(r'(id="wzWsName" placeholder=")NAOTA(")', rf'\g<1>{TEN}\g<2>')]),
+    # Hop thoai / thong bao he dieu hanh khach nhin thay (khong dong vao install.sh, naota-autostart.sh: ban va 01 can nguyen dong).
+    ("bin/naota-start.sh", [(r'(display alert )"NAOTA"', rf'\g<1>"{TEN}"')]),
+    ("bin/naota-stop.sh", [(r'echo "NAOTA stopped\."', f'echo "{TEN} stopped."')]),
+]
 
 # Ten file / thu muc nguoi dung bam vao (chu HOA NAOTA) -> NAOAI, kem moi cho goi toi ten cu.
 # Chu thuong naota (import Python, plugin, service, script noi bo) giu nguyen de khong hong ban cai.
@@ -386,6 +439,21 @@ def main(goc):
                     d = d.replace(a, b)
             dong.append(d)
         doi += ghi(p, cu, "\n".join(dong))
+
+    # Ten mac dinh "NAOTA" cung trong code -> NAOAI (o nhap, gia tri mac dinh, tieu de, thong bao).
+    for rel, luat in MAC_DINH_TEN:
+        dich = sorted(glob.glob(os.path.join(goc, rel))) if "*" in rel else [os.path.join(goc, rel)]
+        if not dich:
+            print(f"  [thieu file] {rel}")
+        for p in dich:
+            cu = doc(p)
+            if cu is None:
+                print(f"  [thieu file] {os.path.relpath(p, goc)}")
+                continue
+            moi = cu
+            for mau, thay in luat:
+                moi = re.sub(mau, thay, moi)
+            doi += ghi(p, cu, moi)
 
     # Logo NAOAI thay logo goc (chi file anh trong dashboard/, khong dung code).
     for ten in LOGO_FILES:
