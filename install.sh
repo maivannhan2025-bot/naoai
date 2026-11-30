@@ -332,8 +332,14 @@ PY="$APP_DIR/.venv/bin/python"
 # Bản thứ hai (NAOTA_NAME) vẫn đi nohup: LaunchAgent dùng một nhãn chung com.naota.os, hai bản sẽ đè nhau.
 if [ "$(uname -s)" = "Darwin" ] && [ "${NAOTA_NO_AUTOSTART:-0}" != "1" ] && [ -z "${NAOTA_NAME:-}" ] && [ -f "$APP_DIR/bin/naota-autostart.sh" ]; then
   log "Installing login auto-start (LaunchAgent, port $PORT)..."
-  NAOTA_PORT="$PORT" bash "$APP_DIR/bin/naota-autostart.sh" install
-  ok "Starts at login and opens the dashboard. Turn off: ./bin/naota-autostart.sh uninstall"
+  # Dưới set -e, autostart lỗi (nap_plist exit 1) không được làm cả install.sh chết trước khối in mật khẩu tự sinh:
+  # lỗi thì tạm chạy bằng nohup, health check phía dưới vẫn đo và báo đúng sự thật.
+  if NAOTA_PORT="$PORT" bash "$APP_DIR/bin/naota-autostart.sh" install; then
+    ok "Starts at login and opens the dashboard. Turn off: ./bin/naota-autostart.sh uninstall"
+  else
+    warn "Chưa bật được tự khởi động (LaunchAgent). Tạm chạy server bằng nohup."
+    ( cd "$APP_DIR/server" && NAOTA_STATE_DIR="$APP_DIR/server" NAOTA_PORT="$PORT" nohup "$PY" -m uvicorn main:app --host 127.0.0.1 --port "$PORT" > "$APP_DIR/server/naota.log" 2>&1 & ) || true
+  fi
 elif command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
   log "Installing systemd service ($SVC.service, port $PORT)..."
   $SUDO tee "/etc/systemd/system/$SVC.service" >/dev/null <<UNIT
@@ -384,11 +390,17 @@ if [ "$up" != "1" ]; then
   echo -e "${RED}xx NAOAI chưa chạy được${NC} (không trả lời tại http://127.0.0.1:$PORT/health sau 60 giây)." >&2
   if [ -f "$APP_DIR/server/naota.log" ]; then
     echo "--- 30 dòng cuối của $APP_DIR/server/naota.log ---" >&2
-    tail -n 30 "$APP_DIR/server/naota.log" >&2
+    tail -n 30 "$APP_DIR/server/naota.log" >&2 || true
     echo "--- hết log ---" >&2
   fi
-  echo "Tự sửa (macOS), rồi chạy lại ./install.sh:" >&2
-  echo "  launchctl enable gui/$(id -u)/com.naota.os; launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.naota.os.plist" >&2
+  if [ "$(uname -s)" = "Darwin" ]; then
+    echo "Tự sửa (macOS), rồi chạy lại ./install.sh:" >&2
+    echo "  launchctl enable gui/$(id -u)/com.naota.os; launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.naota.os.plist" >&2
+  elif command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+    echo "Xem nhật ký dịch vụ:  journalctl -u $SVC -n 50" >&2
+  else
+    echo "Xem nhật ký: $APP_DIR/server/naota.log" >&2
+  fi
   echo -e "${YELLOW}!!${NC} Mật khẩu admin (nếu có) vẫn in bên dưới - hãy chép lại trước khi sửa lỗi." >&2
 else
   echo ""
