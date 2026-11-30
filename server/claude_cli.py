@@ -491,9 +491,9 @@ def cau_thieu_cli(ten: str, nhan: str = "") -> str:
     if lenh:
         cau += f". Cài: {lenh}"
         en += ". Install: " + lenh.replace("  (Windows) hoặc ", "  (Windows) or ")
-    cau += (". Cài rồi vẫn thấy dòng này thì KHỞI ĐỘNG LẠI NAOTA: tiến trình đang chạy giữ "
+    cau += (". Cài rồi vẫn thấy dòng này thì KHỞI ĐỘNG LẠI NAOAI: tiến trình đang chạy giữ "
             "PATH của lúc nó bật nên không thấy binary vừa cài")
-    en += (". Still seeing this after installing? RESTART NAOTA: the running process keeps the "
+    en += (". Still seeing this after installing? RESTART NAOAI: the running process keeps the "
            "PATH from when it started, so it cannot see the newly installed binary")
     if os.name == "nt":
         cau += (". Windows: một số installer ghi PATH bằng `setx` và cắt PATH ở 1024 ký tự, "

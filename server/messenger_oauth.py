@@ -231,12 +231,12 @@ def forget(state: str) -> None:
         _pending.pop(str(state or ""), None)
 
 
-def privacy_html(brand: str = "NAOTA", pages=()) -> str:
+def privacy_html(brand: str = "NAOAI", pages=()) -> str:
     """A plain privacy policy page Meta accepts as the app's Privacy Policy URL and User data deletion
     instructions URL, served by this Naota itself so the owner can switch the app to Live. Both
     languages on one page: Meta's reviewers and the Page's customers may read either."""
     import html as h
-    b = h.escape(str(brand or "NAOTA"))
+    b = h.escape(str(brand or "NAOAI"))
     names = ", ".join(h.escape(str(n)) for n in pages if str(n or "").strip())
     on_vi = f" của {names}" if names else ""
     on_en = f" of {names}" if names else ""

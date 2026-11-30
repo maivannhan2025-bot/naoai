@@ -478,7 +478,7 @@ async def start_auth(conn_id, redirect_uri, _retry=0):
             try:
                 async with httpx.AsyncClient(timeout=20) as client:
                     r = await client.post(md["registration_endpoint"], json={
-                        "client_name": "NAOTA", "redirect_uris": [redirect_uri],
+                        "client_name": "NAOAI", "redirect_uris": [redirect_uri],
                         "grant_types": ["authorization_code", "refresh_token"],
                         "response_types": ["code"], "token_endpoint_auth_method": "none",
                     })

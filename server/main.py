@@ -270,7 +270,7 @@ import claude_warm  # Claude Code chat turns on a warm process
 import codex_realtime  # ChatGPT Live: một Codex app-server sống lâu, realtime trên gói ChatGPT
 import voice_call     # nút mic là gọi Naota: tự chọn ChatGPT Live / Live API / Cơ bản
 
-app = FastAPI(title="NAOTA")
+app = FastAPI(title="NAOAI")
 import voice_persona  # a voice call from a partner's chat speaks as that partner
 _CHAT_RUNTIME = ChatRuntime()
 # 16/11/2026: a chat job that is over closes its row in the ledger of turns in flight (kept during shutdown).
@@ -2199,7 +2199,7 @@ async def auth_2fa_start(request: Request):
     _TOTP_CHO.clear()
     _TOTP_CHO.update(secret=secret, ts=time.time())
     uri = totp.otpauth_uri(secret, _ten_hien_thi(cfg),
-                           cfg.get("workspace_name") or "NAOTA")
+                           cfg.get("workspace_name") or "NAOAI")
     return {"ok": True, "secret": secret, "uri": uri, "qr_svg": totp.qr_svg(uri)}
 
 
@@ -8437,7 +8437,7 @@ async def settings_set(section: str = Form(...), data: str = Form("{}")):
             cfg.setdefault("chat", {})["tool_trace"] = bool(patch["tool_trace"])
     elif section == "general":
         if "workspace_name" in patch:
-            cfg["workspace_name"] = patch["workspace_name"] or "NAOTA"
+            cfg["workspace_name"] = patch["workspace_name"] or "NAOAI"
         if "setup_done" in patch:
             cfg["setup_done"] = bool(patch["setup_done"])
     elif section == "model":
@@ -11922,10 +11922,10 @@ async def save_skill(name: str = Form(...), description: str = Form(""), group: 
 async def delete_skill(slug: str = Form(...), brain: str = Form("brain")):
     if system_sync.is_system_skill(slug):
         return JSONResponse({"error": localefmt.chu(
-            "Skill hệ thống của NAOTA - không xoá được (đi theo "
+            "Skill hệ thống của NAOAI - không xoá được (đi theo "
             "phiên bản app, xoá cũng tự cài lại khi cập nhật). Muốn ngừng dùng "
             "thì TẮT skill (bỏ tích).",
-            "This is a NAOTA system skill and cannot be deleted (it ships with "
+            "This is a NAOAI system skill and cannot be deleted (it ships with "
             "the app version and would reinstall itself on update). To stop using it, "
             "turn the skill OFF (untick it).")}, status_code=400)
     if not skill_router.valid_slug(slug):
@@ -12822,9 +12822,9 @@ async def auth_reset_help_open(request: Request):
 def _share_chan(ban) -> str:
     """Dòng chân trang: nói rõ đây là file được chia sẻ, để người xem biết mình đang xem gì."""
     if share_store.is_conversation(ban):
-        return localefmt.chu("Đoạn hội thoại được chia sẻ từ NAOTA", "A conversation shared from NAOTA")
+        return localefmt.chu("Đoạn hội thoại được chia sẻ từ NAOAI", "A conversation shared from NAOAI")
     ten = os.path.basename(str(ban.get("path") or "")) or "file"
-    return share_render.esc(ten) + localefmt.chu(" · được chia sẻ từ NAOTA", " · shared from NAOTA")
+    return share_render.esc(ten) + localefmt.chu(" · được chia sẻ từ NAOAI", " · shared from NAOAI")
 
 
 def _share_file(ban):
@@ -15072,7 +15072,7 @@ def _agent_identity_block(name) -> str:
     X" fact pulled the same way. Answering with the engine stays right when the owner asks which MODEL it runs on."""
     return (
         "\n# Bạn là ai\n"
-        f"- Bạn là {name}, một cộng sự (trợ lý chuyên trách) trong NAOTA, hệ trợ lý AI cá nhân của chủ. Naota là "
+        f"- Bạn là {name}, một cộng sự (trợ lý chuyên trách) trong NAOAI, hệ trợ lý AI cá nhân của chủ. Naota là "
         "hệ thống bạn chạy bên trong: cùng brain, cùng kết nối và công cụ, nhưng vai, giọng và bộ nhớ là của bạn.\n"
         f"- Hỏi bạn là ai thì trả lời bạn là {name}, cộng sự trong Naota của chủ, kèm vai của mình. KHÔNG tự nhận là "
         "ChatGPT, Claude, Gemini, Grok hay một trợ lý AI chung chung. Chỉ khi chủ hỏi rõ đang chạy model hay engine "
@@ -19158,7 +19158,7 @@ async def path_exists(path: str = Query("", description="Đường dẫn tuyệt
 async def config():
     s = cfgmod.read_settings()
     return {
-        "workspace_name": s.get("workspace_name") or os.getenv("WORKSPACE_NAME", "NAOTA"),
+        "workspace_name": s.get("workspace_name") or os.getenv("WORKSPACE_NAME", "NAOAI"),
         "user_name": os.getenv("USER_NAME", localefmt.chu("Bạn", "You")),
         "tts_voice": os.getenv("TTS_VOICE", "en-US-EmmaMultilingualNeural"),
         "tts_rate": os.getenv("TTS_RATE", "+5%"),
@@ -20144,9 +20144,9 @@ async def _notifications_data():
         releases.append({
             "id": f"release:{rel.get('version')}",
             "kind": "update",
-            "title": f"NAOTA v{rel.get('version')}",
-            "summary": bullets[0] if bullets else localefmt.chu("Bản cập nhật NAOTA mới.",
-                                                                "A new NAOTA update."),
+            "title": f"NAOAI v{rel.get('version')}",
+            "summary": bullets[0] if bullets else localefmt.chu("Bản cập nhật NAOAI mới.",
+                                                                "A new NAOAI update."),
             "body": "\n".join(f"• {item}" for item in bullets[1:5]),
             "published_at": rel.get("date") or "",
             "priority": "high" if (is_current or (is_new and is_latest)) else "normal",
@@ -31878,9 +31878,9 @@ async def messenger_comments_mode(request: Request):
 async def messenger_privacy():
     """Privacy policy and data deletion page for the owner's Meta app (needed to go Live)."""
     try:
-        brand = str(cfgmod.read_settings().get("workspace_name") or "") or "NAOTA"
+        brand = str(cfgmod.read_settings().get("workspace_name") or "") or "NAOAI"
     except Exception:
-        brand = "NAOTA"
+        brand = "NAOAI"
     pages = []
     try:
         pages = [(a.get("meta") or {}).get("bot_name") or a.get("label") or ""
