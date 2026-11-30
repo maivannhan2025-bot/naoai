@@ -197,7 +197,7 @@ def doi_ten_file(goc):
                 shutil.rmtree(p_moi)
             else:
                 os.remove(p_moi)
-        os.rename(p_cu, p_moi)
+        shutil.move(p_cu, p_moi)
         doi += 1
     return doi
 
