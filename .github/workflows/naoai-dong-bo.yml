@@ -72,6 +72,19 @@ jobs:
           find . -mindepth 1 -maxdepth 1 ! -name .git ! -name .github ! -name naoai -exec rm -rf {} +
           rsync -a --exclude .git --exclude .github --exclude naoai /tmp/goc/ ./
           python3 naoai/doi_ten.py .
+          # Ap cac ban va rieng cua NAOAI (naoai/va-loi/*.patch) len ma da doi ten. Patch loi thi canh bao, KHONG lam hong dong bo.
+          git add -A
+          for P in naoai/va-loi/*.patch; do
+            [ -f "$P" ] || continue
+            SAU_DOI_TEN=$(git write-tree)
+            if git apply --3way "$P"; then
+              echo "Ban va $P: ap sach." >> "$GITHUB_STEP_SUMMARY"
+            else
+              git read-tree --reset -u "$SAU_DOI_TEN"
+              echo "CANH BAO: ban va $P KHONG ap duoc (ma goc doi cho nay), bo qua. Can tao lai patch, xem naoai/va-loi/README.md." >> "$GITHUB_STEP_SUMMARY"
+              echo "::warning::Ban va $P khong ap duoc"
+            fi
+          done
           echo "$GOC" > naoai/ban-goc.txt
           echo "APP_VERSION=$(tr -d ' \n\r' < VERSION)" >> "$GITHUB_ENV"
           git config user.name "naoai-dong-bo"
