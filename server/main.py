@@ -6772,6 +6772,17 @@ def claude_status(refresh: bool = False):
     # Which credentials the turns run with, and the long-lived token's dates (never the token).
     d["auth_mode"] = claude_auth.che_do()
     d["auth_token"] = claude_auth.token_info()
+    # Whether this machine can run `claude setup-token` from the card. The card drew its
+    # Connect button from this field, but only the provider list carried it, so Windows (no pseudo-terminal) got a
+    # button that could only fail with "This machine cannot get the token automatically".
+    d["auth_token_auto"] = claude_setup_token.supported()
+    if not d.get("cli_missing"):
+        try:   # a CLI too old to sign in: the card says so, and Connect Claude updates it first
+            d["cli_version"] = claude_update.cli_version(fresh=bool(refresh))   # Check again reads it anew
+            d["cli_outdated"] = claude_update.older_than(d["cli_version"], claude_update.MIN_SIGNIN)
+            d["cli_min"] = claude_update.MIN_SIGNIN
+        except Exception as e:  # noqa: BLE001
+            print(f"[claude status] version: {type(e).__name__}: {e}", file=sys.stderr)
     # A token cannot load claude.ai connectors, a login with their scope can (claude_auth.login_first).
     try:
         d["auth_runs_on"] = claude_auth.runs_on()
@@ -7097,6 +7108,13 @@ async def plan_account_login_start(request: Request):
     if aid == plan_accounts.MAIN:
         return JSONResponse({"ok": False, "error": localefmt.chu("Tài khoản 1 đăng nhập ở phần trên của thẻ.",
                                                                  "Account 1 signs in at the top of the card.")}, 400)
+    ready = {}
+    if plan_accounts.KIND[prov] == "claude":
+        # Before the account's folder is made, so a sign-in that waits for `claude update` (the page asks
+        # again every few seconds) leaves nothing behind. Strict where it will be `claude auth login` (no pty).
+        ready = await asyncio.to_thread(_claude_signin_ready, not claude_setup_token.supported())
+        if not ready.get("ok"):
+            return ready
     folder = plan_accounts.home(prov, aid)
     if not folder:
         return JSONResponse({"ok": False, "error": localefmt.chu("Không tạo được thư mục cho tài khoản.",
@@ -7127,11 +7145,24 @@ async def plan_account_login_start(request: Request):
         return {"ok": True, "account_id": aid, "url": d.get("url", ""), "code": d.get("code", ""), "needs_code": False}
     # Claude Code: a long-lived token from `claude setup-token`, like account 1, so the account is never
     # signed out midway. The command runs with the account's folder; the token is kept in that folder.
-    d = await asyncio.to_thread(claude_setup_token.start, find_claude_cli(), plan_accounts.env_for(prov, folder))
+    # Where `setup-token` cannot run from here (Windows: no pseudo-terminal) the account signs in with
+    # `claude auth login` into its folder, as, instead of failing.
+    if claude_setup_token.supported():
+        d = await asyncio.to_thread(claude_setup_token.start, find_claude_cli(), plan_accounts.env_for(prov, folder))
+    else:
+        _PLAN_LOGIN[aid]["via"] = "login"
+        d = await asyncio.to_thread(auth_login_ui_start, plan_accounts.env_for(prov, folder))
     if not d.get("ok"):
         _PLAN_LOGIN.pop(aid, None)
         return d
-    return {"ok": True, "account_id": aid, "url": d.get("url", ""), "code": "", "needs_code": True}
+    return _claude_signin_started({"ok": True, "account_id": aid, "url": d.get("url", ""), "code": "",
+                                   "needs_code": True}, ready)
+
+
+def _plan_claude_via_login(aid: str) -> bool:
+    """Whether this extra Claude account signs in with `claude auth login` (no pseudo-terminal here) rather than
+    `claude setup-token`."""
+    return (_PLAN_LOGIN.get(aid) or {}).get("via") == "login"
 
 
 def _plan_claude_token_done(prov: str, aid: str, token: str) -> dict:
@@ -7155,6 +7186,11 @@ async def plan_account_login_code(request: Request):
     prov, aid = str(body.get("provider") or ""), str(body.get("account_id") or "")
     if prov != "anthropic-cli" or aid not in _PLAN_LOGIN:
         return {"ok": False, "error": localefmt.chu("Chưa bắt đầu đăng nhập.", "Sign-in has not started.")}
+    if _plan_claude_via_login(aid):
+        d = await asyncio.to_thread(auth_login_ui_code, str(body.get("code") or ""))
+        if d.get("ok") and _plan_login_fresh(prov, aid, plan_accounts.home(prov, aid)):
+            return _plan_login_ok(prov, aid)
+        return {"ok": False, "error": d.get("error") or localefmt.chu("Đăng nhập chưa xong.", "Sign-in not finished.")}
     d = await asyncio.to_thread(claude_setup_token.send_code, str(body.get("code") or ""))
     if d.get("ok"):
         return _plan_claude_token_done(prov, aid, claude_setup_token.take_token() or d.get("token") or "")
@@ -7182,6 +7218,14 @@ async def plan_account_login_poll(provider: str = "", account_id: str = ""):
     if kind == "agy":
         if plan_accounts.agy_token_file(folder) and _plan_login_fresh(provider, account_id, folder):
             return _plan_login_ok(provider, account_id)
+        return {"ok": True, "connected": False}
+    if _plan_claude_via_login(account_id):
+        # `claude auth login` into the account's folder (Windows): a browser on this machine finishes it without a code.
+        d = await asyncio.to_thread(claude_cli.auth_login_ui_poll)
+        if d.get("connected") and _plan_login_fresh(provider, account_id, folder):
+            return _plan_login_ok(provider, account_id)
+        if d.get("ended"):
+            return {"ok": False, "connected": False, "error": d.get("error", "")}
         return {"ok": True, "connected": False}
     # Claude: a browser on the machine running Naota finishes `setup-token` without a code; its token is kept then.
     d = await asyncio.to_thread(claude_setup_token.poll)
@@ -7375,10 +7419,33 @@ def claude_login():
     return claude_auth_login()
 
 
+def _claude_signin_ready(strict: bool = True) -> dict:
+    """Every Claude sign-in (account 1, extra accounts, link or token) first brings an older CLI up
+    (claude_update.ensure_for_signin). The update runs in the background: {ok: False, updating: True} until it
+    is done, and the card asks again. `strict` (a `claude auth login`): a CLI that stays too old stops the sign-in, which
+    could only fail; `setup-token` goes on, it works on older versions."""
+    d = claude_update.ensure_for_signin(find_claude_cli(), strict=strict)
+    if d.get("updated"):
+        _PROV_MODELS_CACHE.pop("anthropic-cli", None)   # a newer CLI may know newer models
+        claude_cli.auth_quen_cache()
+        warm_pool.POOL.drop_kind("claude")   # a warm `claude` is still the old binary
+    return d
+
+
+def _claude_signin_started(d: dict, ready: dict) -> dict:
+    """The sign-in's answer, plus the update that ran before it, so the card can say so."""
+    if ready.get("updated") and d.get("ok"):
+        return {**d, "cli_updated": {"from": ready.get("from", ""), "to": ready.get("to", "")}}
+    return d
+
+
 @app.post("/claude/login-start")
 def claude_login_start():
     """Đăng nhập Claude NGAY TRÊN UI: trả link để user mở (chạy được trên VPS headless)."""
-    return auth_login_ui_start()
+    ready = _claude_signin_ready(strict=True)
+    if not ready.get("ok"):
+        return ready
+    return _claude_signin_started(auth_login_ui_start(), ready)
 
 
 @app.post("/claude/login-code")
@@ -7571,7 +7638,10 @@ def claude_token_remove():
 @app.post("/claude/token/start")
 def claude_token_start():
     """Run `claude setup-token` and hand back its sign-in link."""
-    return claude_setup_token.start(find_claude_cli())
+    ready = _claude_signin_ready(strict=False)
+    if not ready.get("ok"):
+        return ready
+    return _claude_signin_started(claude_setup_token.start(find_claude_cli()), ready)
 
 
 @app.post("/claude/token/code")
@@ -15046,22 +15116,26 @@ def _agent_chat_prompt(brain, slug, channel="dashboard", conv_sid="", skill_serv
     if _resonance_turn_enabled(brain):
         sysprompt = (sysprompt.replace(_AGENT_HAI_LOI, _AGENT_BA_LOI)
                      + "\n# Resonance (on for you)\n- " + _RESONANCE_GOAL_HINT + "\n")
-    where = ("qua Naota CLI (terminal hoặc HTTP /chat)" if channel == "cli"
-             else "qua Telegram" if channel == "telegram"
-             else "trong một cuộc gọi thoại trên dashboard Naota (khung chat của bạn ở trang Cộng sự); câu bạn "
-                  "viết ra được đọc lại thành tiếng, nên viết gọn, không bảng" if channel == "voice"
-             else "trên dashboard Naota (trang Cộng sự)")
+    # Written in English (docs/quy-uoc-dev.md, prompt text), when the inbox panel joined the channels.
+    where = ("through the Naota CLI (a terminal or HTTP /chat)" if channel == "cli"
+             else "on Telegram" if channel == "telegram"
+             else "in the \"Bàn với Agent\" panel of the Conversations page (Hội thoại) on the Naota dashboard, right "
+                  "next to the chat with one customer you answer through the chatbot" if channel == "inbox"
+             else "in a voice call on the Naota dashboard (your chat on the Partners page, Cộng sự); what you write is "
+                  "read aloud, so keep it short and use no tables" if channel == "voice"
+             else "on the Naota dashboard (the Partners page, Cộng sự)")
     # the dashboard chat id, so a chat_id/owner_chat the model passes names this chat. An agent DM never had
     # the channel block or the `[Phiên chat: ...]` header, so its jobs used to report to Naota Core.
     # A voice call runs in that same dashboard chat, so its jobs report there too.
-    phien = (f" Phiên chat này là `web:{conv_sid}`: việc nền (`naota_task`) và nhắc hẹn, việc định kỳ "
-             "(`naota_schedule`) giao từ đây tự báo kết quả về đúng khung chat này; nhắc hẹn và việc định kỳ "
-             "tới giờ chạy bằng chính vai của bạn."
-             if channel in ("dashboard", "voice") and conv_sid else "")
+    phien = (f" This chat is `web:{conv_sid}`: background jobs (`naota_task`), reminders and recurring jobs "
+             "(`naota_schedule`) created here report their results back to this very chat; reminders and recurring "
+             "jobs run in your own role when they are due."
+             if channel in ("dashboard", "voice", "inbox") and conv_sid else "")
     return (sysprompt + _agent_builder_block(brain) + _agent_identity_block(_name)
-            + f"\n\n# Kênh: bạn đang trò chuyện trực tiếp với chủ {where}. "
-            "Trả lời như đang nói chuyện, theo ngôn ngữ chủ đang dùng; "
-            "không cần báo cáo dạng nhiệm vụ trừ khi được giao việc cụ thể." + phien)
+            + f"\n\n# Channel: you are talking directly with your owner {where}. "
+            "Answer as in a conversation, in the language the owner is using; no task-style report unless you were "
+            "given a specific job." + phien
+            + (_DM_REACT_HINT if channel == "dashboard" and conv_sid else ""))
 
 
 def _agent_identity_block(name) -> str:
@@ -15250,13 +15324,42 @@ def _dm_feedback_prompt(brain, slug, conv_sid) -> str:
 
 
 def _agent_turn_system_prompt(brain, slug, conv_sid, channel="dashboard") -> str:
-    """System prompt của một lượt chat riêng với trợ lý (`agent:<slug>`): prompt trợ lý, khối phiên, và khối phản hồi
-    reaction gần đây của chủ cho ĐÚNG trợ lý này (T2), và bài học phạm vi chat riêng + chung (T3 phần L).
+    """System prompt của một lượt chat riêng với trợ lý (`agent:<slug>`): prompt trợ lý, khối project của cuộc (nếu
+    có), khối phiên, và khối phản hồi reaction gần đây của chủ cho ĐÚNG trợ lý này (T2), và bài học phạm vi chat
+    riêng + chung (T3 phần L).
 
     `channel` as in `_agent_chat_prompt`: the CLI agent turn (`_cli_agent_prompt`) uses this same composition."""
-    return (_agent_chat_prompt(brain, slug, channel, conv_sid) + _session_block(conv_sid)
+    return (_agent_chat_prompt(brain, slug, channel, conv_sid)
+            + _agent_project_block(slug, conv_sid)
+            + _session_block(conv_sid)
             + _dm_feedback_prompt(brain, slug, conv_sid)
             + _dm_lessons_prompt(brain, slug, conv_sid))
+
+
+def _agent_project_block(slug, conv_sid) -> str:
+    """The project of a private chat with an assistant, for its turn. "" when the chat is in no project.
+
+    One assistant works on several projects: the assistant's history column picks a project, and a chat
+    made there is born in it. The assistant keeps its own prompt (role, voice, memory, lessons); the project adds what
+    a chat of Naota in that project already gets: the owner's instructions, the attached documents, and what was learnt
+    about the project. The GitHub repos of the project already reach the chat (`_inherited_repos`)."""
+    if not conv_sid:
+        return ""
+    try:
+        pid = (get_store().get_session(conv_sid) or {}).get("project_id") or ""
+        p = get_store().get_project(pid) if pid else None
+    except Exception as e:  # noqa: BLE001 - a store hiccup only leaves the project out of this turn
+        print(f"[agent project] {type(e).__name__}: {e}", file=sys.stderr)
+        return ""
+    if not p:
+        return ""
+    name = str(p.get("name") or "").strip()
+    head = (f"\n\n# Project of this chat: {name}\n"
+            f"The owner put this chat in their project \"{name}\". You stay yourself, with your own role and voice; the "
+            "project's instructions below are the owner's rules for this work and apply on top of your role. Facts, "
+            f"decisions and documents about the project go to the project (`naota_project` project=\"{pid}\"); "
+            f"`agent=\"{slug}\"` is only for documents you use across every project.")
+    return head + _project_block(pid) + _project_learned_block(pid)
 
 
 def _dm_lessons_prompt(brain, slug, conv_sid) -> str:
@@ -15295,10 +15398,59 @@ def _dm_agent_key(brain, slug, conv_sid="", register=False):
     return ""
 
 
-def _ket_luot_agent(brain, slug, user_message, final_text, conv_sid="") -> str:
+def _strip_dm_react(text):
+    """(text without the assistant's emoji marker, the first known emoji name or "") (the assistant may
+    put an emoji on the owner's message it answers). The prompt asks for `<!-- NAOTA_REACT: love -->` at the very end, a
+    block the chat and the speaker already hide while it streams. A model may still write it as a bare line, in
+    backticks, inline after a sentence, with `<love>` or the emoji itself: every form is removed (from the marker to the
+    end of its line), valid or not, so none reaches the owner, the session or the memory."""
+    t = str(text or "")
+    if "NAOTA_REACT" not in t:
+        return t, ""
+    picked = []
+
+    def _take(m):
+        if not picked:
+            raw = m.group(0)
+            for name, emoji in reaction_values.REACTION_EMOJI.items():
+                if emoji in raw or emoji.replace("\ufe0f", "") in raw:
+                    picked.append(name)
+                    break
+            else:
+                w = re.search(r"NAOTA_REACT:\W*([A-Za-z_]+)", raw)
+                v = w.group(1).lower() if w else ""
+                if v in reaction_values.REACTIONS:
+                    picked.append(v)
+        return ""
+    t = _DM_REACT_BLOCK_RE.sub(_take, t)
+    t = _DM_REACT_LINE_RE.sub(_take, t)     # a line of its own goes with its line break
+    t = _DM_REACT_RE.sub(_take, t)          # inline, after a sentence: from the marker to the end of the line
+    clean = re.sub(r"[ \t]+\n", "\n", t)
+    clean = re.sub(r"\n{3,}", "\n\n", clean).strip()
+    return clean, (picked[0] if picked else "")
+
+
+_DM_REACT_BLOCK_RE = re.compile(r"<!--\s*NAOTA_REACT:[\s\S]*?-->")
+_DM_REACT_LINE_RE = re.compile(r"^[ \t]*`?NAOTA_REACT:[^\n]*\n?", re.MULTILINE)
+_DM_REACT_RE = re.compile(r"[ \t]*`?NAOTA_REACT:[^\n]*")
+# The block the assistant writes to react, told in its chat prompt (dashboard only: the one surface that shows the chip).
+_DM_REACT_HINT = ("\n# Emoji on the owner's message\n- Like a person pressing on a message, you may put ONE emoji on the "
+                  "owner's message you are answering: end your answer with `<!-- NAOTA_REACT: <name> -->`, the name one "
+                  "of " + ", ".join(reaction_values.REACTIONS) + ". Only when a person in your role would (thanks, praise, "
+                  "good or bad news, a joke); most messages get none. Still answer in words; the block is hidden from the "
+                  "owner.\n")
+
+
+def _ket_luot_agent(brain, slug, user_message, final_text, conv_sid="", react_out=None) -> str:
     """Cuối một lượt chat với trợ lý: bóc NAOTA_LESSON vào kho bài học PHẠM VI CHAT RIÊNG (`dm:<agent_key>`, T3 phần L,
     thiết kế 8.1: không còn vào MEMORY.md để bài học riêng không rò vào lượt nhóm), ghi luật chủ dặn như cũ, ghi nhật ký
-    chạy của trợ lý (memory/agents/<slug>/runs), trả về text SẠCH để lưu phiên và hiện lên chat."""
+    chạy của trợ lý (memory/agents/<slug>/runs), trả về text SẠCH để lưu phiên và hiện lên chat.
+
+    the `NAOTA_REACT: <name>` line is stripped too; its emoji goes into `react_out` (a list) when the caller
+    gives one, and the caller puts it on the owner's message once the answer is saved (`_dm_agent_react`)."""
+    final_text, _react = _strip_dm_react(final_text)
+    if _react and isinstance(react_out, list):
+        react_out.append(_react)
     _mk, _agent_sysprompt, _log, _learn = _workflow_agent_helpers(brain, None)
     if (user_message or "").strip():
         _pulse_wake_dm(brain, slug)   # T3: chủ nhắn trực tiếp trợ lý thì thức lại nhịp chat riêng (5.2)
@@ -17117,9 +17269,9 @@ my_tasks_feature = my_tasks_mod.register(app, my_tasks_mod.MyTasksDeps(
                                                                                    source=source, brain=brain, dedup=dedup),
     tz=reminders_mod.VN_TZ,
     # habit lines written by Core, and read-only Google Calendar events.
-    ask=_habit_coach_ask, calendar=gcal_read.events))
-
-
+    ask=_habit_coach_ask, calendar=gcal_read.events,
+    # The header countdown names the brain an appointment lives in, as the brain picker spells it.
+    brain_ui=_brain_ui_value))
 async def _scout_run(vault_root: str, prompt: str, tag: str, wall_s: int) -> dict:
     """Run ONE read-only scout on the background model (scout.py) and return its report.
 
@@ -20284,13 +20436,16 @@ def inbox_list(limit: int = 50):
 
 @app.post("/inbox/read")
 async def inbox_read(payload: dict = Body(None)):
-    """Đánh dấu đã đọc. `id` một mẩu, `session_id` cả hội thoại, `all` toàn bộ."""
+    """Đánh dấu đã đọc. `id` một mẩu, `ids` một danh sách, `session_id` cả hội thoại, `all` toàn bộ."""
     p = payload or {}
     if p.get("all"):
         return {"ok": True, "changed": inbox.doc_het(), "unread": inbox.so_chua_doc()}
     if p.get("session_id"):
         return {"ok": True, "changed": inbox.doc_theo_phien(str(p["session_id"])),
                 "unread": inbox.so_chua_doc()}
+    if isinstance(p.get("ids"), list):
+        # "Read all" of one kind in the bell's filter (at most the 40 items the bell holds).
+        return {"ok": True, "changed": inbox.mark_read_many(p["ids"]), "unread": inbox.so_chua_doc()}
     ok = inbox.danh_dau_doc(str(p.get("id") or ""))
     return {"ok": ok, "unread": inbox.so_chua_doc()}
 
@@ -22480,6 +22635,7 @@ async def _chat_socket(ws):
                         # hồi, bài học phạm vi chat riêng + chung).
                         _legacy_prompts[_key] = (
                             _agent_chat_prompt(brain, _persona[1], conv_sid=conv_sid, skill_served=skill_served)
+                            + _agent_project_block(_persona[1], conv_sid)
                             + _session_block(conv_sid)
                             + _dm_feedback_prompt(brain, _persona[1], conv_sid)
                             + _dm_lessons_prompt(brain, _persona[1], conv_sid))
@@ -23773,12 +23929,14 @@ async def _chat_socket(ws):
                     "type": "resume", "state": "scheduled" if _item.auto else "off",
                     **_item.payload()}))
 
+            _dm_react_box = []   # The emoji the assistant puts on the owner's message (NAOTA_REACT)
             if _persona and _persona[0] == "agent":
                 # Cuối lượt chat trợ lý: bóc NAOTA_LESSON vào bộ nhớ TRỢ LÝ (không phải bộ
                 # nhớ Naota) và ghi nhật ký chạy của trợ lý, trước khi lượt được lưu như
                 # một lượt chat bình thường.
                 _final_truoc_boc = final_text
-                final_text = _ket_luot_agent(brain, _persona[1], user_message, final_text, conv_sid=conv_sid)
+                final_text = _ket_luot_agent(brain, _persona[1], user_message, final_text, conv_sid=conv_sid,
+                                             react_out=_dm_react_box)
                 if final_text != _final_truoc_boc:
                     # Mọi nhánh engine ở trên (cli/grok-cli/antigravity-cli/codex/API) đã gửi
                     # khung "response" RAW còn dòng NAOTA_LESSON trước khi luồng chạy tới đây
@@ -23789,17 +23947,21 @@ async def _chat_socket(ws):
                     # "response" nữa với text đã sạch để ép vẽ lại đúng chữ - không cần đổi gì
                     # ở app.js cho phần chữ. Riêng loa: PHẢI kèm "tts": false, nếu không app.js
                     # gọi voice.speak() lần hai, cắt ngang rồi đọc lại từ đầu.
+                    # `replace` = this frame REPLACES the turn's answer (the client keeps one copy, and an
+                    # empty one, an emoji with no words, removes the bubble instead of falling back to the raw text).
                     await ws.send_text(json.dumps({
                         "type": "response", "content": final_text, "session_id": conv_sid,
-                        "tts": False,
+                        "tts": False, "replace": True,
                         **_ctx_frame(runtime_trace, _ctx_in, _ctx_cache),
                     }))
 
             # Lưu lượt assistant: kho phiên + title + log Memory + hàng đợi tự học.
             # Đường lưu DÙNG CHUNG với Telegram (_persist_turn) - nó tự bóc khối điều khiển.
             if final_text:
-                await _persist_turn(store, conv_sid, brain, user_message, final_text,
-                                    turn_started=(_mem_snap or {}).get("t0") or 0)
+                _answer_mid = await _persist_turn(store, conv_sid, brain, user_message, final_text,
+                                                  turn_started=(_mem_snap or {}).get("t0") or 0)
+                if _dm_react_box and _persona and _persona[0] == "agent":
+                    await _dm_agent_react(store, conv_sid, brain, _persona[1], user_mid, _answer_mid, _dm_react_box[0])
                 # Two weeks of real turns showed 38% of Claude turns cold because Naota had just rotated
                 # the thread, so the process kept for the old thread never matched. The answer is saved, so the
                 # rule the next turn will apply can be read now: when it will rotate, the idle process is swapped
@@ -23906,6 +24068,9 @@ async def _chat_socket(ws):
                             store, conv_sid, prov, api_key, api_model, _api_stream)))
                     except Exception as _e:
                         print(f"[compact hook] {_e}", file=__import__('sys').stderr)
+            elif _dm_react_box and _persona and _persona[0] == "agent":
+                # Only the emoji, no words (a person may just press on a message): put it, nothing to save.
+                await _dm_agent_react(store, conv_sid, brain, _persona[1], user_mid, 0, _dm_react_box[0])
             return final_text
 
         async def run_turn(conv_sid, user_message, brain, turn_tag, runtime_trace=None,
@@ -25312,10 +25477,31 @@ _KENH_CONG_SU_RE = re.compile(r"^(agent|workflow|coding):([^\s/\\:]+)$")
 
 
 @app.post("/sessions/new")
-def sessions_new(brain: str = Form("brain"), channel: str = Form("web")):
+def sessions_new(brain: str = Form("brain"), channel: str = Form("web"), project_id: str = Form("")):
     """Mở một phiên TRỐNG với kênh định trước. Trang Cộng sự gọi trước tin đầu tiên: kho phiên
     phải biết phiên này là chat với trợ lý/quy trình nào thì lượt đầu mới đi đúng đường.
-    Phiên chat thường vẫn mint id ở client như cũ; route này chỉ cho kênh cộng sự và coding."""
+    Phiên chat thường vẫn mint id ở client như cũ; route này chỉ cho kênh cộng sự và coding.
+
+    `project_id`: the project picked in the history column of that assistant. The new chat is born in it,
+    so its first turn already gets the project's instructions, documents and GitHub repos. A project that is gone or
+    belongs to another brain is ignored: the chat opens outside any project instead of failing."""
+    made = _sessions_new(brain, channel)
+    if isinstance(made, JSONResponse):
+        return made
+    pid = (project_id or "").strip()
+    if pid:
+        try:
+            store = get_store()
+            p = store.get_project(pid)
+            if p and _brain_key(p.get("brain") or "brain") == _brain_key(brain):
+                store.set_project(made["id"], pid)
+        except Exception as e:  # noqa: BLE001 - the chat exists; only the project is left off
+            print(f"[sessions/new] project {pid[:12]}: {type(e).__name__}: {e}", file=sys.stderr)
+    return made
+
+
+def _sessions_new(brain: str, channel: str):
+    """Body of POST /sessions/new: {"id", "channel"} of the new chat, or the JSONResponse error."""
     ch = (channel or "").strip()
     m = _KENH_CONG_SU_RE.match(ch)
     if not m:
@@ -25463,6 +25649,48 @@ def sessions_messages(session_id: str, limit: int = Query(30),
     return page
 
 
+def _dm_agent_name(brain, slug) -> str:
+    try:
+        meta, _body = _read_md(_agents_dir(brain) / f"{slug}.md")
+        return str(meta.get("name") or slug).strip() or slug
+    except Exception:  # noqa: BLE001
+        return slug
+
+
+def _dm_agent_reactions_view(rows, name) -> list:
+    """The read-only chips of the chat's assistant on one owner message, in the team chat's `agent_reactions` shape."""
+    return [{"agent_key": str(r.get("reactor") or "")[len("agent:"):], "name": name, "source_kind": "member",
+             "value": r.get("value"), "reasons": [], "comment": ""} for r in rows or [] if r.get("value")]
+
+
+async def _dm_agent_react(store, conv_sid, brain, slug, user_mid, answer_mid, value):
+    """Put the emoji the assistant chose (`NAOTA_REACT`) on the owner's message of this turn, then tell
+    every tab (`chat_agent_reaction`). The message is the turn's own (`user_mid`), else the owner's latest one before the
+    answer. Emoji only; written as already projected (`effect_state = done`): an assistant's emoji never reaches the
+    feedback projector, so it never teaches anything (owner: only the owner's reactions do). Never raises."""
+    try:
+        def _write():
+            mid = int(user_mid or 0)
+            row = store.message_row(conv_sid, mid) if mid else None
+            if not row or row.get("role") != "user":
+                mid = store.last_user_message_id(conv_sid, answer_mid) or 0
+            if not mid:
+                return None
+            key = _dm_agent_key(brain, slug, conv_sid) or slug
+            got = store.set_dm_reaction(conv_sid, mid, value=value, nonce=f"dmreact:{conv_sid}:{mid}",
+                                        reactor=f"agent:{key}", source_kind="member", effect_state="done")
+            rows = store.dm_agent_reactions_for(conv_sid, [mid]).get(mid) or []
+            return {"mid": mid, "replayed": got["replayed"], "list": _dm_agent_reactions_view(rows, _dm_agent_name(brain, slug))}
+        out = await asyncio.to_thread(_write)
+        if out and not out["replayed"]:
+            await _CHAT_RUNTIME.publish({"type": "chat_agent_reaction", "session_id": conv_sid, "message_id": out["mid"],
+                                         "answer_id": int(answer_mid or 0), "agent_reactions": out["list"]})
+        return out
+    except Exception as _e:  # noqa: BLE001 - an emoji must never cost the saved answer
+        print(f"[dm agent react] {slug}: {type(_e).__name__}: {_e}", file=sys.stderr)
+        return None
+
+
 def _gan_reaction(store, session_id, msgs) -> None:
     """T2: mỗi tin đã có `content_sha` (kho phiên); tin `assistant` thêm `reaction` (khuôn R của hợp đồng hay null).
     Và `pinned` (đã ghim vào mục lục của cuộc chat hay chưa)."""
@@ -25481,6 +25709,21 @@ def _gan_reaction(store, session_id, msgs) -> None:
         if m.get("role") == "assistant":
             m["reaction"] = reaction_values.public(got.get(int(m["id"])))
             m["pinned"] = int(m["id"]) in ghim
+    # The emoji the chat's assistant put on the owner's messages (read-only chips under them).
+    uids = [int(m["id"]) for m in msgs if m.get("role") == "user" and m.get("id") is not None]
+    try:
+        agents = store.dm_agent_reactions_for(session_id, uids) if uids else {}
+    except Exception as _e:   # noqa: BLE001
+        print(f"[dm agent reactions] {type(_e).__name__}: {_e}", file=sys.stderr)
+        agents = {}
+    if agents:
+        sess = store.get_session(session_id) or {}
+        persona = workflow_chat.persona_cua_phien(sess)
+        name = _dm_agent_name(sess.get("brain") or "brain", persona[1]) if persona and persona[0] == "agent" else ""
+        for m in msgs:
+            rows = agents.get(int(m["id"])) if m.get("role") == "user" and m.get("id") is not None else None
+            if rows:
+                m["agent_reactions"] = _dm_agent_reactions_view(rows, name or "?")
 
 
 @app.get("/sessions/{session_id}/pins")
@@ -26133,13 +26376,20 @@ def sessions_set_project(session_id: str, project_id: str = Form(""),
 # Project = nhóm hội thoại người dùng tự gom. Xoá project chỉ GỠ NHÃN, không xoá hội thoại.
 # ============================================================
 @app.get("/projects")
-def projects_list(brain: str = Query(None), skip: str = Query("")):
+def projects_list(brain: str = Query(None), skip: str = Query(""), channel: str = Query(""), bots: int = Query(0)):
     """`ungrouped_unread`: unread chats in no project, the dot on "Chưa xếp nhóm" (2026-11-20). `skip`: chats still
-    running or open on screen, left out of every unread count (_unread_skip)."""
+    running or open on screen, left out of every unread count (_unread_skip).
+
+    `channel` / `bots` (one assistant working on several projects):
+    the counts of ONE history column on the Partners page, the same pair `GET /sessions` takes, so the number next to a
+    project is the number of that assistant's chats the column shows once it is picked."""
     store = get_store()
     ids = _unread_skip(skip)
-    return {"projects": store.list_projects(brain=brain, skip=ids),
-            "ungrouped_unread": store.count_unread(brain=_brain_keys(brain), project="none", skip=ids)}
+    ch = (channel or "").strip() or None
+    also = _agent_history_channels(brain, ch) if (ch and bots) else []
+    return {"projects": store.list_projects(brain=brain, skip=ids, channel=ch, also_channels=also),
+            "ungrouped_unread": store.count_unread(brain=_brain_keys(brain), project="none", skip=ids,
+                                                   channel=ch, also_channels=also)}
 
 
 @app.post("/projects")
@@ -28291,7 +28541,9 @@ def _tg_save_brain_map() -> None:
 # the channels the owner talks to Naota through outside the dashboard (the Admin channels page and the
 # terminal). Their chats show in Naota Core's history on the Partners page; one routed to an agent is stored as
 # `<channel>@<slug>` and shows in that agent's history instead (`_agent_history_channels`).
-OWNER_TURN_CHANNELS = ("telegram", "zalo", "lark", "discord", "slack", "whatsapp", "cli")
+# "inbox": the owner talking to a bot's agent about one customer, from the Conversations page
+# (inbox_agent_chat.py). Stored as `inbox@<slug>`, so the discussion shows in that agent's history.
+OWNER_TURN_CHANNELS = ("telegram", "zalo", "lark", "discord", "slack", "whatsapp", "cli", "inbox")
 
 
 def _owner_store_channel(channel, agent) -> str:
@@ -29697,6 +29949,7 @@ async def _tg_answer_engine(text, meta, progress, *, chat_id, sess, brain, mcfg,
     elif agent:
         sysprompt = _cli_agent_prompt(brain, agent["slug"], conv_sid,
                                       channel=("telegram" if channel == "telegram"
+                                               else "inbox" if channel == "inbox"
                                                # `call_lang` is set only by a voice call (_voice_ask_naota)
                                                else "voice" if "call_lang" in (meta or {}) else "cli"))
     _p8 = None
@@ -33150,8 +33403,9 @@ def _cli_project(brain: str, session: str, project: str, agent=None):
     `project` is a project id or the exact name of one (case does not matter) of the RESOLVED
     brain, checked like `agent` (`_cli_agent`): a brain that does not exist is an error instead of
     the default brain, and a project of another brain is an error too, since its files and rules
-    belong there. Not with `agent`: an agent turn runs with the agent's own prompt, which carries
-    no project block, as an agent chat on the dashboard.
+    belong there. Not with `agent`: the CLI does not file an agent chat into a project. On the
+    dashboard the assistant's history column does, and that chat's turns then carry
+    the project block (`_agent_project_block`) on every channel, the CLI included.
     """
     want = str(project or "").strip()
     if not want:
@@ -36807,6 +37061,31 @@ agent_learned.register_routes(app, agent_learned.Deps(
     legacy_file=lambda root, slug: _brain_memory_dir(root) / "agents" / slug / "MEMORY.md",
     refuse=lambda text: project_context.blocked_reason(text),
     memory_status=lambda root, slug: _agent_recall_status(root, slug)))
+
+# "Bàn với Agent" in the inbox (inbox_agent_chat.py): the owner talks to a bot's agent about one customer.
+# A turn is an owner turn with that agent (`_tg_answer`, channel "inbox"), stored in one conversation per customer chat.
+import inbox_agent_chat   # noqa: E402
+
+
+async def _inbox_agent_answer(text, meta, progress, agent, sid):
+    return await _tg_answer(text, meta=meta, progress=progress, channel="inbox", agent=agent, phien_kho=sid or "")
+
+
+def _inbox_agent_file(root, slug):
+    f = _agent_md_path(root, slug)
+    return _read_md(f) if f is not None else None
+
+
+inbox_agent_chat.register_routes(app, inbox_agent_chat.Deps(
+    answer=_inbox_agent_answer,
+    brain_root=lambda b: _brain_key(b),
+    agent_file=_inbox_agent_file,
+    agent_key=lambda root, slug, reg: _agent_jobs_key(root, slug, register=reg) or "",
+    lesson_store=lambda create: _pulse_store() or (_resonance_store() if create else None),
+    sessions=get_store,
+    turn_session=lambda chat_key, agent: str((_TG_SESS.get(_agent_sess_key(chat_key, agent)) or {}).get("sid") or ""),
+    refuse=lambda text: project_context.blocked_reason(text)))
+chatbot_runtime.wire_customer_rules(inbox_agent_chat.customer_rules_for_bot)
 
 @app.get("/model/fast-state")
 async def model_fast_state():

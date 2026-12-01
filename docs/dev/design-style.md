@@ -103,6 +103,8 @@ Chủ thử trên iPhone, iPad và app thêm vào màn hình chính, thường g
 - **Viên ghim dưới khung chat có nút X (21/11):** "cho anh nút x rõ ràng khi ghim ở khung chat cũng như ở trên mục lựa
   chọn". Viên thư mục và viên repo là một nhóm: tên mở bảng chọn, nút X ở cuối bỏ ghim trong một lần chạm. Nút X luôn
   hiện (nền tròn nhạt), không chờ rê chuột, kể cả khi hai viên chỉ còn icon. Trang Nhóm theo cùng kiểu.
+- **Nút mục lục "≡ n/m" không đè lên tin nhắn**. Trên điện thoại nó đứng ở hàng nhãn có sẵn: cạnh nút phóng to ở màn Naota, cuối thanh trang Trò chuyện, cuối
+  hàng tên cộng sự ở trang Cộng sự. Màn có khung chat mới thì chừa chỗ cho nó ở hàng đầu (`chat-marks.js`, `choNut`).
 - **Nút cài app:** luôn có nút "Cài lên điện thoại" trong menu; đã cài thì ẩn đi.
 
 ## 4. Màu, sáng và tối
@@ -124,7 +126,7 @@ Chủ thử trên iPhone, iPad và app thêm vào màn hình chính, thường g
   - vàng hổ phách: model dự phòng đang thay.
 - **Nền nhạt để tách nhóm:** "trắng tinh hết là dễ nhìn lẫn lộn" (04/11).
 - **Thẻ đặc, không trong suốt** (16/10).
-- **Logo hãng là logo thật,** nền trong suốt, to bằng logo bên cạnh, nhìn rõ cả khi giao diện tối.
+- **Logo hãng là logo thật,** nền trong suốt, to bằng logo bên cạnh, nhìn rõ cả khi giao diện tối. Logo nào file gốc có nền trắng (như Zalo) thì cắt nền thành trong suốt và cắt sát viền (`logos/zalo-mark.png`), không đặt trên ô trắng, không vẽ tay một hình na ná.
 - **Mỗi bộ icon một tông màu.**
 
 ## 5. Bố cục và mật độ
@@ -159,6 +161,15 @@ Chủ thử trên iPhone, iPad và app thêm vào màn hình chính, thường g
   người lên trên. Một người thì giữ một dòng có tên. Mẫu ở `teams.js`, `typingHtml`.
 - **Khung trang trên điện thoại bám chiều cao đo được, không bám `bottom: 0`** (24/11, cùng ảnh: "khoảng trắng ở dưới
   dài thế"). `.cview` dùng `--app-h` giống khung chat chính, nên ô nhập luôn nằm sát vạch Home.
+- **Project dùng chung một khuôn ở mọi cột lịch sử** (một cộng sự làm nhiều dự án). Tab Lịch sử của cộng sự
+  có đúng thanh project của trang Trò chuyện (cùng bảng chọn, cùng menu "...", cùng nút tạo), không dựng bản thứ hai.
+  Mỗi cột nhớ project đang chọn riêng, số đếm là của chính danh sách đó; khung chat của cộng sự hiện chip project ở thanh
+  trên, cạnh nút mở cột phải. Lịch sử của quy trình thì không có project.
+- **Tiêu đề nhóm trong danh sách không được giống một dòng mục**. Tiêu đề là một dải nền nhạt có khoảng trống phía trên, tên đậm kèm số mục; ô tích "chọn cả nhóm" ở mép phải, còn ô tích của từng mục ở mép trái.
+- **Hội thoại bình luận mang tên khách.** Mỗi bình luận hiện tên người viết; dưới bình luận là hàng nút **Trả lời** và **Nhắn riêng**, luôn hiện.
+  Nhắn riêng mở chat riêng với khách, không ghi vào hội thoại bình luận.
+- **Bàn với cộng sự ngay cạnh việc đang làm**. Cột phải có hai tab ở chỗ tiêu đề cũ (Thông tin, Bàn với Agent) và một nút mở nhanh ở đầu cuộc chat; tab
+  chat rộng hơn tab thông tin. Thứ Agent đề xuất (tin gửi khách, bài học) là thẻ có nút, người bấm vẫn là chủ.
 - **Đặt chỗ theo việc:** thứ bấm nhiều ở trên, thứ nguy hiểm ở cuối. Khung viết bài, khung bình luận ghim ở chỗ dễ với.
 
 ## 6. Nút, icon, điều khiển
@@ -188,8 +199,11 @@ Chủ thử trên iPhone, iPad và app thêm vào màn hình chính, thường g
 - **Nút nguy hiểm** (ngắt, xoá, chạy lại) đứng riêng, ở cuối, màu đỏ, không đặt sát nút hay bấm như nút Chép.
 - **Gợi ý nhỏ thì làm nhỏ:** mũi tên gợi ý chỉ là ">" nhỏ ngay sau chữ, không làm thành nút tròn (13/11).
 - **Thao tác trên tin nhắn** nằm thành một hàng dưới bong bóng. Thả cảm xúc kiểu Zalo ở góc bong bóng.
-- **Thẻ nào chờ bạn cũng trả lời được, không chỉ có nút cố định** (17/11 thẻ duyệt, 19/11 việc nhóm dừng giữa chừng: "phải
-  tương tác phản hồi và trao đổi lại được"). Cạnh nút quyết định có nút **Trả lời** mở ô gõ ngay trên thẻ: chọn kiểu trả
+- **Cảm xúc người khác thả hiện như Zalo**: một viên nhỏ nằm trên mép dưới bong bóng, gần góc
+  phải: các emoji đã thả (nhiều nhất đứng đầu, tối đa 3) rồi tổng số. Không in tên lên viên. Rê chuột (điện thoại: chạm)
+  mở một thẻ trơn: mỗi dòng một emoji rồi tên. Bong bóng có nút Thích của chủ ở góc thì viên đứng ngay bên trái nút đó.
+- **Thẻ nào chờ bạn cũng trả lời được, không chỉ có nút cố định** (17/11 thẻ duyệt, 19/11 việc nhóm dừng giữa chừng: phải
+  trả lời và trao đổi lại được). Cạnh nút quyết định có nút **Trả lời** mở ô gõ ngay trên thẻ: chọn kiểu trả
   lời (làm tiếp, hỏi lại...), gợi ý bấm nhanh, Ctrl+Enter gửi, Esc đóng. Câu trả lời hiện vào khung chat, trích lý do ở
   trên. Dùng chung khung `.tm-ap-rp` của thẻ duyệt.
 
@@ -247,6 +261,25 @@ Chủ thử trên iPhone, iPad và app thêm vào màn hình chính, thường g
 - **Thông báo điện thoại: hai dòng phải có ích**. Dòng 1 là kết quả kèm con số, dòng 2 là việc chủ cần làm, không có thì để trống; câu trả lời chat
   lấy tên cuộc chat làm dòng 1, không dùng chữ "Naota". Chỉ rung khi chủ phải làm gì, việc đó gấp và chủ chưa biết;
   tin đáng xem mà không gấp vào bản tin gộp; có trần số lần rung mỗi ngày (`server/push_policy.py`).
+- **Dòng trạng thái trên cùng, kiểu điện thoại**: tận dụng thanh trống trên cùng để hiện
+  tin gần nhất, giống thanh trạng thái điện thoại, tối giản. Khoảng giữa thanh trên cùng
+  (`#statusLine`, `dashboard/status-line.js`) có ba lớp:
+  - **việc chạy ngầm** dài hết dòng, nền xám nhạt, chỉ chấm xanh là có màu, thời gian chạy ở mép phải; việc kẹt nền
+    vàng với tam giác cảnh báo thay chấm, không gắn nhãn "chưa chạy". Bấm thì danh sách thả xuống, rộng bằng viên (tối
+    đa 760px), mỗi việc một dòng;
+  - **tin mới** trượt xuống phủ kín dòng, chỉ có chữ (không nhãn loại, không nút Mở), 8 giây (điện thoại 6 giây và phủ
+    cả nút menu, chuông), rê chuột thì đứng yên. Chỉ tin cần chủ; kết quả của hội thoại đang mở thì không; từ 3 tin gộp
+    một dòng;
+  - **lịch hẹn sắp tới** đếm ngược từ lúc nhắc tới lúc bắt đầu, việc ngầm lùi thành chip bên phải.
+  Màu chỉ dùng khi cần chủ (vàng kẹt, cam tin mới và lịch hẹn), trạng thái bình thường thì trầm.
+- **Chuông chỉ là biểu tượng ở mọi độ rộng**, số chưa đọc nổi ở góc trên.
+- **Chuông: một danh sách, một nút lọc** (thay luật hai tab và "Đọc tất cả theo tab"; trên điện thoại
+  hiện được nhiều chữ hơn). Tin chia theo
+  Hôm nay, Hôm qua, Trước đó. Bốn loại, mỗi loại một chấm màu nhỏ: đỏ cần bạn, xanh lá kết quả, xanh dương nhắc hẹn, tím
+  tin từ Naota (thẻ nền tím nhạt riêng). Mỗi tin MỘT cột: dòng nhỏ (chấm, loại, giờ, chấm cam chưa đọc, nút ⋯), rồi tiêu
+  đề và mô tả, mỗi phần tới hai dòng, chạy hết bề ngang; không ô icon to, không cột giờ bên phải. Việc phụ (đã đọc, có
+  ích, không cần báo, xoá) nằm trong nút ⋯; tin cần bạn có nút chính trên thẻ. Tin Naota Core lọc bớt và cài đặt bộ lọc
+  ở cuối menu lọc. "Đọc hết" đọc đúng loại đang xem. Mẫu ở `dashboard/bell-panel.js`.
 - **Tạo động lực:** trang Nhiệm vụ có chuỗi ngày, sao, gợi ý việc khi trống (kiểu trò chơi, 04/11).
 
 ## 9. Trang HTML của gói trong Naota Store
@@ -295,6 +328,7 @@ Mọi giải thích nằm sau nút (i), đóng sẵn.
 | Độ rộng câu trả lời | 76, rồi 72 ký tự | **tới 100ch** (09/11) |
 | Kiểu trả lời trong chat | văn nói, không bảng | **trình bày cho mắt đọc**, có bảng khi so sánh (09/08) |
 | Thả cảm xúc | 6 nút kèm bảng lý do | **một like kiểu Zalo**, bỏ bảng lý do |
+| Cảm xúc của trợ lý | chip "emoji + tên" dưới bong bóng | **viên emoji + số kiểu Zalo**, tên trong thẻ khi rê |
 | Menu linh vật | mũi tên, nút mắt | **kéo thả, nút X cho mọi mục** (05/11) |
 | Linh vật trên điện thoại | 150px | **100px** |
 | Chữ nút "Cho sao" ở thanh bên | 16px | **13px** (16px to quá) |
@@ -307,6 +341,8 @@ Mọi giải thích nằm sau nút (i), đóng sẵn.
 | Khung chat trên điện thoại | một hàng: +, ô chữ, ghi âm, gửi (21/11) | **hai dòng: ô chữ ở trên, + bên trái và ghi âm, gửi bên phải ở dưới**; máy tính giữ một hàng (22/11) |
 | Chip repo GitHub ở khung chat | trong hàng nút, rồi một dải trên khung, rồi dưới khung bên trái (21/11) | **khay xám dính trên mép khung, cùng thư mục ghim, hiện đủ tên cả trên điện thoại** (22/11) |
 | Bảng chọn repo | chạm cả dòng để bật tắt dấu tích | **dòng đã chọn có nút X, dòng chưa chọn có dấu cộng**; viên dưới khung chat cũng có nút X (21/11) |
+| Viên việc chạy ngầm ở chat chính | viên một dòng trên khung nhập (15/10) | **dòng trạng thái trên cùng, dài hết dòng, mọi trang** (29/11) |
+| Chuông thông báo | hai tab Của tôi, Tin tức và tab Bộ lọc; "Đọc tất cả" đọc cả hai tab, rồi theo tab (29/11) | **một danh sách có nút lọc, "Đọc hết" theo loại đang xem** (29/11) |
 | Việc team chờ bạn trong khung chat | thẻ dài ở đầu khung chat | **viên thuốc một dòng trên khung nhập** như việc nền ở chat chính, tự ẩn khi bạn đã nhắn sau lúc việc dừng (17/11) |
 
 ## 12. Trích lời chủ theo thời gian
