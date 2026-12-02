@@ -150,6 +150,7 @@ import phien_am       # từ tiếng Anh -> cách đọc kiểu Việt (đọc l
 import voice_privacy
 voice_privacy.install()
 import zalo_login
+import qr_login       # QR sign-in for connectors with their own sign-in command
 import oauth_mcp
 import system_sync   # tầng năng lực HỆ THỐNG (skill/loop mặc định) - update theo phiên bản app
 import agent_rules   # mục Luật chủ dặn / Bổ sung (tự học) + chốt chặn giữ dòng của chủ
@@ -238,6 +239,7 @@ import brain_ident       # one brain, many spellings ("brain", absolute path)
 import channels          # sổ đăng ký kênh của Hộp thư hội thoại
 import conversations     # Hộp thư hội thoại khách: kho khách -> hội thoại -> tin (Chatbot V2)
 import customer_profile  # what a bot remembers about one customer, written by the background model (2026-11-12)
+import customer_avatar  # a bot looks at a customer's profile picture once, to address them right
 import zalo_personal_channel   # Hộp thư hội thoại: đọc tin Zalo cá nhân từ MCP theo cursor
 import zalo_push               # naota-zalo wakes the read loop when a message arrives (no timer)
 import deploy_info              # Naota đang đứng ở đâu (docker/native) - xem _deploy_mode
@@ -3427,7 +3429,8 @@ def _resonance_engine(system_prompt: str, tag: str = "resonance"):
     """Engine cho MỘT lượt Resonance (M1): đúng engine việc nền người dùng chọn, CHỈ CHỮ, KHÔNG chuỗi dự phòng.
 
     Dựng như người phán xử nhóm (thư mục trống riêng, không MCP, cổng `can_use_tool` từ chối mọi công cụ), swap
-    theo model việc nền ở mức suggest, `strip_tools` lột hub/MCP của mắt khác Claude, rồi
+    theo model việc nền ở mức suggest, `strip_tools` lột hub/MCP của mắt khác Claude (Codex còn tắt công cụ native và
+    chạy sandbox chỉ đọc), rồi
     `resonance.pick_text_only_link` giữ ĐÚNG mắt đầu. Mắt đầu không phải provider đã chọn thì trả (None, lý do):
     swap ở mức dưới full tự thêm Claude, bộ não chính, OpenRouter free làm mắt sau, và Resonance không được tự đổi
     provider. Trả (engine | None, info). Resonance mặc định tắt: ngoài test, chưa có đường chạy nào gọi hàm này.
@@ -3791,6 +3794,7 @@ _RESONANCE_API_DEPS = resonance_api.ResonanceApiDeps(
     broadcast=lambda ev: _CHAT_RUNTIME.publish(ev))
 resonance_api.register(app, _RESONANCE_API_DEPS)
 _RESONANCE_TICK_BUSY = [False]
+_RESONANCE_STUCK_CHECK = [0.0]
 
 
 async def _resonance_notify(goal, kind, text, card="", quiet=False) -> bool:
@@ -3849,6 +3853,11 @@ async def _resonance_tick():
     try:
         store = _resonance_store()
         await resonance.tick(store, time.time(), _resonance_deps)
+        # Dead-end blocks (background engine, budget) close by themselves after a few days, with a notice; checked at
+        # most every 10 minutes. The notice goes out through the outbox drain right below.
+        if time.time() - _RESONANCE_STUCK_CHECK[0] >= 600:
+            _RESONANCE_STUCK_CHECK[0] = time.time()
+            await asyncio.to_thread(store.close_stuck)
         await resonance.drain_outbox(store, _resonance_notify, already=_resonance_reported)
     except Exception as e:  # noqa: BLE001
         print(f"[resonance tick] {type(e).__name__}: {e}", file=sys.stderr)
@@ -8224,6 +8233,29 @@ async def connect_zalo_status(sid: str = Query(...)):
 async def connect_zalo_cancel(request: Request):
     data = await request.json()
     return zalo_login.cancel(data.get("sid"))
+
+
+# ---- QR sign-in declared by a connector (`auth.login`, e.g. a Store pack) ----
+@app.post("/connect/qr/start")
+async def connect_qr_start(request: Request):
+    data = await request.json()
+    return await asyncio.to_thread(qr_login.start, str(data.get("connector_id") or "").strip(),
+                                   (data.get("label") or "").strip() or None)
+
+
+@app.get("/connect/qr/status")
+async def connect_qr_status(sid: str = Query(...)):
+    st = qr_login.status(sid)
+    if st.get("state") == "done":
+        mcp_hub.invalidate_cache()
+        _write_codex_profile()
+    return st
+
+
+@app.post("/connect/qr/cancel")
+async def connect_qr_cancel(request: Request):
+    data = await request.json()
+    return qr_login.cancel(str(data.get("sid") or ""))
 
 
 # ---- OAuth chuẩn MCP: Naota tự giữ token, không cần terminal ----
@@ -19106,6 +19138,10 @@ async def _start_scheduler():
         customer_profile.wire(ask=_customer_profile_ask, get_bot=chatbot_store.get_bot,
                               is_notice=chatbot_runtime.engine_notice)
         customer_profile.start()
+        # A brain that can see looks once at a customer's profile picture (the borrowed-eyes brains), and
+        # the inbox's "View profile" lookup finds the picture of a chat whose channel did not give it.
+        customer_avatar.wire(look=_customer_avatar_look, profile=_customer_avatar_profile,
+                             can_look=lambda: bool(_mat_muon_ung_vien("", "")))
         kq = chatbot_runtime.sync_all()
         if kq.get("errors"):
             print(f"[chatbot] bật lỗi: {kq['errors']}", file=__import__('sys').stderr)
@@ -28408,9 +28444,10 @@ _TG_BOT = None
 
 
 def tool_trace_on(settings=None) -> bool:
-    """Owner chat channels show the tool trail under answers. On unless the owner turned it off."""
+    """Owner chat channels show the tool trail under answers. Off unless the owner turned it on
+    (see bot_gateway._trace_default)."""
     s = settings if settings is not None else cfgmod.read_settings()
-    return (s.get("chat") or {}).get("tool_trace", True) is not False
+    return (s.get("chat") or {}).get("tool_trace", False) is True
 
 
 import bot_gateway  # noqa: E402 - the trail switch below is read by every owner chat channel
@@ -29415,6 +29452,22 @@ async def _bot_xem_ho(images, text, prov, api_model, chat_id=""):
     why = "; ".join(res.get("errors") or [])[:300]
     print(f"[bot {prov} chat {chat_id}] không bộ não nào xem hộ được ảnh: {why}", file=sys.stderr)
     return "", "", why
+
+
+async def _customer_avatar_look(path):
+    """One look at a customer's profile picture for customer_avatar.py, by the brains that may look at a customer's
+    photo (borrowed_eyes order: main brain, ChatGPT plan, Claude Code)."""
+    return await borrowed_eyes.ask([path], customer_avatar.INSTRUCTIONS, customer_avatar.PROMPT_ASK,
+                                   _mat_muon_ung_vien("", ""), _mat_muon_stream, timeout_s=customer_avatar.LOOK_TIMEOUT_S,
+                                   max_chars=200)
+
+
+async def _customer_avatar_profile(row):
+    """The platform profile of the person in a chat (the inbox's "View profile"), for its `picture` link."""
+    import conversation_actions
+    if "profile" not in conversation_actions.capabilities(row):
+        return {}
+    return await conversation_actions.profile(row)
 
 
 async def _bot_anh_mat_muon(messages, lich_su, text, images, prov, api_model, chat_id, ly_do):
@@ -31838,6 +31891,7 @@ def _ms_account_view(a: dict) -> dict:
             "page_name": meta.get("bot_name", ""), "app_id": meta.get("app_id", ""),
             "brain": a.get("brain", ""), "comments": messenger_bot.comment_mode(a.get("id", "")),
             "instagram": messenger_bot.instagram_of(a.get("id", "")),
+            "private_reply": messenger_bot.private_reply_on(a.get("id", "")),
             "bots": [{"id": b["id"], "name": b.get("name"), "enabled": bool(b.get("enabled"))} for b in bots]}
 
 
@@ -32122,6 +32176,26 @@ async def messenger_comments_mode(request: Request):
         return JSONResponse({"ok": False, "error": localefmt.chu("Chế độ bình luận không hợp lệ",
                                                                  "Invalid comment mode")}, status_code=400)
     ok, loi = channel_accounts.update_account(aid, {"meta": {**(a.get("meta") or {}), "comments": mode}})
+    if not ok:
+        return JSONResponse({"ok": False, "error": loi}, status_code=400)
+    return {"ok": True, "account": _ms_account_view(channel_accounts.get_account(aid) or a)}
+
+
+@app.post("/messenger/private-reply")
+async def messenger_private_reply_setting(request: Request):
+    """Turn on or off one Page's bot sending a commenter one private message (bot_private_reply).
+    Only used while the Page's comments are answered by the bot ("reply")."""
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    aid = str(body.get("account_id") or "").strip()
+    a = channel_accounts.get_account(aid)
+    if not a or a.get("channel") != "messenger":
+        return JSONResponse({"ok": False, "error": localefmt.chu("Không có tài khoản Messenger này",
+                                                                 "No such Messenger account")}, status_code=404)
+    value = "on" if body.get("on") in (True, 1, "1", "on", "true") else "off"
+    ok, loi = channel_accounts.update_account(aid, {"meta": {**(a.get("meta") or {}), "private_reply": value}})
     if not ok:
         return JSONResponse({"ok": False, "error": loi}, status_code=400)
     return {"ok": True, "account": _ms_account_view(channel_accounts.get_account(aid) or a)}
@@ -33111,6 +33185,16 @@ conversations_routes.register(app, conversations_routes.ConversationsDeps(
     manual_meta=chatbot_runtime.manual_meta,
     learn_owner=chatbot_runtime.learn_from_owner,
 ))
+
+
+@app.on_event("startup")
+async def _inbox_live():
+    """Live inbox: push `conversations_changed` to the open pages when a customer chat changes, so
+    the inbox reloads on a change instead of every 5 seconds. See server/inbox_live.py."""
+    import inbox_live
+    # Held on app.state: the event loop keeps only a weak reference to a task.
+    app.state.inbox_live_task = asyncio.create_task(inbox_live.run(_CHAT_RUNTIME.publish, ui_bridge.has_clients))
+
 
 # Trang Coding: sổ repo, ràng buộc phiên, worktree, điểm hồi. Không có deps - kho
 # `coding_store` đứng một mình, không cần gì từ main. Chiều phụ thuộc ngược lại thì có:
@@ -37076,6 +37160,17 @@ def _inbox_agent_file(root, slug):
     return _read_md(f) if f is not None else None
 
 
+def _inbox_staged_file(path):
+    """A file the panel's + uploaded (`/upload` puts it straight in STAGING): its resolved path, "" for anything else."""
+    try:
+        f = Path(str(path or "")).resolve()
+        if f.parent == Path(STAGING).resolve() and f.is_file():
+            return str(f)
+    except (OSError, ValueError):
+        pass
+    return ""
+
+
 inbox_agent_chat.register_routes(app, inbox_agent_chat.Deps(
     answer=_inbox_agent_answer,
     brain_root=lambda b: _brain_key(b),
@@ -37084,7 +37179,12 @@ inbox_agent_chat.register_routes(app, inbox_agent_chat.Deps(
     lesson_store=lambda create: _pulse_store() or (_resonance_store() if create else None),
     sessions=get_store,
     turn_session=lambda chat_key, agent: str((_TG_SESS.get(_agent_sess_key(chat_key, agent)) or {}).get("sid") or ""),
-    refuse=lambda text: project_context.blocked_reason(text)))
+    refuse=lambda text: project_context.blocked_reason(text),
+    # A reply card's Send: the inbox's own Send, so the message goes out and is recorded as when typed in the box.
+    send=lambda conv_id, text: conversations_routes.owner_reply(conv_id, text),
+    staged_file=_inbox_staged_file,
+    # Stop: the engine processes of the turn carry the tag Telegram's /stop kills (`telegram:<chat_id>`).
+    cancel=lambda chat_key: cancel_all(f"telegram:{chat_key}")))
 chatbot_runtime.wire_customer_rules(inbox_agent_chat.customer_rules_for_bot)
 
 @app.get("/model/fast-state")

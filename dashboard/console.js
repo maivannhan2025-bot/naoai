@@ -5997,6 +5997,7 @@
   // chỉ cần biết địa chỉ cửa hàng). Nhãn phải nói đúng chuyện đó, đừng để user đi tìm key.
   const AUTH_BADGE = { apikey: "cs.cn_auth_apikey", qr: "cs.cn_auth_qr", oauth: "cs.cn_auth_oauth", none: "cs.cn_auth_none" };
   let _connPoll = null;
+  let _qrCancel = null;
 
   function closeConnModal() {
     const m = document.getElementById("connectModal");
@@ -6004,6 +6005,8 @@
     // của lượt trước là hộp sau vừa mở đã tự đóng vì cú bấm còn đang nổi bọt lên.
     if (m) { m.classList.remove("open"); m.onclick = null; }
     if (_connPoll) { clearInterval(_connPoll); _connPoll = null; }
+    // A QR sign-in still waiting when the box closes is stopped, so its helper process does not wait out the timeout.
+    if (_qrCancel) { const stop = _qrCancel; _qrCancel = null; try { stop(); } catch (e) {} }
   }
   // `pkm=true`: dùng vỏ hộp thoại MỘT CỘT đã dựng sẵn cho trang Kho (xem khối .pkm trong
   // console.css). `.mp-box` mặc định là lưới hai cột của bộ chọn model; nhồi một màn hình đọc
@@ -6396,37 +6399,56 @@
     return window.NaotaPacks.caiGoiKho(pack, { batSan: true, sauKhiCai: () => renderConnect(el) });
   }
 
+  // QR sign-in. Zalo keeps its own endpoints. A connector that declares its own sign-in command (`qr_login`,
+  // e.g. the WhatsApp Store pack) goes through /connect/qr/*: its `warnings` sit behind (i) next to the short risk
+  // line, and the QR button stays off until the owner ticks that they read them.
   function openQrFlow(el, con, isFirst) {
-    const risk = con.risk ? '<div class="conn-risk">' + WARN_ICON + ' ' + esc(con.risk) + '</div>' : "";
+    const generic = !!con.qr_login;
+    const base = generic ? "/connect/qr" : "/connect/zalo";
+    const warns = generic && Array.isArray(con.warnings) ? con.warnings.filter(Boolean) : [];
+    const warnList = warns.length ? '<ol class="conn-warn-list">' + warns.map(w => "<li>" + esc(w) + "</li>").join("") + "</ol>" : "";
+    const warnInfo = warnList && window.NaotaInfo ? window.NaotaInfo.pair(warnList, window.t("cs.cn_qr_warnings")) : warnList;
+    const risk = (con.risk || warnInfo)
+      ? '<div class="conn-risk">' + WARN_ICON + " " + esc(con.risk || "") + (warnInfo ? " " + warnInfo : "") + "</div>" : "";
     const guide = con.guide
       ? '<div class="conn-guide">' + esc(con.guide)
         + (con.guide_url ? ' <a href="' + esc(safeHref(con.guide_url))
           + '" target="_blank" rel="noopener">' + esc(window.t("cs.cn_guide_full")) + ' ↗</a>' : "")
         + '</div>'
       : "";
+    const ack = warns.length
+      ? '<label class="conn-ack"><input type="checkbox" id="qAck"> ' + esc(window.t("cs.cn_qr_ack")) + "</label>" : "";
     const m = connModal(mHead(esc(window.t("cs.cn_connect_head")) + " " + esc((con.name || "").toUpperCase()))
       + '<div class="conn-form">' + risk + guide
       + '<label class="mcp-lb">' + esc(window.t("cs.cn_label_short")) + '<input class="js-input" id="qLabel"></label>'
-      + '<button class="mp-btn primary" id="qGo">' + esc(window.t(con.risk ? "cs.cn_qr_risk" : "cs.cn_qr_show")) + '</button>'
+      + ack
+      + '<button class="mp-btn primary" id="qGo"' + (warns.length ? " disabled" : "") + '>' + esc(window.t(con.risk ? "cs.cn_qr_risk" : "cs.cn_qr_show")) + '</button>'
       + '<div id="qrZone"></div></div>'
       + '<div class="mp-foot"><span class="mp-note" id="qErr"></span><button class="mp-btn" data-act="close">' + esc(window.t("common.close")) + '</button></div>');
+    const ackBox = m.querySelector("#qAck");
+    if (ackBox) ackBox.onchange = () => { m.querySelector("#qGo").disabled = !ackBox.checked; };
     m.querySelector("#qGo").onclick = async () => {
       const err = m.querySelector("#qErr");
       err.textContent = "";
-      const r = await postJson("/connect/zalo/start", { label: m.querySelector("#qLabel").value.trim() });
+      const label = m.querySelector("#qLabel").value.trim();
+      const r = await postJson(base + "/start", generic ? { connector_id: con.id, label } : { label });
       if (!r.ok) { err.textContent = r.error || window.t("app.err_cap"); return; }
+      if (generic) _qrCancel = () => postJson(base + "/cancel", { sid: r.sid });
       m.querySelector("#qGo").style.display = "none";
       const zone = m.querySelector("#qrZone");
       zone.innerHTML = '<div class="mp-note" style="margin-top:8px">' + esc(window.t("cs.cn_qr_booting")) + '</div>';
       _connPoll = setInterval(async () => {
         let st;
-        try { st = await (await fetch("/connect/zalo/status?sid=" + encodeURIComponent(r.sid))).json(); } catch (e) { return; }
+        try { st = await (await fetch(base + "/status?sid=" + encodeURIComponent(r.sid))).json(); } catch (e) { return; }
         if (st.state === "qr" && st.qr) {
-          zone.innerHTML = '<img class="qr-img" src="' + st.qr + '"><div class="mp-note">' + esc(window.t("cs.cn_qr_howto")) + '</div>';
+          zone.innerHTML = '<img class="qr-img" src="' + esc(st.qr) + '"><div class="mp-note">'
+            + esc(window.t(generic ? "cs.cn_qr_howto_app" : "cs.cn_qr_howto")) + '</div>';
+        } else if (st.state === "scanned") {
+          zone.innerHTML = '<div class="mp-note" style="margin-top:8px">' + esc(window.t("cs.cn_qr_scanned")) + '</div>';
         } else if (st.state === "done") {
-          clearInterval(_connPoll); _connPoll = null;
-          zone.innerHTML = '<div class="conn-ok">' + CHECK_ICON + ' ' + esc(window.t("cs.cn_signed_in")) + ' <b>' + esc(st.label || "Zalo") + '</b>'
-            + (isFirst ? '<div class="conn-hint">' + esc(window.t("cs.cn_hint_zalo")) + '</div>' : "") + '</div>';
+          clearInterval(_connPoll); _connPoll = null; _qrCancel = null;
+          zone.innerHTML = '<div class="conn-ok">' + CHECK_ICON + ' ' + esc(window.t("cs.cn_signed_in")) + ' <b>' + esc(st.label || con.name || "") + '</b>'
+            + (isFirst ? '<div class="conn-hint">' + esc(generic ? window.t("cs.cn_hint_qr", { name: con.name || "" }) : window.t("cs.cn_hint_zalo")) + '</div>' : "") + '</div>';
           setTimeout(() => {
             closeConnModal(); renderConnect(el);
             // the extra tools of this service (Zalo: send images, tag people, read group images)
@@ -6435,7 +6457,7 @@
             moiGoiDiKem(el, con.companion_pack);
           }, 1800);
         } else if (st.state === "error") {
-          clearInterval(_connPoll); _connPoll = null;
+          clearInterval(_connPoll); _connPoll = null; _qrCancel = null;
           zone.innerHTML = "";
           err.textContent = st.error || window.t("cs.cn_signin_err");
           m.querySelector("#qGo").style.display = "";
@@ -7640,7 +7662,7 @@
             ${Icons.kenh(c.key, { size: "18px" })}<span>${esc(c.tab || c.title)}</span><i class="ach-dot st-${state[c.key].state}" aria-hidden="true"></i></button>`).join("")}
         </div>
         <section id="ach-panel" class="ach-panel" role="tabpanel" tabindex="0"></section>
-        <div class="ach-opt"><label for="achTrace"><input type="checkbox" id="achTrace"${(s.chat || {}).tool_trace === false ? "" : " checked"}> ${esc(t("ach.tool_trace"))}</label>${infoBtn()}</div>
+        <div class="ach-opt"><label for="achTrace"><input type="checkbox" id="achTrace"${(s.chat || {}).tool_trace === true ? " checked" : ""}> ${esc(t("ach.tool_trace"))}</label>${infoBtn()}</div>
         ${infoBody(esc(t("ach.tool_trace_h")))}
       </div>`;
     el.querySelector("#achTrace").onchange = async (e) => {
@@ -9726,8 +9748,10 @@
       .chatpage-main.edit-on > .chatpage-slot > .hud-voice{ grid-row:6; grid-column:1 / -1; }
       /* Nút thu khung hội thoại phải - đè lên góc trên-phải cột hội thoại (grid cho phép
          hai item cùng ô; slot display:contents nên không dùng position:absolute được). */
+      /* z-index 6, above the chat outline strip (#chatMarks, z-index 4, chat-marks.js): that strip runs the full height of
+         the right edge, so at 3 it covered this button, a hover opened the outline and a click never reached the button. */
       .chatpage-main.edit-on > .chatpage-slot > .cedit-thu-btn{ display:flex; grid-row:2;
-        grid-column:2; justify-self:end; align-self:start; z-index:3; margin:2px 2px 0 0;
+        grid-column:2; justify-self:end; align-self:start; z-index:6; margin:2px 2px 0 0;
         align-items:center; justify-content:center; width:26px; height:26px; border-radius:7px;
         border:1px solid var(--border); background:var(--bg2); color:var(--text3); cursor:pointer; }
       .chatpage-main.edit-on > .chatpage-slot > .cedit-thu-btn:hover{ color:var(--accent-ink); border-color:var(--accent); }
