@@ -6,6 +6,47 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.93.1] - 2026-12-03
+### Sửa lỗi
+- **Cập nhật xong không còn dòng cảnh báo "Sửa đổi cục bộ chưa khôi phục được trên bản mới".** Một file ghi hàng chờ thông báo bị đưa nhầm vào bản phát hành, nên lần cập nhật nào Naota cũng tưởng bạn tự sửa mã. Bản mới vẫn cài đúng, chỉ dòng cảnh báo là sai. Lần cập nhật lên bản này có thể còn hiện cảnh báo đó một lần cuối.
+
+## [1.93.0] - 2026-12-03
+### Sửa lỗi
+- **Mọi việc chạy Claude đều theo đúng thứ tự tài khoản trên thẻ Claude Code.** Trước đây chỉ khung chat, Telegram và việc nền làm đúng. Tóm tắt, đặt tiêu đề, bot có công cụ, quét Wiki, các bước workflow và cuộc gọi thoại vẫn chạy bằng tài khoản 1, kể cả khi tài khoản 1 đã tắt.
+- **Vòng đo hạn mức tách theo từng tài khoản.** Chuyển sang tài khoản khác thì không còn hiện % và tên gói của tài khoản cũ (ví dụ đã chuyển sang Max mà vòng vẫn ghi "Claude · Pro" và 71%).
+- **Thẻ Claude Code ghi rõ phiên claude.ai đang chạy là email nào, gói gì,** kèm nút **Đổi tài khoản claude.ai**. Trước đây "Lấy token mới" chỉ thay token dự phòng, phiên claude.ai cũ (có thể là tài khoản khác) vẫn chạy mà thẻ không nói.
+- **Kết nối Claude, bước 2 không lấy được token dự phòng thì thẻ nói rõ bước 1 đã đăng nhập xong,** kèm nút thử lại và Để sau. Trước đây thẻ vẫn ghi "Chưa đăng nhập" nên người dùng tưởng hỏng cả. Naota cũng chờ Claude Code lâu hơn (45 giây) trên máy chậm.
+- **Trên Mac, Naota tự đọc được khoá quản trị của Muse Gateway** (trước đây tìm sai thư mục nên phải gõ tay).
+- **Gateway đổi cổng (`muse serve --port 8090`) thì Naota tự nhận cổng mới,** không cần gõ lại địa chỉ.
+- **Việc định kỳ ghi đúng bộ não của nó.** Công cụ đọc, ghi file của một việc chạy nền trước đây theo bộ não bạn vừa chat gần nhất, nên việc của bộ não A có thể ghi nhầm sang bộ não B. Nay việc nào ghi đúng bộ não của việc đó.
+- **Vòng lặp viết code ở mức Toàn quyền ghi được vào thư mục Naota/.** Trước đây nó bị chặn như mức nhẹ hơn.
+- **Đọc được đoạn chữ dài trong kết quả công cụ đã lưu.** `naota_query` không còn từ chối khi đường dẫn trỏ vào một đoạn chữ dài hay một khối dữ liệu.
+- **Thông báo đổi model có số để hoàn tác,** và một model bị bỏ qua không còn bị tính là chạy lỗi.
+- **Bot trả lời khách biết giờ hiện tại,** nên phân biệt được tin nhắn đến trước hay sau đơn hàng. Lịch sử hội thoại vẫn giữ nguyên lời khách.
+- **Soạn tin trả lời trong Hộp thư trên điện thoại không còn bị bàn phím che.** Khi đang sửa bản nháp, các nút phụ tạm ẩn và nút Gửi tự cuộn vào tầm nhìn.
+- **Phiếu "đã nhớ" dưới câu trả lời chỉ liệt kê điều nhớ trong cuộc chat này,** không lẫn điều một cuộc chat khác vừa ghi.
+- **Trang Việc không báo lỗi khi rời trang lúc đang đếm ngược hoàn tác.**
+- **Windows: Naota tìm thấy Claude Code cài từ bên trong app Claude Desktop,** và câu báo thiếu Claude Code chỉ cách cài lại cho đúng.
+- **Lịch dài không còn bị cắt mất bước cuối.** Nội dung lịch trước đây bị cắt âm thầm ở 2.000 ký tự, nên việc nhiều bước có thể bỏ sót các bước sau. Nay giữ nguyên tới 20.000 ký tự; dài hơn thì báo ngay lúc tạo hoặc sửa để rút gọn hay tách lịch.
+### Cải thiện
+- **Nhắc hẹn gọn thành một dải.** Nhắc hẹn và vòng lặp chạy xong thu lại thành một dải một dòng giống dải việc nền trên thanh trên cùng: icon, tên lịch, giờ chạy. Chạm vào dải mới mở kết quả, kèm nút icon mở trang Việc định kỳ. Thẻ lỗi, bị chặn, đang hỏi hay chưa xác minh vẫn mở nguyên để bạn đọc ngay. Nút mở trang trên các thẻ việc giờ là icon, ít chữ hơn.
+
+## [1.92.0] - 2026-12-03
+### Sửa lỗi
+- **Việc định kỳ của trợ lý hiện trong khung Công việc.** Nhắc hẹn và vòng lặp chạy dưới tên một trợ lý trước đây chỉ thấy ở trang Nhiệm vụ. Nay chúng có nguồn "Việc định kỳ" ngay trong khung Công việc của trợ lý đó: đang chạy, giờ chạy tới, lặp ra sao, và nút Mở dẫn sang trang Nhiệm vụ.
+### Cải thiện
+- **Việc đã xong gấp gọn như Lưu trữ.** Khung Công việc mở ra là thấy việc còn đang chạy; mục Đã xong thu thành một dòng, bấm mới mở, và nhớ lựa chọn đó.
+
+## [1.91.0] - 2026-12-03
+### Sửa lỗi
+- **Anthropic API không còn dừng giữa chừng khi gọi công cụ:** với Claude Opus 5.5, Sonnet 5.5 và Fable, lượt nhiều bước từng hỏng với lỗi "Invalid signature in thinking block ... bound to a different conversation" sau khi Naota rút gọn kết quả công cụ cũ. Giờ Naota báo cho Anthropic bỏ qua các khối suy nghĩ cũ không còn khớp, hoặc tự gỡ chúng rồi gửi lại, nên lượt chạy tiếp tới cuối.
+- **Haiku 5.5 bật "độ sâu suy nghĩ" được:** trước đây Naota gửi kiểu cài đặt cũ mà model này từ chối.
+- **Con trỏ không còn nhảy lung tung sau thẻ agent hay skill:** chọn một agent hay skill trong ô chat rồi gõ tiếp, con trỏ nằm đúng sau chữ vừa gõ thay vì lùi lại gần một ký tự, trên cả điện thoại lẫn máy tính.
+- **Bot không còn chèn tên app cờ bạc hay web đen tiếng Trung vào câu trả lời.** Model đời GPT-4o trở về sau thỉnh thoảng nhả bừa một cụm chữ Hán rác (ví dụ tên app cờ bạc "彩神争霸电脑版"), nhất là khi câu trả lời rất ngắn. Naota nay xoá các cụm đó trước khi gửi ra mọi kênh (Zalo, Telegram, Messenger, hòm thư, nhắc việc, kết quả việc nền) và trước khi ghi vào lịch sử. Chữ Hán bình thường giữ nguyên. Câu trả lời chỉ toàn rác thì tính là lượt lỗi, không gửi gì cho khách.
+- **Cài trên Hostinger không còn bị chặn vì vượt 32.768 ký tự:** file compose cho Docker Manager gọn hơn một phần tư (rút bớt ghi chú, thiết lập giữ nguyên), nên hPanel nhận được kể cả khi bạn sửa thêm tên miền trong khung soạn. Dự án tạo từ bản cũ: vào Docker Manager, Compose, URL, dán lại link cài và Deploy với cùng tên dự án, dữ liệu vẫn giữ nguyên.
+- **Cài từ Chợ ứng dụng không còn dừng ở bước tải với lỗi 404:** token GitHub đã lưu mà hết hạn thì GitHub trả 404 như thể không có tệp. Giờ Naota hỏi lại một lần không kèm token, vì tệp trong Chợ ứng dụng là công khai.
+- **Ảnh kèm lời nhắn mà agent gửi qua Zalo không còn bị mất khỏi hộp thư Chatbot.** Trước đây, nếu trong 15 phút trước đó có một lần gửi ảnh hỏng hoặc chưa có hồi âm, vòng đọc Zalo coi ảnh kế tiếp của tài khoản là tiếng vọng của ảnh cũ và bỏ qua. Khách vẫn nhận được tin (ví dụ ảnh bill kèm chi tiết đơn), nhưng hộp thư không có dòng đó. Nay ảnh có lời nhắn luôn được ghi vào hộp thư, và một lần gửi ảnh hỏng không còn để lại bản ghi treo.
+
 ## [1.90.0] - 2026-12-02
 ### Thêm mới
 - **Khung Bàn với Agent có nút + để đính kèm ảnh và file.** Agent mở file ra đọc rồi mới trả lời. Dán ảnh thẳng vào ô cũng được, và tin đã gửi vẫn hiện kèm file sau khi tải lại trang.
