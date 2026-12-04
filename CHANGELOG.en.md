@@ -4,6 +4,44 @@
 
 NAOTA release history. Newest first.
 
+## [1.101.0] - 2026-12-05
+### Improved
+- **The bot form picks its Agent from a search list.** Type a name or role (diacritics optional); each Agent is a row with its face. The chosen one shows as a card with Edit and Change. The bot name box stays.
+- **A new bot has no Agent picked in advance.** Without one, the form points at the spot to choose instead of a generic error.
+- **A tidier "Answers on" block.** Each account is a chip with its logo, name and channel, with Change at the top of the section.
+
+## [1.100.0] - 2026-12-05
+### Added
+- **A Browser page (Capabilities group).** A real Chromium runs on the Naota machine and shows right in the dashboard, on a phone too. It stops by itself after 10 minutes with no viewer.
+- **Sign in, press Save sign-in, done.** The session goes straight to the Cookies page, no exporting by hand. When Naota runs on a VPS the site sees Naota's IP, so it asks for verification less often.
+- **Sign in again in the Browser.** Every card on the Cookies page has this button for when a session expires.
+- **Downloads land in the brain**, with a Downloads panel to delete them or clean up after 30 days. On Windows the browser closes with Naota.
+
+## [1.99.0] - 2026-12-05
+### Added
+- **Task and habit reminders carry a task card in the chat.** It looks like the row on the Tasks page: a round tick box, the name and a button that opens it in Tasks.
+- **Tick it done without leaving the chat.** A habit lights a flame, a task shows a green tick, and a second press undoes it. Appointments show a calendar icon and no tick box.
+- Telegram and Zalo still get the short plain line.
+
+## [1.98.0] - 2026-12-05
+### Added
+- **Bots reply after a random few seconds.** By default a bot waits 3-10 seconds while showing "typing", so it reads more like a person and looks less like a bot to the platform. Each bot can change this range under "Random reply time"; 0 to 0 answers at once.
+- **Take a chat while the bot waits and it stays quiet.** Switching the chat to "I reply", or a staff member answering during the wait, drops the bot's reply.
+- **Hand one chat to another partner.** On the Conversations page, the "Ask the agent" panel has a Change button: pick another partner from the bot's brain to look after this customer. From the next message the bot answers as that partner, and its replies in the inbox carry that partner's name. The bot's other customers stay with the bot's own partner. "Back to the bot's partner" hands the chat back.
+### Fixed
+- **A chat with a partner no longer shows change lines like "Created schedule · Undo".** The line sometimes showed schedules other work made during the chat (an order payment reminder, for example), while that work already reports them where it runs. The changes themselves still happen as before (the schedule is still on the Tasks page); only the line is gone from partner chats. Chats with Naota keep the line.
+
+## [1.97.0] - 2026-12-05
+### Added
+- **The custom API card learns every endpoint.** Paste the address and API key and Naota finds the API's description (OpenAPI, Swagger, Postman) and keeps it as an API map, so the AI looks up the right endpoint before calling it. The connection's menu shows the endpoint count, where the key goes, and a refresh button.
+- **Code mode can write through a custom API.** On a Full-access connection, one script can create, change or delete through that API, with a cap on writes per run and per 10 minutes.
+### Fixed
+- **Refreshing an API map clears the "truncated" mark.** Once the description reads in full, the card no longer reports the map as cut from an earlier read.
+- **Deleting a custom API connection leaves no map behind.** Even when it is deleted while Naota is still reading its description.
+- **Refused writes no longer count toward the 10-minute cap.** A limited loop whose writes are refused no longer gets your own scripts refused on the same connection.
+### Improved
+- **The card says when you set the key format yourself.** The connection menu shows "Key format: set by you" instead of nothing, and the (i) notes that a GraphQL API needs Full access even to read.
+
 ## [1.96.0] - 2026-12-04
 ### Improved
 - **Wiki questions cost far fewer tokens.** Naota searches `wiki/` and `sources/` with the new `naota_wiki` tool and reads only the passage or section it needs, instead of the whole index and then every page in full. Typing without accents still finds matches.

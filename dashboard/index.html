@@ -40,9 +40,9 @@
   <!-- Biến --ic-* cho icon dùng trong content: của CSS. Phải đứng TRƯỚC style.css
        vì style.css tham chiếu các biến này. -->
   <link rel="stylesheet" href="/static/vendor/lucide-icons.css?v=1">
-  <link rel="stylesheet" href="/static/style.css?v=206">
+  <link rel="stylesheet" href="/static/style.css?v=210">
   <link rel="stylesheet" href="/static/pin-bar.css?v=1">
-  <link rel="stylesheet" href="/static/console.css?v=192">
+  <link rel="stylesheet" href="/static/console.css?v=193">
   <!-- Áp tông đã lưu TRƯỚC khi vẽ để không nháy tối rồi mới đổi sang sáng.
        Giá trị cũ "dim" (tông tối-nhạt, gỡ) quy về tối; theme.js sẽ ghi đè lại.
        Chưa chọn gì thì SÁNG (NAOTA 1.0.0). Chế độ "auto" (chỉ khi người dùng tự chọn) tính theo khung giờ "HH:MM-HH:MM", cùng quy tắc với
@@ -1104,22 +1104,23 @@
  ],
  "packs": [
   "/static/messenger-connect.js?v=8",
+  "/static/api-map-menu.js?v=1",
   "/static/gate-brain.js?v=1",
   "/static/packs.js?v=12"
  ],
  "hoithoai": [
-  "/static/inbox-v5.css?v=23",
+  "/static/inbox-v5.css?v=24",
   "/static/inbox-compact.css?v=17",
   "/static/date-range.css?v=1",
   "/static/chatbots-reply-policy.js?v=1",
   "/static/chatbots-try.js?v=1",
-  "/static/chatbots.js?v=29",
+  "/static/chatbots.js?v=31",
   "/static/conversations-filters.js?v=10",
   "/static/date-range.js?v=1",
   "/static/inbox-v5.js?v=8",
   "/static/inbox-channels.js?v=5",
   "/static/inbox-stats.js?v=4",
-  "/static/inbox-agent-chat.js?v=3",
+  "/static/inbox-agent-chat.js?v=4",
   "/static/conversations.js?v=51"
  ],
  "usage": [
@@ -1134,6 +1135,10 @@
   "/static/office3d.js?v=8",
   "/static/office.js?v=9"
  ],
+ "browser": [
+  "/static/browser-panel.css?v=1",
+  "/static/browser-panel.js?v=1"
+ ],
  "nhiemvu": [
   "/static/date-range.css?v=1",
   "/static/tasks.css?v=14",
@@ -1147,7 +1152,7 @@
   <script src="/static/i18n/index.js?v=4"></script>
   <!-- Start-up screen logic: right after the dictionary, before the page modules. -->
   <script src="/static/boot-splash.js?v=2"></script>
-  <script src="/static/vendor/lucide-icons.js?v=20"></script>
+  <script src="/static/vendor/lucide-icons.js?v=21"></script>
   <script src="/static/icons.js?v=6"></script>
   <script src="/static/info-tip.js?v=2"></script>
   <!-- Timezone picker shared by the first-run setup and Settings (tz-picker.js). -->
@@ -1171,7 +1176,7 @@
   <script src="/static/voice.js?v=33"></script>
   <script src="/static/graph.js?v=18"></script>
   <script src="/static/pan-zoom.js?v=1"></script>
-  <script src="/static/chat-render.js?v=32"></script>
+  <script src="/static/chat-render.js?v=33"></script>
   <script src="/static/code-hl.js?v=1"></script>
   <script src="/static/dataview.js?v=2"></script>
   <!-- window.NaotaCopy: chép một chuỗi vào bảng nhớ tạm, có đường lui cho http trần. Đứng
@@ -1237,7 +1242,7 @@
   <!-- Kéo đổi bề rộng cột ở trang đồ thị và trang Trò chuyện: nạp TRƯỚC app.js và console.js. -->
   <script src="/static/col-resize.js?v=2"></script>
   <script src="/static/ui-context.js?v=1"></script>
-  <script src="/static/ui-actions.js?v=3"></script>
+  <script src="/static/ui-actions.js?v=4"></script>
   <!-- Voice V2: nghe nói thẳng (Live), app.js gọi lười khi bấm mic ở chế độ Live. -->
   <script src="/static/voice-live.js?v=9"></script>
   <script src="/static/screen-awake.js?v=1"></script>
@@ -1312,10 +1317,10 @@
   <script src="/static/health-panel.js?v=1"></script>
   <!-- Watch tab of the Recurring work page: token-free web page watching (server/web_watch.py). -->
   <script src="/static/web-watch.js?v=3"></script>
-  <script src="/static/login-vault.js?v=3"></script>
+  <script src="/static/login-vault.js?v=4"></script>
   <!-- messenger-connect.js loads with the lazy group "packs": only the Connections page draws it. -->
   <script src="/static/voice-catalog.js?v=1"></script>
-  <script src="/static/console.js?v=258"></script>
+  <script src="/static/console.js?v=261"></script>
   <script src="/static/mobile-chat.js?v=24"></script>
   <script src="/static/brain-view.js?v=1"></script>
   <script src="/static/push.js?v=5"></script>

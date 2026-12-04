@@ -6,6 +6,44 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.101.0] - 2026-12-05
+### Cải thiện
+- **Form bot chọn Agent bằng ô tìm.** Gõ tên hay vai trò (không dấu cũng được), mỗi Agent một dòng có ảnh đại diện. Agent đã chọn hiện thành thẻ có nút Sửa và Đổi. Ô tên bot giữ nguyên.
+- **Bot mới không chọn sẵn Agent.** Chưa chọn thì form chỉ rõ chỗ cần chọn thay vì báo lỗi chung.
+- **Khối "Trả lời ở" gọn hơn.** Mỗi tài khoản là một thẻ có logo, tên và kênh, nút Đổi nằm ở đầu mục.
+
+## [1.100.0] - 2026-12-05
+### Thêm mới
+- **Trang Trình duyệt (nhóm Năng lực).** Một Chromium thật chạy trên máy cài Naota, hình hiện ngay trong dashboard, dùng được cả trên điện thoại. Tự tắt sau 10 phút không ai xem.
+- **Đăng nhập rồi bấm Lưu đăng nhập là xong.** Phiên vào thẳng trang Cookies, không cần xuất cookie bằng tay. Naota chạy trên VPS thì trang web thấy đúng IP của Naota, nên ít bị bắt xác minh lại.
+- **Đăng nhập lại trong Trình duyệt.** Mỗi thẻ ở trang Cookies có nút này cho lúc phiên hết hạn.
+- **File tải về nằm trong bộ não**, có bảng Tệp đã tải để xoá hay tự dọn sau 30 ngày. Trên Windows trình duyệt tắt cùng Naota.
+
+## [1.99.0] - 2026-12-05
+### Thêm mới
+- **Nhắc việc và thói quen kèm thẻ việc ngay trong khung chat.** Thẻ giống dòng trên trang Nhiệm vụ: ô tròn để tick xong, tên việc và nút mở sang Nhiệm vụ.
+- **Tick là xong luôn, không cần chuyển trang.** Thói quen tick xong hiện ngọn lửa, việc thường hiện dấu tick xanh, bấm lại để bỏ. Lịch hẹn có biểu tượng lịch, không có ô tick.
+- Telegram và Zalo vẫn nhận câu nhắc gọn như cũ.
+
+## [1.98.0] - 2026-12-05
+### Thêm mới
+- **Bot trả lời sau vài giây ngẫu nhiên.** Mặc định chờ 3-10 giây, có hiện "đang soạn tin", trông giống người thật hơn và ít bị nền tảng nghi là bot. Mỗi bot chỉnh được khoảng này ở mục "Thời gian phản hồi ngẫu nhiên"; để 0 đến 0 là trả lời ngay.
+- **Đang chờ mà bạn nhận cuộc chat thì bot không gửi nữa.** Chuyển cuộc chat sang "Tôi trả lời", hoặc nhân viên trả lời trong lúc bot chờ, thì câu của bot được bỏ đi.
+- **Đổi cộng sự chăm riêng một cuộc chat.** Khung "Bàn với Agent" ở trang Hội thoại có nút Đổi: chọn cộng sự khác chăm riêng khách này, khách khác vẫn như cũ. Bấm "Về cộng sự của bot" để trả lại.
+### Sửa lỗi
+- **Chat với cộng sự không còn hiện dòng "Đã tạo lịch · Hoàn tác".** Dòng này đôi khi hiện cả lịch do việc khác tạo ra. Lịch vẫn tạo bình thường, chat với Naota giữ dòng này như cũ.
+
+## [1.97.0] - 2026-12-05
+### Thêm mới
+- **Thẻ API tuỳ chỉnh tự học mọi lệnh của API.** Dán địa chỉ và API key là Naota tự tìm file mô tả (OpenAPI, Swagger, Postman), lưu thành bản đồ API để AI tra đúng lệnh rồi gọi. Menu của kết nối cho thấy số lệnh, key gửi tới đâu, và nút làm mới.
+- **Code mode ghi được qua API tuỳ chỉnh.** Kết nối để Toàn quyền thì một đoạn code có thể tạo, sửa, xoá qua API đó, có trần số lần ghi mỗi lượt và mỗi 10 phút.
+### Sửa lỗi
+- **Làm mới bản đồ API bỏ đúng dấu "bị cắt bớt".** File mô tả đọc lại đầy đủ thì thẻ không còn báo bản đồ bị cắt từ lần đọc trước.
+- **Xoá kết nối API tuỳ chỉnh không để lại bản đồ sót.** Kể cả khi xoá lúc Naota còn đang đọc file mô tả của nó.
+- **Lệnh ghi bị chặn không ăn vào trần 10 phút.** Một loop ở mức giới hạn thử ghi rồi bị chặn sẽ không còn làm script của bạn bị từ chối ghi trên cùng kết nối.
+### Cải thiện
+- **Thẻ nói rõ khi bạn tự đặt cách gửi key.** Menu kết nối hiện "Cách gửi key: bạn tự đặt" thay vì bỏ trống, và (i) ghi rõ API GraphQL cần Toàn quyền kể cả khi chỉ đọc.
+
 ## [1.96.0] - 2026-12-04
 ### Cải thiện
 - **Hỏi Wiki tốn ít token hơn hẳn.** Naota tìm trong `wiki/` và `sources/` bằng công cụ mới `naota_wiki` rồi chỉ đọc đúng đoạn hay đúng mục cần, thay vì đọc cả mục lục rồi nguyên từng trang. Gõ không dấu vẫn tìm ra.

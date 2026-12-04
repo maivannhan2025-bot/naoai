@@ -130,6 +130,7 @@ import web_security   # chống CSRF-to-localhost + DNS-rebinding cho web API c�
 import security_log   # account security log: sign-ins, account changes, outside edits
 import image_gen      # tạo ảnh bằng gói ChatGPT (OAuth) - Codex Responses + tool image_generation
 import media_gc       # dọn vùng cache media (attachments/ + inbox/) theo hạn tuổi + trần dung lượng
+import browser_downloads  # the Browser page's downloads in attachments/browser/ (kept out of media_gc)
 import inbox         # hòm thư: mọi kết quả chạy nền để lại một mẩu thư bền ở server
 import notice_text   # short headline and one summary line for each bell item
 import notify_policy  # Naota Core decides which notices ring (groups, levels, modes, the owner's reactions)
@@ -8259,8 +8260,74 @@ async def connect_add(request: Request):
         mcp_store.update_connection(cid, {"label": val["label"]})
     mcp_hub.invalidate_cache()
     _write_codex_profile()
+    if _api_gateway_connector(cid):
+        # A custom API connection reads its API's own description in the background (api_map.py): the card answers
+        # now, and the account menu shows the endpoint count once the map is in.
+        import api_map
+        _track_shadow_task(api_map.import_for_connection(cid, new=True))
     c = mcp_store.get_connection(cid) or {}
     return {"ok": True, "id": cid, "label": c.get("label"), "tools": val.get("tools", 0)}
+
+
+# Connection ids whose API map is being refreshed now: one refresh at a time per connection.
+_API_MAP_REFRESHING: set = set()
+
+
+def _api_gateway_connector(conn_id) -> bool:
+    """Is this connection made with the custom API card (catalog `internal` http_api), so it has an API map?"""
+    conn = mcp_store.get_connection(str(conn_id or "").strip())
+    return bool(conn) and mcp_catalog.is_api_gateway(mcp_catalog.get(conn.get("connector_id")))
+
+
+def _api_map_after_update(cid: str, before: dict) -> None:
+    """A custom API connection got a new base URL or docs link: read the description again. On another host it is a
+    new API, so the key format inferred for the old one stops applying now and the import may infer a new one."""
+    import api_map
+    import http_api_mcp
+    after = mcp_store.connection_secrets(cid) or {}
+
+    def same(k):
+        return str((before or {}).get(k) or "").strip() == str(after.get(k) or "").strip()
+
+    if same("base_url") and same("docs_url"):
+        return
+    new_host = http_api_mcp._base(before or {})[1] != http_api_mcp._base(after)[1]
+    if new_host:
+        api_map.stop_applying(cid)
+    _track_shadow_task(api_map.import_for_connection(cid, new=new_host))
+
+
+def _not_api_gateway() -> dict:
+    return {"ok": False, "error": localefmt.chu("Kết nối này không phải thẻ API tuỳ chỉnh.",
+                                                "This connection is not a custom API connection.")}
+
+
+@app.get("/connect/api-map")
+async def connect_api_map(id: str = ""):
+    """The API map's status for the account menu: endpoint count, verified count, host the key goes to, key format
+    hint. Never a secret (api_map.status holds none)."""
+    import api_map
+    if not _api_gateway_connector(id):
+        return _not_api_gateway()
+    return {"ok": True, **await asyncio.to_thread(api_map.status, id.strip())}
+
+
+@app.post("/connect/api-map/refresh")
+async def connect_api_map_refresh(request: Request):
+    """Read the API's description again. On an existing connection the inferred key format stays a hint."""
+    import api_map
+    data = await request.json()
+    cid = str(data.get("id") or "").strip()
+    if not _api_gateway_connector(cid):
+        return _not_api_gateway()
+    if cid in _API_MAP_REFRESHING:
+        return {"ok": False, "busy": True, "error": localefmt.chu("Đang làm mới bản đồ API của kết nối này.",
+                                                                  "This connection's API map is being refreshed.")}
+    _API_MAP_REFRESHING.add(cid)
+    try:
+        return await api_map.import_for_connection(cid, new=False)
+    finally:
+        _API_MAP_REFRESHING.discard(cid)
 
 
 @app.post("/connect/test")
@@ -8357,8 +8424,13 @@ async def connect_update(request: Request):
         own = mcp_store.get_connection(data.get("id")) or {}
         data = dict(data, fields=mcp_store.reuse_client_fields(
             mcp_catalog.get(own.get("connector_id")), data.get("fields") or {}, reuse_from))
+    cid = str(data.get("id") or "").strip()
+    gateway = _api_gateway_connector(cid)
+    before = (mcp_store.connection_secrets(cid) or {}) if gateway else {}
     ok = mcp_store.update_connection(data.get("id"), data)
     mcp_hub.invalidate_cache()
+    if ok and gateway:
+        _api_map_after_update(cid, before)
     return {"ok": ok}
 
 
@@ -12392,6 +12464,24 @@ def _files_ceiling(brain: str) -> Path:
 def _files_root(brain: str) -> Path:
     """Trần duyệt hiện hành (mọi path tương đối tính từ đây). Alias giữ tên cũ cho call site."""
     return _files_ceiling(brain)
+
+
+def _kept_files(brain: str) -> set:
+    """Absolute paths of the files attached to a project or to a chat, for one brain.
+
+    The media sweeper never deletes these (an attached file is meant to stay), and the Browser page's Downloads panel
+    labels them "in use". The stored paths are relative, so each is joined with both the browse ceiling and the
+    brain root: an extra candidate that does not exist is harmless, a missing one would lose a real file.
+    """
+    try:
+        rel = get_store().all_project_file_paths() | get_store().all_session_file_paths()
+    except Exception:  # noqa: BLE001 - no store yet: nothing is attached
+        return set()
+    out = set()
+    for r in rel:
+        for base in (str(_files_root(brain)), _brain_root(brain)):
+            out.add(os.path.join(base, r.replace("\\", "/")))
+    return out
 
 
 def _safe_path(brain: str, rel: str) -> Path:
@@ -17609,8 +17699,9 @@ my_tasks_feature = my_tasks_mod.register(app, my_tasks_mod.MyTasksDeps(
     # Habit reminders go out like a reminder's report: inbox, Telegram, push.
     scheduler_brains=_background_brains,
     # timed tasks, appointments and the morning list of "Mine" go as source "mytask" (group Reminders).
-    notify=lambda chat_id, text, brain="", dedup="", source="habit": _notify_owner(chat_id, text, kind="report",
-                                                                                   source=source, brain=brain, dedup=dedup),
+    # `ngan` is the plain line for Telegram and Zalo; the web chat and the bell get the links under it.
+    notify=lambda chat_id, text, brain="", dedup="", source="habit", ngan="": _notify_owner(
+        chat_id, text, kind="report", source=source, brain=brain, dedup=dedup, ngan=ngan),
     tz=reminders_mod.VN_TZ,
     # habit lines written by Core, and read-only Google Calendar events.
     ask=_habit_coach_ask, calendar=gcal_read.events,
@@ -19332,16 +19423,10 @@ async def _start_scheduler():
                             # Cùng luật cho tài liệu người dùng gắn tay vào một CUỘC TRÒ
                             # CHUYỆN: gắn vào là để dùng lâu dài, dọn mất thì khung "Trong
                             # cuộc trò chuyện này" còn lại một hàng trỏ vào hư không.
-                            try:
-                                _rel_proj = (get_store().all_project_file_paths()
-                                             | get_store().all_session_file_paths())
-                            except Exception:
-                                _rel_proj = set()
                             for _mb in loop_feature.scheduler_brains():
-                                _giu_file = set()
-                                for _r in _rel_proj:
-                                    for _goc in (str(_files_root(_mb)), _brain_root(_mb)):
-                                        _giu_file.add(os.path.join(_goc, _r.replace("\\", "/")))
+                                # The Browser page's downloads (attachments/browser/) are the owner's to delete,
+                                # from that page: never swept here, never counted against the size cap.
+                                _giu_file = _kept_files(_mb) | set(browser_downloads.kept_dirs(_mb))
                                 kq = await asyncio.to_thread(media_gc.sweep, _mb, tuoi, tran,
                                                              None, not _giu_anh, _giu_file)
                                 if kq.get("files"):
@@ -19354,6 +19439,14 @@ async def _start_scheduler():
                             if kqs.get("files"):
                                 print(f"[media gc] staging: dọn {kqs['files']} tệp, "
                                       f"{kqs['bytes'] // (1024 * 1024)}MB")
+                        # The Browser page's "Auto clean files older than 30 days" switch (off by default).
+                        _bdays = int(((_scfg.get("browser") or {}).get("auto_clean_days")) or 0)
+                        if _bdays > 0:
+                            for _mb in loop_feature.scheduler_brains():
+                                kb = await asyncio.to_thread(browser_downloads.cleanup, _mb, _bdays,
+                                                             _kept_files(_mb), False)
+                                if kb.get("deleted"):
+                                    print(f"[browser downloads] {_mb}: auto clean removed {kb['deleted']} files")
                 except Exception as me:
                     print(f"[media gc] {type(me).__name__}: {me}", file=__import__('sys').stderr)
                 # Dọn thùng rác của việc xoá kết nối. Đi ghép vào nhịp 6 giờ của media gc chứ
@@ -24376,7 +24469,10 @@ async def _chat_socket(ws):
                                                           _brain_root(brain) / "agents" / f"{_it['id']}.md")
                             if _am.get("model"):
                                 _it["title"] = f"{_it.get('title') or _it['id']} · {_am['model']}"
-                    if _doi:
+                    # No line in a partner's own chat (Partners page). There it was noise: a schedule some
+                    # flow made meanwhile could still land in it, nobody undoes from there, and the work that made the
+                    # schedule reports it in its own chat. The model pick above still runs.
+                    if _doi and not (_persona and _persona[0] == "agent"):
                         await push_to_chat(conv_sid, change_receipt.receipt_text(_doi),
                                            nho=change_receipt.receipt_block(_doi, _brain_key(brain)))
                 except Exception as _e:  # noqa: BLE001
@@ -29314,6 +29410,9 @@ async def _tg_answer(text, meta=None, progress=None, channel="telegram", bot=Non
         _luot["user_name"] = str((meta or {}).get("user_name") or "")[:80]
         if (meta or {}).get("staff_relay"):
             _luot["staff_relay"] = True      # a turn passing a staff answer on never asks the staff again
+        if isinstance(bot.get("_bot_agent"), dict):
+            # The partner picked for this chat in the inbox. The doc tools list THAT partner's documents.
+            _luot["bot_partner"] = str((bot.get("agent") or {}).get("slug") or "")
         # an internal API turn opens private documents by the caller's scope list, never by its chat id. The
         # doc tools read it from the turn (chatbot_doc_tools.turn_chat_id).
         import chatbot_grounding
@@ -33366,7 +33465,8 @@ async def chatbots_create(name: str = Form(...), agent_slug: str = Form(...),
                           nhan_ket_ban: str = Form(""), skip_labels: str = Form(""),
                           group_typing: str = Form(""), bell_gap_min: str = Form(""),
                           staff_contact: str = Form(""), escalate_private: str = Form(""),
-                          quiet_wait_s: str = Form(""), quota_fallback: str = Form("")):
+                          quiet_wait_s: str = Form(""), quota_fallback: str = Form(""),
+                          reply_delay_s: str = Form("")):
     # Bot sống TRONG một brain: Agent nó dùng và tài liệu nó đọc là cùng một chỗ. Nhận cả hai
     # tên tham số và tự bù cho nhau, nên người gọi chỉ cần gửi một cái.
     br = (brain or agent_brain or "").strip()
@@ -33416,6 +33516,8 @@ async def chatbots_create(name: str = Form(...), agent_slug: str = Form(...),
         "escalate_private": escalate_private,
         # Seconds to wait for a customer to finish typing in a private chat, every channel: blank = 5.
         "quiet_wait_s": quiet_wait_s,
+        # Random reply time, "min-max" seconds: blank = 3 to 10, "0-0" = answer at once.
+        "reply_delay_s": reply_delay_s,
         # Out of quota: answer on the next model of the Models order: "1" / "0", blank = off.
         "quota_fallback": quota_fallback,
     })
@@ -38561,6 +38663,17 @@ def _office_live_sync(brain: str) -> dict:
     out = office.live(Path(root), time.time(), localefmt.tz(), loop_now, rem_now, tasks, procs, team_now)
     out.update(office.talk_view(Path(root), talk))
     return out
+
+# The Browser page : a real Chromium on this machine,
+# shown live on the dashboard, for signing in to sites and saving the session into the Cookies vault.
+# routes/browser.py, browser_panel.py, cdp_client.py, browser_downloads.py. Kept
+# right before /batch, which stays the last route.
+import routes.browser as browser_routes  # noqa: E402
+browser_routes.register(app, browser_routes.BrowserDeps(
+    has_session=lambda r: cfgmod.valid_session(r.cookies.get("naota_session", "")),
+    brain_root=_brain_root, kept_files=_kept_files, state_dir=lambda: cfgmod.STATE_DIR,
+    naota_port=lambda: int(os.getenv("NAOTA_PORT", "7777") or 7777)))
+
 
 # Batched reads (performance stage 2): many dashboard GETs in one round trip, streamed back as each one
 # finishes. read_batch.py. Registered at the end so the route table only grows at the end.
