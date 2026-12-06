@@ -6,6 +6,28 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.106.0] - 2026-12-07
+### Cải thiện
+- **Tự học chỉ chạy khi bạn đang chat.** Không còn mẻ học tự mở 15 phút sau khi bạn rời đi. Bạn quay lại sau một lúc nghỉ thì Naota học cuộc trò chuyện trước, chat liền một mạch thì 2 tiếng học một lần, nói "ghi nhớ giúp" thì học ngay. Không ai nhắn thì không tốn lượt model nào.
+- **Không học hội thoại của khách với chatbot.** Tự học chỉ đọc tin bạn tự nhắn. Hàng chờ học lưu xuống đĩa nên bấm Cập nhật không mất phần chưa học.
+### Sửa lỗi
+- **AI khác đổi effort qua Naota Gate là giữ nguyên cho cả hội thoại**, giống như đổi model: chip Effort hiện đúng mức mới, bạn đổi lại trên chip được.
+
+## [1.105.0] - 2026-12-07
+### Thêm mới
+- **Thẻ Google Maps trong kho Kết nối.** Naota tìm quán, cửa hàng, đối thủ quanh một khu vực kèm link Maps, tính đường đi, xem thời tiết. Chỉ cần dán một API key Google Cloud, mức Chỉ đọc là đủ.
+### Sửa lỗi
+- **Key sai không còn báo xanh giả.** Bấm Kết nối, Test kết nối hay Lưu và kiểm tra thì Naota gọi thử thật, đèn giữ màu đỏ tới khi key được sửa. Lỗi key của Google nói rõ sai ở đâu.
+- **Ô tìm kiếm không còn bị trình duyệt tưởng là ô đăng nhập.** Chrome thôi gợi ý mật khẩu đã lưu ở ô tìm kiếm và thôi điền mật khẩu vào ô dán API key, token.
+
+## [1.104.0] - 2026-12-07
+### Thêm mới
+- **Chọn khung khi tải ảnh đại diện.** Chọn ảnh xong, bạn kéo dời và phóng to, thu nhỏ ảnh trong một khung tròn. Áp dụng cho trợ lý, Team và linh vật.
+- **Bấm vào ảnh đại diện để xem ảnh gốc.** Ở phần cài đặt trợ lý và Team, bấm ảnh tự tải lên là mở cả tấm, phóng to và tải về được. Ảnh tải lên từ trước chỉ còn bản nhỏ: tải lại một lần để xem ảnh gốc.
+### Cải thiện
+- **Xoá hội thoại là xoá luôn file đã gửi trong đó** (ảnh, PDF, file dán vào khung chat), không để nằm lại trên máy chủ.
+- File đã lưu vào bộ não, file gắn vào project hay nhóm, file mà chat khác hay việc nền chưa xong còn dùng thì vẫn giữ. Lưu trữ hội thoại vẫn giữ nguyên mọi thứ.
+
 ## [1.103.0] - 2026-12-06
 ### Sửa lỗi
 - **Thẻ việc trong khung chat giữ đúng dấu tick.** Trước đây tick xong, sang trang khác rồi quay lại thì thẻ hiện như chưa làm, dù việc đã được lưu là xong. Giờ thẻ đọc trạng thái thật từ Nhiệm vụ, kể cả việc tick trên trang Nhiệm vụ.

@@ -4,6 +4,28 @@
 
 NAOTA release history. Newest first.
 
+## [1.106.0] - 2026-12-07
+### Improved
+- **Self-learning runs only while you chat.** No batch starts 15 minutes after you leave any more. Come back after a pause and Naota learns the earlier conversation; chatting without a pause it learns every 2 hours; "remember this" is learned at once. With nobody writing, no model is called.
+- **Customer chats with a chatbot are not learned.** Self-learning reads only your own messages. The queue is saved to disk, so pressing Update loses nothing.
+### Fixed
+- **An effort another AI sets through Naota Gate stays for the whole chat**, like the model: the Effort chip shows the new level and you can change it back there.
+
+## [1.105.0] - 2026-12-07
+### Added
+- **A Google Maps card on the Connections page.** Naota finds shops, stores and competitors around an area with Maps links, works out routes and checks the weather. Paste one Google Cloud API key; Read only is enough.
+### Fixed
+- **A wrong key no longer shows a false green.** Connect, Test the connection and Save and check make a real call, and the light stays red until the key is fixed. Google key errors say what is wrong.
+- **Search boxes are no longer taken for a sign-in box.** Chrome stops offering the saved password on search boxes and filling it into API key and token boxes.
+
+## [1.104.0] - 2026-12-07
+### Added
+- **Fit your picture when you upload an avatar.** After choosing a picture, drag and zoom it inside a round frame. For assistants, Teams and the mascot.
+- **Tap an avatar to see the whole picture.** In the assistant and Team settings, tapping an uploaded avatar opens the whole picture, with zoom and download. A picture uploaded before only has its small copy: upload it once more to see it whole.
+### Improved
+- **Deleting a chat deletes the files sent in it** (pictures, PDFs, anything pasted into the chat box) from the server.
+- Files saved to the brain, project or team documents, and files another chat or unfinished background work still uses are kept. Archiving a chat still keeps everything.
+
 ## [1.103.0] - 2026-12-06
 ### Fixed
 - **A task card in the chat keeps its tick.** Ticking it, leaving the chat and coming back used to show it undone, though the tick was saved. The card now reads the real state from Tasks, ticks made on the Tasks page included.
