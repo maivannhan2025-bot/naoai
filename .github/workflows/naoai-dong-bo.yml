@@ -19,6 +19,7 @@ permissions:
   contents: write
   packages: write
   actions: write
+  issues: write
 
 concurrency:
   group: naoai-dong-bo
@@ -96,11 +97,50 @@ jobs:
             git commit -q -m "NAOAI $(cat VERSION)"
             git push -q origin HEAD:main
             echo "Da day ban $(cat VERSION) len main." >> "$GITHUB_STEP_SUMMARY"
+            echo "DA_DAY=1" >> "$GITHUB_ENV"
             if [ -n "$(git diff --name-only HEAD~1 HEAD -- packaging 2>/dev/null)" ] || ! git rev-parse -q --verify HEAD~1 >/dev/null; then
               GH_TOKEN="${{ secrets.GITHUB_TOKEN }}" gh workflow run naoai-desktop.yml --ref main \
                 && echo "Bo cai may tinh doi, da goi build lai." >> "$GITHUB_STEP_SUMMARY"
             fi
           fi
+
+      # BAO ANH NHAN: ban moi lam doi file cai dat ma bai hoc khoa NAOAI co nhac toi
+      # (bai 02 cai tren may, bai 03 tai khoan/mat khau/2 lop, bai 14 VPS) thi mo 1 Issue trong kho.
+      # GitHub gui thu bao ve email chu kho. Chi bao, KHONG tu sua bai hoc.
+      - name: Bao khi lenh cai trong bai hoc doi
+        if: steps.kiem.outputs.lam == '1' && env.DA_DAY == '1'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git rev-parse -q --verify HEAD~1 >/dev/null || exit 0
+          DOI=$(git diff --name-only HEAD~1 HEAD -- \
+            install.sh install.ps1 'get-naoai.*' setup.bat NAOAI.bat 'Start NAOAI.command' 'Stop NAOAI.command' \
+            start-naoai.bat stop-naoai.bat NAOAI.app packaging \
+            reset-auth.bat reset-auth.command \
+            'docker-compose*.yml' env.example DEPLOY.md QUICKSTART.md)
+          if [ -z "$DOI" ]; then echo "Lenh cai trong bai hoc khong doi." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          BAI=""
+          echo "$DOI" | grep -q -E '^(install\.|get-naoai|setup\.bat|NAOAI\.bat|Start NAOAI|Stop NAOAI|start-naoai|stop-naoai|NAOAI\.app|packaging)' && BAI="$BAI- Bai 02 (cai NAOAI tren may)\n"
+          echo "$DOI" | grep -q -E '^reset-auth|^install\.' && BAI="$BAI- Bai 03 (tai khoan, mat khau, xac thuc 2 lop)\n"
+          echo "$DOI" | grep -q -E '^(docker-compose|env\.example|DEPLOY|QUICKSTART)' && BAI="$BAI- Bai 14 (dua len VPS)\n"
+          {
+            echo "NAOAI vua len ban $APP_VERSION. Ban nay doi file cai dat ma bai hoc co nhac toi."
+            echo
+            echo "Bai can xem lai (ca khoa co phi va khoa qua):"
+            printf "%b" "$BAI"
+            echo
+            echo "File doi:"
+            echo '```'
+            git diff --stat HEAD~1 HEAD -- $DOI | tail -n 40
+            echo '```'
+            echo
+            echo "Xem chi tiet: https://github.com/${GITHUB_REPOSITORY}/commit/$(git rev-parse HEAD)"
+            echo
+            echo "Bai hoc tro thang vao kho nen hoc vien van lay ban moi nhat. Chi can xem loi giai thich trong bai con dung khong."
+          } > /tmp/bao.md
+          gh issue create -R "$GITHUB_REPOSITORY" --title "Kiem bai hoc NAOAI: ban $APP_VERSION doi lenh cai" --body-file /tmp/bao.md \
+            && echo "Da mo Issue bao anh Nhan: lenh cai doi." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Dang nhap GHCR
         if: steps.kiem.outputs.lam == '1'
