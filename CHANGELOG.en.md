@@ -4,6 +4,34 @@
 
 NAOTA release history. Newest first.
 
+## [1.111.0] - 2026-12-08
+### Fixed
+- **The version number and the Update button at the bottom left share one row again.** In the previous version the button dropped to a second line and looked off. Both now fit on one row, and the English label for a pending update is a short "Update".
+
+## [1.110.0] - 2026-12-08
+### Improved
+- **The author credit line at the bottom left is gone.** That corner now reads "NAOTA v1.110.0" next to the Update button, with no personal name, which suits anyone who introduces NAOTA to others.
+
+## [1.109.0] - 2026-12-08
+### Fixed
+- **Replies under photo posts no longer become new comments.** On Messenger, under a post that is a single photo, a reply from the bot or from you showed up as a separate comment on the post instead of under the customer's comment. It now lands in the right thread.
+- **A picture pasted or dropped into a customer reply now joins that reply.** In Chatbot > Conversations, a picture pasted (Ctrl+V) or dragged into the reply box went to the hidden main chat. Pictures and files now go straight into the reply, like the + button. A Facebook comment thread still takes pictures only.
+
+## [1.108.0] - 2026-12-08
+### Fixed
+- **Brains with accented names keep all their tools.** On the Claude Code engine, a brain whose name has accented letters lost every Naota tool: Zalo, sales, files, tasks, reminders. The brain name is now encoded correctly for every engine, background work included.
+- **Bots no longer talk over staff.** On Messenger and Zalo OA, with "Step aside after you type" set, a bot answered when the customer replied to a staff member within 10 seconds. It now steps aside for the full time set.
+
+## [1.107.0] - 2026-12-08
+### Added
+- **The agent discussion takes more messages while the agent works.** Type more and press Send: it goes straight to the work in progress, as in the main chat. A line under it says whether the agent read it, runs it next, or dropped it on Stop.
+- **Pick the model and effort right in the agent discussion.** Two chips under the box open the main chat's own model list and effort slider. The pick applies to that customer's discussion only; the agent's settings and its bot's replies to customers stay as they are.
+- **A Call button to talk with the agent live.** What you say is sent when you pause, the agent answers aloud, then listens again. Keep talking while it thinks and your words reach the work in progress. Interrupt, Mute and Hang up are there; starting a call here ends one in the main chat first.
+### Fixed
+- **A bot's private message now goes before its public answer under a comment.** A public "check your messages" only appears once the private message is out. A failure rings the owner, who can message the person from the inbox; Meta saying the comment already has its private message is skipped quietly, Instagram's -1 form included.
+### Improved
+- **Typing in the agent discussion no longer lags.** The box grows in CSS instead of measuring the whole inbox page after each key.
+
 ## [1.106.0] - 2026-12-07
 ### Improved
 - **Self-learning runs only while you chat.** No batch starts 15 minutes after you leave any more. Come back after a pause and Naota learns the earlier conversation; chatting without a pause it learns every 2 hours; "remember this" is learned at once. With nobody writing, no model is called.

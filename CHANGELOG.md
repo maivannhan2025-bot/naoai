@@ -6,6 +6,34 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.111.0] - 2026-12-08
+### Sửa lỗi
+- **Số phiên bản và nút Cập nhật ở góc dưới bên trái lại nằm cùng một hàng.** Ở bản trước, nút Cập nhật bị rơi xuống dòng dưới trông lệch. Giờ cả hai gọn trên một hàng, kể cả khi nút đổi thành "Có bản mới".
+
+## [1.110.0] - 2026-12-08
+### Cải thiện
+- **Bỏ dòng "by Hoàng Ngọc Vương" ở góc dưới bên trái.** Góc đó giờ ghi gọn "NAOTA v1.110.0" cạnh nút Cập nhật, không còn tên người, hợp với người giới thiệu NAOTA cho người khác.
+
+## [1.109.0] - 2026-12-08
+### Sửa lỗi
+- **Trả lời bình luận dưới bài đăng ảnh không còn thành bình luận mới.** Trên Messenger, bài đăng chỉ có một tấm ảnh làm câu trả lời của bot hoặc của bạn hiện thành một bình luận riêng dưới bài, thay vì nằm dưới bình luận của khách. Giờ câu trả lời nằm đúng chỗ.
+- **Dán hoặc kéo ảnh vào ô trả lời khách giờ gắn vào đúng câu trả lời đó.** Ở Chatbot > Hội thoại, ảnh dán (Ctrl+V) hay kéo thả vào ô trả lời từng chạy sang khung chat chính đang ẩn. Giờ ảnh và file vào thẳng câu trả lời cho khách, như nút +. Luồng bình luận Facebook vẫn chỉ nhận ảnh.
+
+## [1.108.0] - 2026-12-08
+### Sửa lỗi
+- **Bộ não đặt tên có dấu không còn mất hết công cụ.** Trên engine Claude Code, bộ não tên tiếng Việt có dấu (như "Công việc") làm Naota mất toàn bộ công cụ: Zalo, bán hàng, file, việc, nhắc lịch. Giờ tên bộ não được mã hoá đúng cho mọi engine, cả việc chạy nền.
+- **Bot không còn chen lời khi nhân viên vừa nhắn khách.** Ở Messenger và Zalo OA, bot có bật "Nhường khi bạn nhắn tay" mà khách trả lời nhân viên trong vòng 10 giây thì bot từng trả lời chen vào. Giờ bot nhường đủ thời gian đã đặt.
+
+## [1.107.0] - 2026-12-08
+### Thêm mới
+- **Bàn với Agent nhận tin nhắn thêm trong lúc Agent đang làm.** Gõ thêm rồi bấm Gửi là tin tới thẳng phần việc đang chạy, như khung chat chính. Dưới tin có dòng cho biết Agent đã đọc, sẽ làm ngay sau, hay bị bỏ khi bấm Dừng.
+- **Chọn model và mức suy nghĩ ngay trong khung Bàn với Agent.** Hai nút dưới ô nhập mở đúng danh sách model và thanh mức suy nghĩ của khung chat chính. Lựa chọn chỉ áp cho cuộc bàn về khách đó; cài đặt của Agent và bot trả lời khách giữ nguyên.
+- **Nút Gọi để nói chuyện trực tiếp với Agent.** Nói xong là tin tự gửi, Agent trả lời bằng giọng rồi nghe tiếp. Trong lúc Agent đang nghĩ cứ nói thêm, lời đó tới thẳng phần việc đang chạy. Có nút Ngắt lời, Tắt mic và Cúp máy; bắt đầu gọi ở đây thì cuộc gọi ở khung chat chính dừng trước.
+### Sửa lỗi
+- **Tin nhắn riêng của bot gửi trước câu trả lời công khai dưới bình luận.** Câu "kiểm tra tin nhắn" chỉ lên khi tin riêng đã đi. Gửi lỗi thì chủ được báo ngay để nhắn tay từ Hộp thư; Meta báo bình luận đã có tin riêng thì bỏ qua êm, kể cả mã -1 kiểu Instagram.
+### Cải thiện
+- **Gõ chữ trong khung Bàn với Agent không còn trễ.** Ô nhập tự giãn bằng CSS thay vì đo lại cả trang Hộp thư sau mỗi phím.
+
 ## [1.106.0] - 2026-12-07
 ### Cải thiện
 - **Tự học chỉ chạy khi bạn đang chat.** Không còn mẻ học tự mở 15 phút sau khi bạn rời đi. Bạn quay lại sau một lúc nghỉ thì Naota học cuộc trò chuyện trước, chat liền một mạch thì 2 tiếng học một lần, nói "ghi nhớ giúp" thì học ngay. Không ai nhắn thì không tốn lượt model nào.
