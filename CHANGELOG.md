@@ -6,6 +6,34 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.117.0] - 2026-12-09
+### Thêm mới
+- **Mỗi nhóm chọn riêng lúc A.I. lên tiếng.** Ở bảng Thông tin của trang Hội thoại, ô "Ở nhóm này, A.I. lên tiếng khi" giờ chỉ đổi cho nhóm đang mở: nhóm này "Mọi tin", nhóm kia "Được gọi tên" đều được. Lựa chọn đầu "Theo cài đặt bot" để nhóm đi theo cài đặt chung như trước. Trước đây đổi ô này là đổi cho mọi nhóm của bot.
+
+## [1.116.0] - 2026-12-09
+### Thêm mới
+- **Đổi trợ lý phụ trách cho lịch có sẵn ngay trong chat.** Nói "chuyển các lịch này sang trợ lý X" là Naota đổi được, cả nhắc hẹn lẫn việc lặp, không phải xoá đi tạo lại. Từ lần chạy tới, việc chạy bằng vai trợ lý mới; nói "trả về Naota" để gỡ.
+- **Danh sách lịch trong chat ghi rõ ai đang chạy từng việc.** Hai trợ lý trùng tên thì Naota hỏi lại, không đoán.
+### Cải thiện
+- **Tin thoại của Naota tới Telegram đúng dạng tin nhắn thoại.** Bảo Naota "đọc cho tôi nghe" hay bật **Đọc thành tiếng** cho nhắc hẹn, bot gửi tin nhắn thoại có sóng âm và nút tua 1,5x, 2x như người ghi âm, không còn là file nhạc mp3. Máy chủ thiếu ffmpeg hay bạn đã tắt nhận tin nhắn thoại thì vẫn nhận file mp3 như trước.
+- **Hướng dẫn nói đúng cách Naota nghe tin thoại** trên Telegram, Zalo và các kênh khác. Không còn bắt buộc key Groq: gói ChatGPT, key OpenAI hay Gemini, hoặc bộ nghe offline đều dùng được.
+
+## [1.115.0] - 2026-12-09
+### Sửa lỗi
+- **Messenger báo đúng lỗi khi Meta chặn app**, chỉ cách gỡ thay vì bảo nhầm là app đang ở chế độ phát triển.
+- **Giọng nói ổn hơn.** Giọng Edge rớt mạng thì tự thử lại, đọc chữ không tự tắt giữa chừng, cuộc gọi giữ đúng cách xưng hô và ngôn ngữ bạn đã lưu.
+- **Antigravity nhiều tài khoản chạy đúng.** Việc nền xoay vòng các tài khoản, tài khoản hết lượt nghỉ tới giờ reset, ô chọn model hiện đúng tài khoản đang trả lời.
+- **Cập nhật và nhóm cần duyệt an toàn hơn.** Cập nhật không còn vướng file trạng thái máy tự ghi; nhóm cần duyệt chặn trợ lý tự dựng kho git để chạy lệnh, mà không bắt duyệt lệnh chỉ đọc. Merge GitHub bấm lại được sau lỗi bản nháp.
+
+## [1.114.0] - 2026-12-08
+### Sửa lỗi
+- **Cuộc chat dài giữ đúng ngôn ngữ của bạn.** Với bộ não dùng API key, khi cuộc chat dài Naota tóm tắt phần đầu để tiết kiệm. Bản tóm tắt đó từng có thể ra tiếng Việt dù bạn chat bằng tiếng Anh, kéo các câu trả lời sau lệch ngôn ngữ. Giờ tóm tắt luôn viết bằng ngôn ngữ bạn gõ, tên riêng và đường dẫn giữ nguyên.
+
+## [1.113.0] - 2026-12-08
+### Sửa lỗi
+- **Bộ não API không còn chạy công cụ với tham số rỗng.** Với DeepSeek, Groq, Ollama, OpenRouter và các bộ não dùng API key, khi model viết sai một dấu phẩy trong lệnh gọi công cụ, Naota từng chạy công cụ đó mà không có nội dung gì (ví dụ gửi tin trống, ghi file trống). Giờ lỗi nhỏ được tự sửa và công cụ chạy đúng nội dung model muốn.
+- **Lệnh gọi bị cắt dở thì không chạy, model được báo để gửi lại.** Lượt chat cũng không còn hỏng giữa chừng vì một lệnh gọi viết sai.
+
 ## [1.111.0] - 2026-12-08
 ### Sửa lỗi
 - **Số phiên bản và nút Cập nhật ở góc dưới bên trái lại nằm cùng một hàng.** Ở bản trước, nút Cập nhật bị rơi xuống dòng dưới trông lệch. Giờ cả hai gọn trên một hàng, kể cả khi nút đổi thành "Có bản mới".
