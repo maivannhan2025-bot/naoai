@@ -4,6 +4,20 @@
 
 NAOTA release history. Newest first.
 
+## [1.120.0] - 2026-12-09
+### Improved
+- **Word, Excel and PowerPoint files now build reliably.** NAOTA installs the three office-file libraries up front. Install the Hermes Office pack from the Store, ask for a Word or Excel file, and it arrives, no more missing-library errors on first use.
+
+## [1.119.0] - 2026-12-09
+### Improved
+- **Customer profiles date every fact.** Each line of a customer's profile (the note box in the Info panel of the Conversations page) now shows the day it was learned, for example "Interested in: jacket (05/12/2026)". You can see at a glance how recent each detail is.
+- **A new address replaces the old one.** When a customer changes their address, phone or email, the profile keeps the new one as the main one and moves the old one to an "old address" line with its end date. The bot reads the profile and uses the current one, so nothing ships to the old place.
+
+## [1.118.0] - 2026-12-09
+### Security
+- **Keys without a familiar shape are masked too.** Sales, shipping and marketplace keys usually lack the prefix AI keys have, so they used to show in full when the assistant opened a config file in the terminal or read a web page. Naota now spots a key by the name of the field that holds it (password, token, API key...) and masks it before the assistant reads it or it lands in the chat log.
+- **All-digit keys are masked as well.** A key made only of digits used to pass through unmasked.
+
 ## [1.117.0] - 2026-12-09
 ### Added
 - **Each group picks when the AI speaks up.** In the Info panel of the Conversations page, "In this group, the AI speaks up when" now changes only the open group: one group can be on "Every message" while another stays on "Called by name". The first choice, "Bot setting", keeps the group on the bot-wide setting as before. Changing it used to change every group of the bot.
