@@ -6,6 +6,40 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.130.0] - 2026-12-11
+### Cải thiện
+- **Hồ sơ khách ghi cả đơn mua ở chỗ khác.** Khi bot tra đơn trên POS (khách mua tại quầy hay kênh khác), đơn nào mang đúng số điện thoại của khách thì thành dòng "Đơn trên POS" kèm ngày đặt, mã đơn, món và tổng tiền.
+- **Không lẫn đơn của người khác.** Đơn không có số điện thoại, hay số không khớp với số khách đã để lại, thì không ghi. Hồ sơ vẫn giữ 5 đơn gần nhất, bạn xoá được ở ô ghi chú.
+
+## [1.129.0] - 2026-12-11
+### Sửa lỗi
+- **Khách gửi ảnh hay file mà máy không tải về được, bot nói thật là chưa xem được và nhờ gửi lại**, không đoán nội dung ảnh. Đúng cho Telegram, Messenger, WhatsApp và WeChat.
+### Bảo mật
+- **Lỗi tải ảnh từ Telegram không còn lộ khoá bot.** Trước đây dòng báo lỗi có thể chứa đường dẫn mang khoá bot, nằm trong hộp thư và lượt chat của model. Nay chi tiết lỗi chỉ ghi vào nhật ký máy, đã che khoá.
+
+## [1.128.0] - 2026-12-11
+### Sửa lỗi
+- **Bot trả lời khách gọn hơn.** Không còn gửi kèm câu "Để em kiểm tra..." trước khi tra cứu, và không tự trả lời khi khách chỉ thả cảm xúc vào tin có tên bot. Bot kênh Pancake bật được cho từng cuộc chat.
+- **Kết nối Zalo bằng mã QR không còn kẹt ở "Đang khởi động".** Mã hiện ngay, mở lại hộp thoại không sinh thêm lượt đăng nhập.
+- **Telegram chạy Antigravity hay Grok nhận được tin thoại và ảnh**, cùng vài sửa lỗi cho Docker, Claude in Chrome và máy chỉ có Edge.
+### Cải thiện
+- **Bấm kết quả tìm trong lịch sử chat là mở đúng tin có chữ đó**, video trong bộ não phát ngay trong chat, bot đọc được Google Sheet, Doc dài tới 500.000 ký tự.
+
+## [1.127.0] - 2026-12-11
+### Sửa lỗi
+- **Gõ trong "Bàn với Agent" trên điện thoại không còn mất con trỏ.** Lúc bàn phím bật, khung chỉ giữ tên agent, tin nhắn và ô nhập. Viết dài thì ô tự cuộn bên trong.
+- **Không còn đơ khi viết dài**, bấm nút trúng chỗ, danh sách tin bám theo tin mới nhất. Ô trả lời khách cũng gọn lại lúc bàn phím bật.
+- **Cài gói trên Windows không còn báo lỗi thiếu file** với gói có thư mục lồng sâu, cả gói lẫn plugin zip.
+
+## [1.126.0] - 2026-12-11
+### Thêm mới
+- **Tài khoản gói bị khoá thì Naota ngắt cả thẻ.** Trước đây Naota chạy tiếp ngay bằng tài khoản kế, dễ bị khoá lây. Nay chat, chatbot và việc nền chuyển sang thẻ kế, chuông báo một lần. Bạn tắt hoặc gỡ tài khoản bị khoá thì thẻ chạy lại.
+- **ChatGPT bị ngắt thì đọc giọng nói, xem ảnh, tạo ảnh và cuộc gọi cũng dừng**, không gọi lén tài khoản nào của thẻ.
+### Cải thiện
+- **Thẻ Antigravity nói rõ rủi ro bị khoá** trong nút (i), và nhắc đừng thêm tài khoản Google chính.
+### Bảo mật
+- **Token tài khoản gói phụ chỉ chủ máy mở được**, không lọt vào git. Khách nhắn câu báo khoá cho chatbot cũng không ngắt được thẻ của bạn.
+
 ## [1.125.0] - 2026-12-10
 ### Cải thiện
 - **Hồ sơ khách ghi đơn thật trên POS.** Khi bot lên đơn cho khách và POS xác nhận, hồ sơ khách có thêm dòng "Đơn đã tạo trên POS" với mã đơn, món, tổng tiền và ngày. Lần sau khách nhắn, bot biết khách đã mua gì thật, không chỉ dựa vào lời trong chat.

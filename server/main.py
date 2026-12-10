@@ -92,6 +92,7 @@ import image_vision
 import openai_oauth
 import signin_loss   # a plan card that lost its sign-in moves the turn on, like one out of quota (2026-11-12)
 import glitch_tokens   # junk Chinese spam tokens a model can emit are removed from bot answers
+import turn_lead_in   # a customer bot's reply leaves out the line written before a tool call
 import claude_update   # tự chạy `claude update` hằng ngày để model mới hiện ra
 import sdk_update      # same daily tick: the claude-agent-sdk package moves to newer releases of its series
 import agy_update      # cùng việc đó cho Antigravity CLI: `agy update` hằng ngày
@@ -111,6 +112,7 @@ import model_routing   # provider order, per-card model/effort, several accounts
 import agent_model_pick   # A new assistant gets a model that fits, from the cards this machine runs
 import plan_limits     # the plan's 5-hour and weekly meters (side work pauses near the limit)
 import plan_accounts   # several accounts on one subscription plan card (Codex, Grok, Claude Code)
+import plan_ban   # a plan account its provider locked pauses the card instead of rotating on
 import adv_keys   # gateway lists: Advanced API key (OpenAI route) and Claude Compatible (Anthropic route)
 import muse       # Muse (Meta, muse.ai) through Muse Gateway, tools through text
 import mcp_store
@@ -4201,7 +4203,7 @@ def _plan_main_signed_in(provider: str) -> None:
     _routing_main_fix(signed_in=(provider == "anthropic-cli"))
 
 
-def _clear_pin_limit(provider: str) -> bool:
+def _clear_pin_limit(provider: str, lift_lock: bool = True) -> bool:
     """The owner chose this card on purpose (made it MAIN, pinned a chat to it, or tapped "Use again now"), so its
     out-of-quota mark goes and the next turn tries it. A plan that really is still empty refuses before writing a word
     and the turn moves on to the next card (spec 6.4), so trying costs one quick refusal at most.
@@ -4224,6 +4226,8 @@ def _clear_pin_limit(provider: str) -> bool:
             model_routing.clear_rest(prov, plan_accounts.MAIN)   # one account: its rest IS the card's rest
     except Exception as e:  # noqa: BLE001 - lifting a mark must never fail the owner's click
         print(f"[routing] clear limit {prov}: {type(e).__name__}: {e}", file=sys.stderr)
+    if lift_lock:
+        had = plan_ban.clear(prov) or had   # The owner has seen the lock notice and chose the card again
     return _SIGNED_OUT.pop(prov, None) is not None or had
 
 
@@ -4246,6 +4250,10 @@ def _signed_out_until(provider: str, now: float = None) -> float:
     (`_claude_not_signed_in`), so turns, pinned assistants, workflow steps and team turns skip it before running it."""
     prov = str(provider or "")
     now = time.time() if now is None else now
+    if plan_ban.paused(prov):
+        # An account of the card was locked by its provider. Every path that skips a signed-out card skips
+        # it too, until the owner turns that account off or chooses the card again (plan_ban).
+        return now + signin_loss.RETRY_S
     until = float(_SIGNED_OUT.get(prov, 0) or 0)
     if until <= now:
         _SIGNED_OUT.pop(prov, None)
@@ -4405,12 +4413,24 @@ def _routing_main_fix(ask_claude: bool = False, signed_in: bool = False) -> bool
         return False
 
 
+class _ModelText(str):
+    """A refusal the MODEL printed as its answer, passed on as an error string (`_tg_signin_answer`). Its words may come
+    from a customer, so it never counts as the provider locking the account (plan_ban)."""
+
+
+def _lock_text(text) -> bool:
+    """Whether an engine's own error says its provider locked the plan account (plan_ban)."""
+    return not isinstance(text, _ModelText) and plan_ban.is_ban_error(text)
+
+
 def _signin_lost_text(provider: str, text, answer: bool = False) -> bool:
     """Whether an engine's error (or, with `answer`, its whole answer) says the plan card `provider` lost its sign-in.
     Only the four plan cards have a sign-in to lose; a quota sentence is never one."""
     prov = str(provider or "")
     if prov not in _ROUTING_PLAN_PROVIDERS or not str(text or "").strip():
         return False
+    if not answer and _lock_text(text):
+        return True     # The account was locked; `_note_signin_lost` then pauses the card (plan_ban)
     try:
         if _subscription_limit_event(str(text), _NHA_SANG_ENGINE.get(prov, ""))[0]:
             return False
@@ -4423,6 +4443,12 @@ def _signin_lost_message(provider: str, raw="") -> str:
     """What the owner reads when a plan card lost its sign-in and no other route took the turn."""
     name = _route_name(provider)
     detail = " ".join(str(raw or "").split())[:200]
+    if plan_ban.paused(provider):
+        return localefmt.chu(
+            f"⚠ {name}: tài khoản đang dùng bị nhà cung cấp khoá nên lượt này chưa chạy. Naota đã tạm ngắt {name}, "
+            f"không tự chuyển sang tài khoản khác; xem thông báo ở chuông để biết cách làm tiếp. (Chi tiết: {detail})",
+            f"⚠ {name}: the account in use was locked by its provider, so this turn did not run. Naota paused {name} "
+            f"and will not move to another account of it; the bell notice says what to do next. (Details: {detail})")
     return localefmt.chu(
         f"⚠ {name} mất đăng nhập nên lượt này chưa chạy. Vào trang Models đăng nhập lại {name}, hoặc chọn model khác."
         + (f" (Chi tiết: {detail})" if detail else ""),
@@ -4465,16 +4491,22 @@ def _claude_login_to_token(account: str = None, now: float = None) -> bool:
     return True
 
 
-def _note_signin_lost(provider: str, account: str = None, now: float = None) -> None:
+def _note_signin_lost(provider: str, account: str = None, now: float = None, text: str = "") -> None:
     """A turn on plan card `provider` was refused for a lost sign-in: turns skip the card for `signin_loss.RETRY_S`.
 
     On a card with several accounts the account that was refused rests, and the card itself is only marked when no
     other account can run (as `_note_pin_limit` does for quota). The owner is told once through the inbox. Never
-    raises: a mark must not turn one failure into two."""
+    raises: a mark must not turn one failure into two.
+
+    When `text`, the refusal, says the provider LOCKED the account, the whole card pauses instead and no
+    other account of it is tried (plan_ban)."""
     prov = str(provider or "")
     if prov not in _ROUTING_PLAN_PROVIDERS:
         return
     now = time.time() if now is None else now
+    if text and _lock_text(text):
+        plan_ban.trip(prov, account or _PLAN_ACCOUNT_LAST.get(prov, plan_accounts.MAIN), text, now=now)
+        return
     if prov == "anthropic-cli" and _claude_login_to_token(account, now):
         return
     until = now + signin_loss.RETRY_S
@@ -4900,8 +4932,11 @@ def _route_view(mcfg, row, run=None, now: float = None) -> dict:
            # Effort of the card running (the Effort chip follows a fallback card too). An assistant's
            # or Naota Core's chat thinks at its own level whatever the card; the composer shows that level there.
            "reasoning": _session_reasoning(mcfg or {}, row, prov) if prov else "off"}
-    limited, signed_out = {}, []
+    limited, signed_out, locked = {}, [], []
     for p in _uniq_ids([sel["provider"], *model_routing.order(mcfg or {})]):
+        if plan_ban.paused(p):
+            locked.append(p)         # Paused after a lock (plan_ban); a sign-in would not bring it back
+            continue
         if _signed_out_until(p, now):
             signed_out.append(p)     # 2026-11-12: needs a sign-in, not a wait; never shown as "out of quota until"
             continue
@@ -4910,16 +4945,21 @@ def _route_view(mcfg, row, run=None, now: float = None) -> dict:
             limited[p] = until
     out["limited"] = limited
     out["signed_out"] = signed_out
+    out["locked"] = locked
     if out["fallback"]:
         lost = sel["provider"] in signed_out
-        until = 0 if lost else (limited.get(sel["provider"]) or _pin_limited_until(sel["provider"], now))
-        out["reason"] = "signin" if lost else "quota" if until else "unavailable"
+        paused = sel["provider"] in locked
+        until = 0 if lost or paused else (limited.get(sel["provider"]) or _pin_limited_until(sel["provider"], now))
+        out["reason"] = "locked" if paused else "signin" if lost else "quota" if until else "unavailable"
         out["until"] = float(until or 0)
         if lost and sel["provider"] == "anthropic-cli" and _claude_not_signed_in(mcfg) \
                 and not float(_SIGNED_OUT.get("anthropic-cli", 0) or 0) > now:
             # The CLI says it is not signed in, which may well be never: "lost" would be a guess.
             vi = f"{out['selected_name']} chưa đăng nhập → đang dùng {out['name']}."
             en = f"{out['selected_name']} is not signed in → using {out['name']}."
+        elif paused:
+            vi = f"{out['selected_name']} tạm ngắt vì một tài khoản bị khoá → đang dùng {out['name']}."
+            en = f"{out['selected_name']} is paused because an account was locked → using {out['name']}."
         elif lost:
             vi = f"{out['selected_name']} mất đăng nhập → đang dùng {out['name']}."
             en = f"{out['selected_name']} lost its sign-in → using {out['name']}."
@@ -23060,7 +23100,7 @@ async def _chat_socket(ws):
                 _lost = _LIMIT_ENGINE_PROVIDER.get(str(engine_hint or ""), "")
                 if not noi and not _limit_state.get("quota") and _signin_lost_text(_lost, raw):
                     _limit_state["signin"] = True
-                    _note_signin_lost(_lost, account=_turn_acc.get(_lost))
+                    _note_signin_lost(_lost, account=_turn_acc.get(_lost), text=raw)
                     _CONTEXT_RUNTIME.record_runtime_event(
                         runtime_trace, "subscription.signed_out", {"engine": engine_hint, "model": model or ""})
                     frame["content"] = _signin_lost_message(_lost, raw)
@@ -24395,8 +24435,9 @@ async def _chat_socket(ws):
                     final_text = ""      # khối _limit_state bên dưới lưu câu báo + hẹn chạy lại
                 elif final_text and not ws.acted and _signin_lost_text("anthropic-cli", final_text, answer=True):
                     # 2026-11-12: Claude Code prints "Not logged in · Please run /login" as the ANSWER too. It is
-                    # not one: the card is marked signed out and the turn may run on the next route.
-                    await ws.send_text(_limit_frame(final_text, "claude-code",
+                    # not one: the card is marked signed out and the turn may run on the next route. Marked as the
+                    # model's words (`_ModelText`): an answer never says the provider locked the account (plan_ban).
+                    await ws.send_text(_limit_frame(_ModelText(final_text), "claude-code",
                                                     cli.model or mcfg.get("claude_model") or ""))
                     final_text = ""
                 # Link file → dạng khung chat mở được, ưu tiên file vừa ghi trong lượt này.
@@ -25823,7 +25864,7 @@ chat_bridge.gan(lambda ws: _chat_socket(ws), lambda: _CHAT_RUNTIME, _gate_luu_lu
                 models=_gate_models, model_cua=_gate_chat_model, bao=_gate_bao, base_url=_gate_base_url,
                 pin_effort=_gate_pin_effort,
                 # `_pin_chat_model` sits with the /sessions routes further down: looked up when called.
-                ghim=lambda sid, prov, model: _pin_chat_model(sid, prov, model))
+                ghim=lambda sid, prov, model: _pin_chat_model(sid, prov, model, lift_lock=False))
 
 
 # ============================================================
@@ -26877,7 +26918,8 @@ async def agent_set_reasoning(slug: str, level: str = Form(...), brain: str = Fo
     return await asyncio.to_thread(_luu)
 
 
-async def _pin_chat_model(session_id: str, provider: str, model: str, brain=None, agent_pin: bool = False) -> dict:
+async def _pin_chat_model(session_id: str, provider: str, model: str, brain=None, agent_pin: bool = False,
+                          lift_lock: bool = True) -> dict:
     """Pin one chat's model, what the chat's model bar does (empty provider = follow the main model again). Shared by
     POST /sessions/{id}/model and Naota Gate (chat_bridge: the outside AI picks the model for the chat it writes in).
     A failure comes back as {"ok": False, "status", "error"}.
@@ -26891,7 +26933,9 @@ async def _pin_chat_model(session_id: str, provider: str, model: str, brain=None
         return {"ok": False, "status": 400, "error": localefmt.chu(f"provider không tồn tại: {prov}",
                                                                    f"provider does not exist: {prov}")}
     if prov:
-        _clear_pin_limit(prov)   # picking a model in the chat bar means "use this one": its old quota mark goes
+        # Picking a model in the chat bar means "use this one": its old quota mark goes. An outside AI picking it through
+        # Naota Gate (`lift_lock=False`) never lifts a pause the provider's lock set (plan_ban): only the owner does.
+        _clear_pin_limit(prov, lift_lock=lift_lock)
     _row = get_store().get_session(session_id)
     if _row and naota_core.is_core_channel(_row.get("channel")):
         _cp = await _set_core_pin(prov, model)
@@ -29461,7 +29505,7 @@ def _tg_signin_out(out: str, prov: str, account: str = None) -> bool:
     is marked signed out, so the next route and the next turns skip it (`_note_signin_lost`)."""
     if not _signin_lost_text(prov, out):
         return False
-    _note_signin_lost(prov, account=account)
+    _note_signin_lost(prov, account=account, text=out)
     return True
 
 
@@ -29480,7 +29524,7 @@ def _tg_signin_answer(out, prov: str, bot=None, acted: bool = False):
     if not txt:
         return out
     hit = signin_loss.is_signin_answer(txt) if bot else _signin_lost_text(prov, txt, answer=True)
-    return ("⚠ " + txt) if hit else out
+    return _ModelText("⚠ " + txt) if hit else out
 
 
 def _tg_signin_card(prov: str, kind: str, api_key) -> str:
@@ -29935,7 +29979,8 @@ async def _bot_doc_stream(stream, *, progress, runtime_trace, prov, api_model):
     Lỗi giữa lượt KHÔNG dừng vòng lặp: một tool hỏng không có nghĩa là cả lượt hỏng, và luồng
     thường vẫn chạy tiếp ra câu trả lời. Đúng cách đường chat của chủ vẫn xử lý.
     """
-    out, loi, actual_model = "", [], api_model or "?"
+    loi, actual_model = [], api_model or "?"
+    turn = turn_lead_in.TurnText()   # The customer never gets the line written before a tool call
     _pinged = False
     try:
         async for ev in stream:
@@ -29944,10 +29989,11 @@ async def _bot_doc_stream(stream, *, progress, runtime_trace, prov, api_model):
                 if not _pinged:
                     _pinged = True
                     await progress("✍ Đang soạn câu trả lời…")
-                out += ev.get("content") or ""
+                turn.add(ev.get("content") or "")
             elif t == "meta":
                 actual_model = ev.get("model") or actual_model
             elif t == "tool_call":
+                turn.step()
                 await progress(f"⚙ Đang dùng công cụ: {ev.get('name', '')}")
             elif t == "usage":
                 usage_store.record(prov, actual_model, ev.get("input", 0), ev.get("output", 0))
@@ -29957,6 +30003,7 @@ async def _bot_doc_stream(stream, *, progress, runtime_trace, prov, api_model):
     except Exception as e:
         print(f"[bot {prov}] {type(e).__name__}: {e}", file=__import__('sys').stderr)
         loi.append(str(e))
+    out = turn.answer()
     junk = glitch_tokens.found(out)
     if junk:
         # A Zalo group bot ended a short answer with "彩神争霸电脑版", the name of a Chinese gambling app that
@@ -30771,14 +30818,25 @@ async def _tg_answer_engine(text, meta, progress, *, chat_id, sess, brain, mcfg,
             _raw_cu, _tom_cu = _tg_lich_su_kho(store, conv_sid, text)
             _hoi = compaction.bootstrap_prompt(_raw_cu, _hoi, summary=_tom_cu)
         out, loi = "", []
+        _turn = turn_lead_in.TurnText()   # `final` joins every text of the turn, lead-ins too
+        t0, written = time.time(), []   # Files the turn made go out with the reply, as for Codex and Claude
         async for ev in kcli.query(_hoi):
             et = ev.get("type")
             if et == "tool_call":
+                _turn.step()
+                try:
+                    written.extend(channel_context.candidate_paths_from_tool(ev.get("input") or {}))
+                except Exception:
+                    pass
                 await _p(f"⚙ Đang gọi: {ev.get('name', '')}")
+            elif et == "delta":
+                _turn.add(ev.get("content") or "")
             elif et == "final":
                 out = ev.get("content") or ""
             elif et == "error":
                 loi.append(str(ev.get("content") or ""))
+        if out and _bot_full:
+            out = _turn.answer(out)
         if not out and loi:
             _noi = _subscription_limit_message(loi[0], "grok-cli")
             return _noi or ("⚠ Grok Build CLI lỗi: " + loi[0][:400])
@@ -30787,7 +30845,12 @@ async def _tg_answer_engine(text, meta, progress, *, chat_id, sess, brain, mcfg,
         # như một câu lỗi: không vào nhật ký bộ nhớ, không vào vòng tự học.
         if not out:
             return "(không có nội dung)"
-        return _tg_buttons({"text": channel_context.strip_control_blocks(out), "files": []}, out, bot)
+        # A voice note's mp3, an image: sent after the reply. None for a dedicated bot at "full".
+        files = [] if _bot_full else channel_context.collect_turn_files(
+            out, written, t0, cwd=_brain_root(brain), exclude=sess["sent"], vault_root=_brain_root(brain))
+        clean_out = channel_context.strip_attached_media(
+            channel_context.strip_control_blocks(out), files, _brain_root(brain))
+        return _tg_buttons(_tg_ket(clean_out, files, khach=_bot_full), out, bot)
 
     if prov == "antigravity-cli":
         # Cùng khuôn nhánh Grok Build ngay trên: giữ object engine trong `sess` để mạch hội
@@ -30817,14 +30880,25 @@ async def _tg_answer_engine(text, meta, progress, *, chat_id, sess, brain, mcfg,
             _raw_cu, _tom_cu = _tg_lich_su_kho(store, conv_sid, text)
             _hoi = compaction.bootstrap_prompt(_raw_cu, _hoi, summary=_tom_cu)
         out, loi = "", []
+        _turn = turn_lead_in.TurnText()   # `final` joins every text of the turn, lead-ins too
+        t0, written = time.time(), []   # Files the turn made go out with the reply, as for Codex and Claude
         async for ev in acli.query(_hoi):
             et = ev.get("type")
             if et == "tool_call":
+                _turn.step()
+                try:
+                    written.extend(channel_context.candidate_paths_from_tool(ev.get("input") or {}))
+                except Exception:
+                    pass
                 await _p(f"⚙ Đang gọi: {ev.get('name', '')}")
+            elif et == "delta":
+                _turn.add(ev.get("content") or "")
             elif et == "final":
                 out = ev.get("content") or ""
             elif et == "error":
                 loi.append(str(ev.get("content") or ""))
+        if out and _bot_full:
+            out = _turn.answer(out)
         if not out and loi:
             _noi = _subscription_limit_message(loi[0], "antigravity-cli")
             return _noi or ("⚠ Antigravity CLI lỗi: " + loi[0][:400])
@@ -30833,7 +30907,12 @@ async def _tg_answer_engine(text, meta, progress, *, chat_id, sess, brain, mcfg,
         # như một câu lỗi: không vào nhật ký bộ nhớ, không vào vòng tự học.
         if not out:
             return "(không có nội dung)"
-        return _tg_buttons({"text": channel_context.strip_control_blocks(out), "files": []}, out, bot)
+        # A voice note's mp3, an image: sent after the reply. None for a dedicated bot at "full".
+        files = [] if _bot_full else channel_context.collect_turn_files(
+            out, written, t0, cwd=_brain_root(brain), exclude=sess["sent"], vault_root=_brain_root(brain))
+        clean_out = channel_context.strip_attached_media(
+            channel_context.strip_control_blocks(out), files, _brain_root(brain))
+        return _tg_buttons(_tg_ket(clean_out, files, khach=_bot_full), out, bot)
 
     if prov == "openai-oauth":
         # Telegram dùng cùng Codex CLI + MCP native như dashboard. Trước đây nhánh OAuth
@@ -31080,6 +31159,7 @@ async def _tg_answer_engine(text, meta, progress, *, chat_id, sess, brain, mcfg,
         written = []   # file agent ghi bằng tool Write trong lượt này (ứng viên auto-gửi)
         out = ""
         _streamed = ""   # phần đã stream - phương án dự phòng khi luồng đứt trước 'final'
+        _turn = turn_lead_in.TurnText()   # the same text cut at tool calls, for a customer bot
         loi = []
         _pinged = False
         _cli_prompt = _gio_luot_noi_mach(cli, _cli_do_sau(cli, reasoning, _text_engine))
@@ -31125,11 +31205,13 @@ async def _tg_answer_engine(text, meta, progress, *, chat_id, sess, brain, mcfg,
                         written.extend(channel_context.candidate_paths_from_tool(ev.get("input") or {}))
                     except Exception:
                         pass
+                    _turn.step()
                     await _p(f"⚙ Đang gọi: {nm}")
                 elif et == "tool_result":
                     await _p("✓ Nhận kết quả - đang phân tích…")
                 elif et == "text":
                     _streamed += ev.get("content") or ""
+                    _turn.add(ev.get("content") or "")
                     if not _pinged:
                         _pinged = True; await _p("✍ Đang soạn câu trả lời…")
                 elif et == "error":
@@ -31150,7 +31232,8 @@ async def _tg_answer_engine(text, meta, progress, *, chat_id, sess, brain, mcfg,
             cli.session_id = None
             _raw_cu2, _tom_cu2 = _tg_lich_su_kho(store, conv_sid, text)
             await _chay_claude(compaction.bootstrap_prompt(_raw_cu2, _cli_prompt, summary=_tom_cu2))
-        out = out or _streamed
+        # Claude Code's `final` holds its last message only; the streamed fallback holds every text of the turn.
+        out = _turn.answer(out or None) if _bot_full else (out or _streamed)
         if not out:
             return "⚠ " + (loi[0] if loi else "Engine không trả về nội dung nào.")
         # Link file → dạng khung chat/Telegram mở được, ưu tiên file vừa ghi trong lượt này.
@@ -35181,6 +35264,8 @@ def _agent_spec_available(spec: dict, settings: dict = None) -> tuple:
     on the message, as it already does for a card with no key or no CLI. The reason is part of that Vietnamese note."""
     prov = str((spec or {}).get("provider") or "")
     if _signed_out_until(prov):
+        if plan_ban.paused(prov):
+            return False, f"{_route_name(prov)} tạm ngắt vì một tài khoản bị nhà cung cấp khoá, xem trang Models"
         if prov == "anthropic-cli" and not float(_SIGNED_OUT.get(prov, 0) or 0) > time.time():
             # The CLI says it is not signed in, which may well be never (see _route_view).
             return False, f"{_route_name(prov)} chưa đăng nhập, cần đăng nhập ở trang Models"
@@ -35237,7 +35322,7 @@ def _team_quota_next(provider: str, eng, error) -> dict:
         return {}
     if _signin_lost_text(provider, error.detail):
         acc = getattr(eng, "account_id", None)
-        _note_signin_lost(provider, account=acc if isinstance(acc, str) and acc else None)
+        _note_signin_lost(provider, account=acc if isinstance(acc, str) and acc else None, text=error.detail)
         return {}
     return _step_quota_next(provider, eng, error.detail)
 
@@ -35346,7 +35431,7 @@ async def _step_run(build, prompt):
         held.append(ev)
         if ((t == "error" and not ev.get("resume_failed") and _signin_lost_text(prov, raw))
                 or (t == "final" and _signin_lost_text(prov, raw, answer=True))):
-            lost = True
+            lost = (raw if t == "error" else "") or True     # only an engine error may say the account was locked
             break
         if t == "text":
             written += raw
@@ -35366,7 +35451,7 @@ async def _step_run(build, prompt):
             pass
         acc = getattr(eng, "account_id", None)
         acc = acc if isinstance(acc, str) and acc else None
-        await asyncio.to_thread(_note_signin_lost, prov, acc)
+        await asyncio.to_thread(_note_signin_lost, prov, acc, None, lost if isinstance(lost, str) else "")
         try:
             nxt = build()
             nxt_acc = getattr(nxt, "account_id", None)

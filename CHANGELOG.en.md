@@ -4,6 +4,40 @@
 
 NAOTA release history. Newest first.
 
+## [1.130.0] - 2026-12-11
+### Improved
+- **The customer profile now lists orders bought elsewhere too.** When the bot looks up orders in the POS (bought at the counter or on another channel), each order carrying the customer's own phone number becomes a dated line with the order id, items and total.
+- **No mix-ups with other people's orders.** An order without a phone number, or with a number that does not match the one the customer gave, is never written. The profile keeps the newest five orders, and the owner can delete any of them in the note box.
+
+## [1.129.0] - 2026-12-11
+### Fixed
+- **When a customer's photo or file cannot be downloaded, the bot says plainly it has not seen it and asks for it again**, instead of guessing what the photo shows. Covers Telegram, Messenger, WhatsApp and WeChat.
+### Security
+- **A failed Telegram download no longer exposes the bot token.** The error line could carry a link holding the bot token into the inbox and the model's turn. The detail now goes only to the server log, with the token masked.
+
+## [1.128.0] - 2026-12-11
+### Fixed
+- **Customer bots reply cleaner.** No more "let me check..." line before a lookup, and no instant answer when a customer only reacts to a message that names the bot. Bots on a Pancake channel can be switched on per chat.
+- **Signing in to Zalo by QR code no longer hangs on "starting".** The code shows at once, and reopening the dialog starts no extra sign-in.
+- **Telegram on Antigravity or Grok receives voice notes and images**, plus fixes for Docker, Claude in Chrome and machines with only Edge.
+### Improved
+- **A chat-history search result opens at the matching message**, videos in the brain play right in chat, and bots read Google Sheets and Docs up to 500,000 characters.
+
+## [1.127.0] - 2026-12-11
+### Fixed
+- **Typing in "Ask the agent" on a phone keeps the caret on screen.** With the keyboard up the panel keeps only the agent's name, the messages and the box. Long text scrolls inside the box.
+- **No more freeze while writing long text**: taps land on their buttons and the list follows the newest message. The customer reply box stays compact while the keyboard is up too.
+- **Installing a pack on Windows no longer fails with a missing file** when it has deeply nested folders, for packs and plugin zips alike.
+
+## [1.126.0] - 2026-12-11
+### Added
+- **A locked plan account pauses its whole card.** Naota used to carry on at once with the next account, which could get locked too. Now chat, chatbots and background work move to the next card and the bell tells you once. Turn off or remove the locked account and the card runs again.
+- **A paused ChatGPT card also stops dictation, image vision, image generation and calls**, so no account of the card gets called behind your back.
+### Improved
+- **The Antigravity card states the lock risk** in its (i), and warns not to add your main Google account.
+### Security
+- **Extra plan account tokens open for the owner only** and stay out of git. A customer who sends a chatbot the lock sentence cannot pause your card.
+
 ## [1.125.0] - 2026-12-10
 ### Improved
 - **Customer profiles keep real POS orders.** When a bot places an order and the POS confirms it, the customer's profile gets a confirmed-order line with the order id, items, total and date. Next time the customer writes, the bot knows what they really bought, not just what the chat said.
