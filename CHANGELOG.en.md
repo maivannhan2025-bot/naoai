@@ -4,6 +4,37 @@
 
 NAOTA release history. Newest first.
 
+## [1.125.0] - 2026-12-10
+### Improved
+- **Customer profiles keep real POS orders.** When a bot places an order and the POS confirms it, the customer's profile gets a confirmed-order line with the order id, items, total and date. Next time the customer writes, the bot knows what they really bought, not just what the chat said.
+- An order the POS refused or gave no id is not written. The profile keeps the last 5 orders; you can read and delete them in the note box of the Info panel.
+
+## [1.124.0] - 2026-12-10
+### Security
+- **The Muse Gateway admin key stays where it belongs.** If the gateway address redirects to another server, Naota drops the key before following, so it only ever reaches the server you entered.
+
+## [1.123.0] - 2026-12-10
+### Improved
+- **Needs you cards say what to do.** On an assistant's Jobs tab, the first line names the decision (answer, approve, allow...) and how long it has waited. The body shows the whole question and the work done, so you need not open the job.
+- **Resolve it on the card.** An answer box and Fix it, Keep as is, Approve, Allow and Retry buttons sit on the card. On a phone the text is larger and the main button spans the card.
+- **Waiting cards say what they wait for.** When AI self-driving is off, the card says the job will not start by itself and offers to turn it on or run just this one.
+
+## [1.122.0] - 2026-12-10
+### Added
+- **Tap buttons on Telegram.** Drafts and questions Naota sends to your Telegram now come with buttons such as Post, Edit and Drop. One tap does it.
+- **Webhooks run a tool directly**, with no AI, so alerts go out at once without spending tokens. A try button tests it with sample data before you save.
+
+### Fixed
+- **Messenger no longer misses customer messages.** Naota compares the Page inbox with its own and flags missed messages. A photo followed by a few lines gets one answer. A wrong server clock no longer silences the bot.
+- **"Needs a human" is more reliable.** The bot decides by itself when you must step in, whatever wording it uses. It reports a failed hand-off only when it really failed, and the inbox shows who it passed a message on to.
+
+## [1.121.0] - 2026-12-10
+### Fixed
+- **Zalo understands customers better.** The bot reads a shared location and greets a customer who opens with a sticker. In groups it sees a whole batch of photos and can read a PDF sent earlier.
+- **Dictation no longer drops words.** When the mic misses part of a sentence, Naota listens again or uses another speech engine.
+- **Long background jobs can still be stopped**, and the job list no longer says a finished job is running.
+- WeChat menu buttons get a bot reply. Naota on Claude Code can use Claude in Chrome in your chats.
+
 ## [1.120.0] - 2026-12-09
 ### Improved
 - **Word, Excel and PowerPoint files now build reliably.** NAOTA installs the three office-file libraries up front. Install the Hermes Office pack from the Store, ask for a Word or Excel file, and it arrives, no more missing-library errors on first use.

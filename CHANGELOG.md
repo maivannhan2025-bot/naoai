@@ -6,6 +6,37 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.125.0] - 2026-12-10
+### Cải thiện
+- **Hồ sơ khách ghi đơn thật trên POS.** Khi bot lên đơn cho khách và POS xác nhận, hồ sơ khách có thêm dòng "Đơn đã tạo trên POS" với mã đơn, món, tổng tiền và ngày. Lần sau khách nhắn, bot biết khách đã mua gì thật, không chỉ dựa vào lời trong chat.
+- Đơn bị POS từ chối hay chưa có mã đơn thì không ghi. Hồ sơ giữ 5 đơn gần nhất, bạn xem và xoá được ở ô ghi chú của bảng Thông tin.
+
+## [1.124.0] - 2026-12-10
+### Bảo mật
+- **Khoá quản trị Muse Gateway không bị gửi nhầm chỗ.** Nếu địa chỉ gateway chuyển hướng sang một máy chủ khác, Naota bỏ khoá ra trước khi đi tiếp, nên khoá chỉ tới đúng máy anh đã điền.
+
+## [1.123.0] - 2026-12-10
+### Cải thiện
+- **Thẻ "Cần bạn" nói rõ việc cần làm.** Ở tab Công việc của cộng sự, dòng đầu thẻ gọi tên quyết định (trả lời, duyệt, cho phép...) và đã chờ bao lâu. Thân thẻ ghi đủ câu hỏi và phần đã làm, khỏi phải mở việc.
+- **Giải quyết ngay trên thẻ.** Có sẵn ô trả lời và các nút Sửa lại, Nhận như vậy, Duyệt, Cho phép, Thử lại. Trên điện thoại chữ to hơn, nút chính rộng hết thẻ.
+- **Thẻ "Đang chờ" nói chờ cái gì.** AI tự vận hành đang tắt thì thẻ báo rõ việc sẽ không tự chạy, kèm nút bật lên hoặc chạy riêng việc đó.
+
+## [1.122.0] - 2026-12-10
+### Thêm mới
+- **Nút bấm trên Telegram.** Bản nháp hay câu hỏi Naota gửi qua Telegram giờ có nút bấm ngay dưới tin (ví dụ Đăng, Sửa, Bỏ). Bấm một cái là Naota làm luôn.
+- **Webhook chạy thẳng công cụ**, không qua AI, nên báo ngay và không tốn token. Có nút thử với dữ liệu mẫu trước khi lưu.
+
+### Sửa lỗi
+- **Messenger không lỡ tin khách.** Naota đối chiếu hộp thư Trang với Hộp thư của mình, báo khi có tin bị lỡ. Khách gửi ảnh rồi nhắn thêm thì bot trả lời một lần. Đồng hồ máy chủ chạy sai giờ cũng không làm bot im lặng.
+- **Bot báo "cần người" đúng hơn.** Bot tự biết lúc nào cần bạn vào giúp, dù bạn đổi cách bot nói. Bot chỉ báo khách chuyển tin lỗi khi lỗi thật, Hộp thư hiện bot đã chuyển tin cho ai.
+
+## [1.121.0] - 2026-12-10
+### Sửa lỗi
+- **Zalo hiểu khách hơn.** Khách gửi ghim vị trí thì bot đọc được để trả lời. Khách mở đầu bằng một sticker thì bot chào lại. Trong nhóm, bot xem đủ cả loạt ảnh và đọc được file PDF gửi từ trước.
+- **Đọc chữ không hụt câu.** Mic nghe thiếu thì Naota tự nghe lại hoặc nhờ bộ nghe khác, bạn không phải nói lại.
+- **Việc chạy nền lâu vẫn dừng được**, và danh sách không còn báo "vẫn chạy" cho việc đã xong.
+- Khách bấm nút menu trên WeChat được bot trả lời. Naota chạy bằng Claude Code dùng được Claude in Chrome trong chat của bạn.
+
 ## [1.120.0] - 2026-12-09
 ### Cải thiện
 - **Tạo file Word, Excel, PowerPoint chạy chắc chắn.** NAOTA giờ cài sẵn ba bộ công cụ tạo file văn phòng. Cài gói Hermes · Office trong Chợ ứng dụng rồi bảo NAOTA "làm file Word" hay "làm file Excel" là nhận được file, không còn lúc được lúc báo lỗi thiếu thư viện.
