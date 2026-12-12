@@ -4,6 +4,16 @@
 
 NAOTA release history. Newest first.
 
+## [1.132.0] - 2026-12-12
+### Added
+- **Draft orders from chat.** When a customer settles an order in messages, open the chat's Info panel and tap **Make a draft order from chat**: the AI fills the recipient, phone, address, items and quantities.
+- **Each box shows the customer's own words right under it**, so one look is enough to check. A box the AI cannot tie to a sentence stays empty, never guessed.
+- You can fix every box, then tap **Approve**, or **Copy order** to paste it into your POS or order book. A draft order sends nothing to the customer and writes nothing to a POS; each make costs one background model turn.
+
+## [1.131.0] - 2026-12-12
+### Fixed
+- **A customer bot in a group no longer merges two people's messages into one.** When two customers wrote while the bot was busy, it read both together and answered as if one person had said it all. Each person's messages are now a turn of their own, answered in order, to the right person.
+
 ## [1.130.0] - 2026-12-11
 ### Improved
 - **The customer profile now lists orders bought elsewhere too.** When the bot looks up orders in the POS (bought at the counter or on another channel), each order carrying the customer's own phone number becomes a dated line with the order id, items and total.
