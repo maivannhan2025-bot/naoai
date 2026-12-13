@@ -6,6 +6,36 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.137.0] - 2026-12-13
+### Thêm mới
+- **Đơn nháp đẩy thẳng sang POS.** Đơn nháp đã duyệt có nút **Đẩy sang POS** khi bạn đã nối một POS cho tạo đơn. Bạn xem trước POS sẽ nhận gì, bấm **Gửi ngay** mới ghi vào POS.
+- **Mã đơn POS vào hồ sơ khách.** POS trả mã đơn thì bảng Thông tin hiện mã đó, hồ sơ khách thêm dòng "Đơn đã tạo trên POS". Mỗi đơn nháp chỉ gửi được một lần.
+- **Không gửi nửa vời.** POS đòi thứ đơn nháp không có (mã sản phẩm, mã tỉnh) thì Naota nói rõ thiếu gì và không gửi. POS không xác nhận rõ thì Naota nhắc kiểm trong POS trước khi gửi lại.
+
+## [1.136.0] - 2026-12-13
+### Bảo mật
+- **Chặn chặt hơn link trỏ vào máy chủ.** Máy chạy Naota ở mạng chỉ có IPv6 (NAT64) từng để lọt một số link trá hình trỏ vào chính máy hoặc vào dịch vụ giữ khoá của máy chủ đám mây. Giờ các link đó bị chặn khi bot tải ảnh, tải file Zalo, theo dõi trang web, cài gói, gọi webhook và kết nối MCP. Trang web thật vẫn mở bình thường.
+
+## [1.135.0] - 2026-12-13
+### Bảo mật
+- **Khoá trong đường link được che.** Khi Facebook, Threads hay một kết nối báo lỗi, đường link trong câu lỗi từng mang nguyên mã truy cập Trang. Giờ mã đó bị che trước khi vào nhật ký, kết quả công cụ hay lượt của A.I.
+- **Mật khẩu viết thường cũng được che.** Dòng như `password=...`, `client_secret=...`, mật khẩu trong ngoặc kép có dấu nháy, khoá đối tác của sàn đều bị che. Chữ thường và đoạn code vẫn giữ nguyên để A.I. đọc được.
+
+## [1.134.0] - 2026-12-13
+### Sửa lỗi
+- **Bot chăm khách giữ đúng vai ngay tin đầu.** Bot Toàn quyền không còn chào khách bằng giọng Naota khi khách chỉ gửi "Xin chào" hay sticker.
+- **Trang Messenger không còn điếc sau một lỗi của Meta.** Bot tự thử lại cho tới khi nghe được, và tin khách nhắn trong lúc chờ vẫn vào Hộp thư.
+- **Phiên Claude đầy tự khôi phục.** Câu "Autocompact is thrashing" không còn gửi tới khách, Naota mở phiên mới từ lịch sử đã lưu.
+- **Vài lỗi nhỏ khác.** Zalo và trình kết nối npm tự hết lỗi ETARGET, cảnh báo link file chỉ báo khi file thật sự không có và nói đúng ngôn ngữ giao diện, Antigravity biết lượt nào là của chủ.
+
+## [1.133.0] - 2026-12-13
+### Cải thiện
+- Model Astra 6.3 dùng đúng mức suy nghĩ bạn chọn khi chạy bằng OpenAI API. Bảng chi phí ước tính có thêm giá của Astra 6.3 và 6.2.
+- **Trợ lý chỉ ghi nhớ bài học có bằng chứng.** Mỗi bài học nói rõ ba thứ: gặp tình huống nào, làm gì, và lần chạy vừa rồi thấy gì chứng minh. Bài học đoán mò, không có bằng chứng thì bị bỏ.
+- **Bài học đúng nhiều lần không bị nhân bản.** Cùng tình huống và cách làm thì tính là một bài. Bài gặp lại được đưa lên đầu kèm bằng chứng mới, nên không bị bài mới đẩy ra.
+### Bảo mật
+- **Mật khẩu admin và token của Naota không còn lọt sang công cụ bên ngoài.** Claude Code, Codex, Grok, Antigravity và các MCP chạy trên máy không còn thấy các biến bí mật của Naota, nên không vô tình in chúng ra. MCP bên thứ ba cũng không nhận khoá API của máy chủ, trừ khoá bạn đặt riêng cho kết nối đó.
+
 ## [1.132.0] - 2026-12-12
 ### Thêm mới
 - **Đơn nháp từ chat.** Khách chốt món trong tin nhắn thì bạn mở bảng Thông tin của cuộc chat, bấm **Tạo đơn nháp từ chat**: A.I. điền sẵn người nhận, số điện thoại, địa chỉ, món và số lượng.

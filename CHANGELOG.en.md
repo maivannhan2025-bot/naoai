@@ -4,6 +4,36 @@
 
 NAOTA release history. Newest first.
 
+## [1.137.0] - 2026-12-13
+### Added
+- **Draft orders go straight to the POS.** An approved draft order has **Send to POS** when a connected POS can create orders. You see what the POS will get first, and only **Send now** writes it to the POS.
+- **The POS order number lands in the customer's profile.** When the POS returns an order number, the Info panel shows it and the profile gets a line for the order. Each draft can be sent only once.
+- **No half orders.** If the POS needs something the draft lacks (a product code, a province code), Naota says what is missing and sends nothing. If the POS does not clearly confirm, Naota asks you to check the POS before sending again.
+
+## [1.136.0] - 2026-12-13
+### Security
+- **Tighter block on links that point into the server.** On an IPv6-only (NAT64) network some disguised links could reach the machine itself or the cloud server's key service. They are now blocked when the bot fetches images, downloads Zalo files, watches web pages, installs packs, calls webhooks and connects MCPs. Real websites open as before.
+
+## [1.135.0] - 2026-12-13
+### Security
+- **Keys inside links are masked.** When Facebook, Threads or a connection reported an error, the link in that error carried the Page access token in full. That token is now masked before it reaches logs, tool results or the A.I.'s turn.
+- **Lower-case passwords are masked too.** Lines like `password=...` and `client_secret=...`, quoted passwords that contain an apostrophe, and marketplace partner keys are all masked. Plain text and code stay as they are so the A.I. can still read them.
+
+## [1.134.0] - 2026-12-13
+### Fixed
+- **Customer bots keep their role from the first message.** A full-access bot no longer greets a customer as Naota when the customer only sends "Hello" or a sticker.
+- **Messenger Pages no longer go deaf after a Meta error.** The bot keeps trying until it listens, and customer messages sent meanwhile still reach the inbox.
+- **A full Claude session recovers.** "Autocompact is thrashing" no longer reaches customers, and Naota opens a new session from the saved history.
+- **A few smaller fixes.** Zalo and npm connectors clear ETARGET by themselves, the file link warning fires only for files that really are missing and speaks the interface language, and Antigravity knows which turns are the owner's.
+
+## [1.133.0] - 2026-12-13
+### Improved
+- Astra 6.3 respects the selected reasoning effort on the OpenAI API. API-equivalent estimates for Astra 6.3 and 6.2 use published prices; ChatGPT models continue to come directly from Codex for the signed-in account.
+- **Assistants only remember lessons backed by evidence.** Each lesson now states three things: the situation, what to do, and what the run just showed that supports it. A guess with no evidence is dropped and never reaches memory.
+- **A lesson that keeps proving true is not stored twice.** The same situation and action count as one lesson, whatever the evidence each time. In an assistant's memory file (workflows, background work), a lesson seen again also moves to the top with its new evidence, so newer ones do not push it out.
+### Security
+- **The admin password and Naota's tokens no longer reach outside tools.** Local MCP servers, Claude Code, Codex, Grok and Antigravity no longer see Naota's secret variables, so they cannot print them by accident while debugging. Third-party MCP servers also get no API key from the server's environment, except the keys you set for that connection.
+
 ## [1.132.0] - 2026-12-12
 ### Added
 - **Draft orders from chat.** When a customer settles an order in messages, open the chat's Info panel and tap **Make a draft order from chat**: the AI fills the recipient, phone, address, items and quantities.
