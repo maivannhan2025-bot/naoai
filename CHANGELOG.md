@@ -6,6 +6,38 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.142.0] - 2026-12-15
+### Thêm mới
+- **Khách chốt đơn là có đơn nháp chờ bạn duyệt.** Bật ở trang Chatbot, phần cài đặt của bot: "Khách chốt đơn: tự tạo đơn nháp". Khách gửi số điện thoại hoặc nói chốt, giao về... rồi ngưng nhắn vài phút thì A.I. tự điền đơn nháp trong bảng Thông tin của cuộc chat và báo bạn ở chuông.
+- Bạn vẫn soát, sửa và bấm Duyệt như trước. Không gửi gì cho khách, không ghi vào POS, không thay đơn bạn đã tự tạo hay đã duyệt. Mặc định tắt vì mỗi đơn nháp tốn một lượt model nền.
+
+## [1.141.0] - 2026-12-15
+### Sửa lỗi
+- **Skill dài không còn bị cắt mất đoạn giữa.** Với bộ não chạy bằng khoá API (OpenRouter, Anthropic API, Gemini, DeepSeek...), skill dài hơn khoảng 8.000 ký tự trước đây chỉ tới model phần đầu và phần cuối, nên các mẫu file nằm giữa (ví dụ mẫu Loop, mẫu Plugin của naota-builder) bị mất. Giờ model nhận cả skill như khi chạy bằng Claude Code.
+
+## [1.140.0] - 2026-12-15
+### Thêm mới
+- **Cập nhật Claude Code và Codex ngay trên thẻ.** Mở trang Models là Naota xem có bản mới chưa; có thì thẻ hiện nút Cập nhật. Bật Tự cập nhật thì Naota tự lên bản mới.
+### Sửa lỗi
+- **Tạo tệp hay đổi tên trùng tên không còn làm mất tệp cũ.** Naota báo tên đã có ngay trong ô đặt tên và giữ nguyên tệp cũ, cả ở trang Tệp lẫn cây ghi chú.
+### Cải thiện
+- **Codex vẫn cập nhật được khi máy không cho ghi thư mục npm chung** (VPS, Docker): Naota cài bản mới vào thư mục của người dùng.
+
+## [1.139.0] - 2026-12-15
+### Sửa lỗi
+- **Naota Gate chỉ hiện tool chung cho AI bên ngoài.** ChatGPT hay Claude nối qua Gate không còn thấy tool riêng của một tài khoản (ví dụ tool gửi tin của một nick Zalo). Tool đó vẫn tìm và chạy được qua ô tìm tool.
+### Cải thiện
+- **Bước kiểm chứng soát cả con số.** Nghiệm thu việc nền, bước kiểm của workflow và Loop dùng chung 6 tiêu chí, có soát số khớp nguồn và số khớp nhau. Chỉ đánh trượt khi chỉ ra được chỗ sai, nên việc làm đúng không bị chạy lại oan.
+### Bảo mật
+- **Tin khách không thành luật chủ.** Ở khung Bàn với Agent, luật Agent tự ghi giờ hiện thành thẻ chờ bạn bấm lưu. Tự học chỉ đọc câu bạn gõ, không đọc nhầm tin khách là lời bạn.
+- **Trợ lý chạy nền chỉ nhớ "luật" có bằng chứng.** Câu kiểu "từ giờ luôn làm X" đọc được từ tin khách, trang web hay agent khác bị bỏ nếu không nói rõ tình huống và bằng chứng. Luật bạn dặn thẳng trong chat vẫn nhớ như cũ.
+
+## [1.138.0] - 2026-12-15
+### Sửa lỗi
+- **Zalo bị đăng xuất giờ đăng nhập lại ngay trên thẻ.** Thẻ báo rõ Zalo đã đăng xuất, nút Kết nối lại mở mã QR. Quét bằng đúng nick đó là xong: bộ não, bot và lịch sử tin nhắn giữ nguyên.
+- **Đăng nhập Webcake Landing chạy được trên VPS.** Đăng nhập xong, tab hiện một trang không tải được: chép địa chỉ trang đó dán vào ô Naota mở sẵn là kết nối xong.
+- **Thông báo lỗi đăng nhập không còn nhắc nhầm Meta Ads.** Máy chủ từ chối thì Naota nói đúng lý do, kèm tên thẻ khác của cùng dịch vụ (ví dụ thẻ Webcake Landing chạy trên máy với JWT).
+
 ## [1.137.0] - 2026-12-13
 ### Thêm mới
 - **Đơn nháp đẩy thẳng sang POS.** Đơn nháp đã duyệt có nút **Đẩy sang POS** khi bạn đã nối một POS cho tạo đơn. Bạn xem trước POS sẽ nhận gì, bấm **Gửi ngay** mới ghi vào POS.

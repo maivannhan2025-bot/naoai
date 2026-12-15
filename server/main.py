@@ -94,6 +94,9 @@ import signin_loss   # a plan card that lost its sign-in moves the turn on, like
 import glitch_tokens   # junk Chinese spam tokens a model can emit are removed from bot answers
 import turn_lead_in   # a customer bot's reply leaves out the line written before a tool call
 import claude_update   # tự chạy `claude update` hằng ngày để model mới hiện ra
+import codex_update   # the same for Codex CLI, the ChatGPT plan's model list
+import npm_latest   # newest version of an npm package, for the CLI cards
+import cli_updates   # Models page: installed vs newest on npm for both, update on page open
 import sdk_update      # same daily tick: the claude-agent-sdk package moves to newer releases of its series
 import agy_update      # cùng việc đó cho Antigravity CLI: `agy update` hằng ngày
 import claude_models   # model Claude LIVE cho provider anthropic-cli (hỏi bằng API key, nếu có)
@@ -159,6 +162,7 @@ import oauth_mcp
 import system_sync   # tầng năng lực HỆ THỐNG (skill/loop mặc định) - update theo phiên bản app
 import agent_rules   # mục Luật chủ dặn / Bổ sung (tự học) + chốt chặn giữ dòng của chủ
 import lesson_format  # a NAOTA_LESSON is stored only with its situation, action and evidence
+import verify_rubric  # the six criteria every independent check of finished work applies
 import skill_router   # nguồn chân lý khám phá skill (canonical <brain>/skills) dùng chung mọi engine
 import skill_finder   # The skills that fit this turn, found by their whole text (suggestions, learning)
 import skill_usage     # telemetry: đếm skill nào THẬT SỰ được dùng qua naota_use_skill (tín hiệu DƯƠNG một chiều)
@@ -7075,13 +7079,13 @@ def claude_status(refresh: bool = False):
     return d
 
 
-async def _cap_nhat_claude(ly_do: str) -> dict:
+async def _cap_nhat_claude(ly_do: str, target: str = "") -> dict:
     """Chạy `claude update` ở worker, rồi báo model nào MỚI hiện ra nhờ bản vừa lên.
 
     Performance: `list_models` regex-scans the whole `claude` binary (about 200 MB) the first time and
     after every update. On the event loop that froze the server for 3 s (measured), so it runs in a worker thread."""
     cu = set(await asyncio.to_thread(claude_cli.list_models) or [])
-    kq = await asyncio.to_thread(claude_update.cap_nhat, ly_do)
+    kq = await asyncio.to_thread(claude_update.cap_nhat, ly_do, target)
     if kq.get("doi"):
         _PROV_MODELS_CACHE.pop("anthropic-cli", None)
         try:
@@ -7096,13 +7100,90 @@ async def _cap_nhat_claude(ly_do: str) -> dict:
     return kq
 
 
+async def _update_codex(reason: str, target: str = "") -> dict:
+    """Update Codex on a worker thread, then read the ChatGPT plan's model list again and name the models that are new.
+
+    The list is Codex's own answer (codex_models), so a Codex that moved can show models the card did not have, or a
+    list where there was none ("0 model")."""
+    before = set((_PROV_MODELS_CACHE.get("openai-oauth") or {}).get("ids") or [])
+    res = await asyncio.to_thread(codex_update.update, reason, target)
+    if res.get("changed") or (res.get("ok") and not before):
+        _PROV_MODELS_CACHE.pop("openai-oauth", None)
+        try:
+            ids = (await provider_models_index("openai-oauth", refresh=True)).get("models") or []
+        except Exception as e:  # noqa: BLE001 - the update itself still counts; the card reads the list again
+            print(f"[codex update] model list after the update: {type(e).__name__}: {e}", file=sys.stderr)
+            ids = []
+        res["new_models"] = [x for x in ids if x not in before] if before else []
+        res["models"] = len(ids)
+    print(f"[codex update] {res.get('from') or '?'} -> {res.get('to') or '?'} ({reason})"
+          + (f": {res.get('error')}" if res.get("error") else ""), file=sys.stderr)
+    return res
+
+
+# The update the Models page started by itself when it opened: one task per CLI, so a page opened twice
+# (two tabs, a refresh) does not start a second `npm install` on top of the first.
+_CLI_UPDATE_TASKS: dict = {}
+
+
+def _cli_update_running(name: str) -> bool:
+    task = _CLI_UPDATE_TASKS.get(name)
+    return bool(task and not task.done())
+
+
+def _start_cli_update(name: str, target: str) -> None:
+    if _cli_update_running(name):
+        return
+    coro = _cap_nhat_claude("page_open", target) if name == "claude" else _update_codex("page_open", target)
+    _CLI_UPDATE_TASKS[name] = asyncio.create_task(coro)
+
+
+@app.get("/cli/updates")
+async def cli_updates_status(auto: bool = Query(False), fresh: bool = Query(False)):
+    """Claude Code and Codex for the Models page: installed version, newest on npm, the switch, the last try.
+
+    `auto=1` (the page opening) also starts the update of a CLI whose switch is on when npm has a newer version
+    (cli_updates.auto_due). The answer then says `running`, and the page asks again every few seconds until it is
+    done. `fresh=1` asks npm again instead of the answer remembered for ten minutes."""
+    infos = {}
+    for name, read in (("claude", cli_updates.claude_info), ("codex", cli_updates.codex_info)):
+        try:
+            info = await asyncio.to_thread(read, fresh)
+        except Exception as e:  # noqa: BLE001 - one CLI that cannot be read does not hide the other
+            print(f"[cli updates] {name}: {type(e).__name__}: {e}", file=sys.stderr)
+            info = {"found": False}
+        if auto and not _cli_update_running(name) and cli_updates.auto_due(info, info.get("last") or {}):
+            _start_cli_update(name, info.get("latest") or "")
+        info["running"] = _cli_update_running(name)
+        infos[name] = info
+    return infos
+
+
+@app.post("/codex/update")
+async def codex_update_now():
+    """The update button on the ChatGPT card: update Codex now and read the model list again."""
+    info = await asyncio.to_thread(cli_updates.codex_info, True)
+    if not info.get("found"):
+        return {"ok": False, "error": localefmt.chu("Chưa thấy Codex CLI trên máy.",
+                                                    "Codex CLI was not found on this machine.")}
+    task = _CLI_UPDATE_TASKS.get("codex")
+    if task and not task.done():
+        return await asyncio.shield(task)   # the page-open update is already on it: its answer is this press's answer
+    return await _update_codex("manual", info.get("latest") or "")
+
+
 @app.post("/claude/update")
 async def claude_update_now():
     """Nút "Cập nhật Claude Code" trên trang Models: chạy ngay, không chờ vòng hằng ngày.
 
     2026-11-10: the same press also looks for a newer Claude Agent SDK (sdk_update.py); its result rides along under
     `sdk` and never changes whether the Claude Code update itself counts as done."""
-    kq = await _cap_nhat_claude("tay")
+    task = _CLI_UPDATE_TASKS.get("claude")
+    if task and not task.done():
+        kq = await asyncio.shield(task)   # the page-open update is already running
+    else:
+        kq = await _cap_nhat_claude("tay", await asyncio.to_thread(
+            npm_latest.latest, claude_update.NPM_PACKAGE))
     kq = dict(kq or {})
     kq["sdk"] = await _update_sdk("manual")
     return kq
@@ -7221,20 +7302,31 @@ async def _tu_cap_nhat_claude():
     # The on/off switch (settings model.claude_auto_update, env override) is read on every pass
     # below, not here: turning it off on the Models page must stop the next run without a restart,
     # and turning it back on must not need one either.
-    if deploy_info.deploy_mode() == "docker":
-        return
+    # Docker: Claude Code and the SDK come with the image, but Codex can update into ~/.local
+    # (codex_update), so the loop runs there too and skips the first two.
+    docker = deploy_info.deploy_mode() == "docker"
 
     async def _vong():
         await asyncio.sleep(120)
         while True:
             try:
-                if claude_update.bat() and claude_update.den_han() and claude_cli.find_claude_cli():
+                if not docker and claude_update.bat() and claude_update.den_han() and claude_cli.find_claude_cli():
                     await _cap_nhat_claude("tu_dong")
             except Exception as e:
                 print(f"[claude update] vòng tự cập nhật lỗi: {type(e).__name__}: {e}",
                       file=sys.stderr)
             try:
-                if sdk_update.enabled() and sdk_update.due():
+                # Codex too, on the same pass: only when npm has a newer version, else just note the look.
+                if codex_update.enabled() and codex_update.due() and claude_cli.find_codex_cli():
+                    info = await asyncio.to_thread(cli_updates.codex_info, True)
+                    if info.get("newer") and not _cli_update_running("codex"):
+                        await _update_codex("auto", info.get("latest") or "")
+                    elif info.get("latest"):
+                        codex_update.mark_checked()   # nothing newer: look again tomorrow, not every hour
+            except Exception as e:  # noqa: BLE001
+                print(f"[codex update] daily pass failed: {type(e).__name__}: {e}", file=sys.stderr)
+            try:
+                if not docker and sdk_update.enabled() and sdk_update.due():
                     await _update_sdk("auto")
             except Exception as e:  # noqa: BLE001
                 print(f"[sdk update] daily pass failed: {type(e).__name__}: {e}", file=sys.stderr)
@@ -8583,7 +8675,8 @@ async def connect_result_stats(days: int = Query(7)):
 @app.post("/connect/zalo/start")
 async def connect_zalo_start(request: Request):
     data = await request.json()
-    return zalo_login.start(label=(data.get("label") or "").strip() or None)
+    return zalo_login.start(label=(data.get("label") or "").strip() or None,
+                            conn_id=(data.get("conn_id") or "").strip() or None)
 
 
 @app.get("/connect/zalo/status")
@@ -8707,15 +8800,15 @@ async def _report_sign_in(conn_id, after):
         print(f"[oauth report] {type(e).__name__}: {e}", file=sys.stderr)
 
 
-@app.get("/connect/oauth/callback")
-async def connect_oauth_callback(state: str = Query(""), code: str = Query(""), error: str = Query(""),
-                                 error_description: str = Query("")):
+async def _finish_oauth(state, code, error="", error_description=""):
+    """Turn a provider's answer into a saved sign-in, and everything that follows it (switch on, health light, name,
+    the chat that asked). Shared by the browser callback and the pasted address of a loopback sign-in."""
     # nhà cung cấp báo lỗi ở bước xin quyền (vd invalid_scope của Higgsfield/Clerk) thì không có code; đọc lỗi thật.
     # invalid_scope có cách gỡ: oauth_mcp bỏ phạm vi bị từ chối và trả trang đăng nhập mới, chuyển thẳng sang đó.
     res = await oauth_mcp.handle_callback(state, code, error, error_description)
     mcp_hub.invalidate_cache()
     if res.get("retry_url"):
-        return RedirectResponse(url=res["retry_url"], status_code=302)
+        return res
     after = res.get("after") or {}
     if res.get("ok") and after.get("enable") and res.get("conn_id"):
         # A sign-in link sent in chat (naota_add_mcp) left the connection off until the token arrived: switch it on.
@@ -8748,6 +8841,16 @@ async def connect_oauth_callback(state: str = Query(""), code: str = Query(""), 
             print(f"[oauth label] {e}")
         if after.get("chat"):
             await _report_sign_in(res.get("conn_id"), after)
+    return res
+
+
+@app.get("/connect/oauth/callback")
+async def connect_oauth_callback(state: str = Query(""), code: str = Query(""), error: str = Query(""),
+                                 error_description: str = Query("")):
+    res = await _finish_oauth(state, code, error, error_description)
+    if res.get("retry_url"):
+        return RedirectResponse(url=res["retry_url"], status_code=302)
+    if res.get("ok"):
         html = ("<html><body style='font-family:sans-serif;background:#111;color:#eee;text-align:center;padding-top:80px'>"
                 + localefmt.chu("<h2>✓ Đã kết nối thành công</h2><p>Đóng tab này và quay lại Naota, bấm Làm mới ở trang Kết nối.</p>",
                                 "<h2>✓ Connected successfully</h2><p>Close this tab, go back to Naota and click Refresh on the Connections page.</p>")
@@ -8758,6 +8861,30 @@ async def connect_oauth_callback(state: str = Query(""), code: str = Query(""), 
                 # Lời báo có thể mang error_description do nhà cung cấp (qua URL) gửi về: escape, không chèn HTML thô.
                 + f"<p>{html_mod.escape(str(res.get('error', '')))}</p></body></html>")
     return HTMLResponse(html)
+
+
+@app.post("/connect/oauth/paste")
+async def connect_oauth_paste(request: Request):
+    """Finish a sign-in whose provider returned to the loopback address (oauth_mcp.loopback_redirect, #2289): the
+    browser shows a page that does not load, and the owner pastes its address here. Only a pending sign-in started
+    from this Naota is accepted, matched by its unguessable `state`."""
+    data = await request.json()
+    state, code, error, desc = oauth_mcp.parse_return_address(data.get("url"))
+    if not state or not (code or error):
+        return {"ok": False, "error": localefmt.chu(
+            "Địa chỉ vừa dán không có mã đăng nhập. Sao chép TOÀN BỘ địa chỉ trên thanh địa chỉ của trang bắt đầu bằng "
+            "http://127.0.0.1 (có đoạn code=... và state=...) rồi dán lại.",
+            "The pasted address holds no sign-in code. Copy the WHOLE address from the address bar of the page that "
+            "starts with http://127.0.0.1 (it has code=... and state=...) and paste it again.")}
+    if not oauth_mcp.awaits_paste(state):
+        return {"ok": False, "error": localefmt.chu(
+            "Lượt đăng nhập này không còn chờ (hết hạn sau 10 phút, đã xong, hoặc là của lần bấm khác). Bấm Đăng nhập "
+            "lại để bắt đầu lượt mới.",
+            "This sign-in is no longer waiting (it expires after 10 minutes, already finished, or belongs to another "
+            "try). Press Sign in again to start a new one.")}
+    res = await _finish_oauth(state, code, error, desc)
+    return {"ok": bool(res.get("ok")), "conn_id": res.get("conn_id") or "", "retry_url": res.get("retry_url") or "",
+            "error": str(res.get("error") or "")}
 
 
 @app.get("/settings")  # def thường, xem ghi chú ở list_agents
@@ -9104,6 +9231,8 @@ async def settings_set(section: str = Form(...), data: str = Form("{}")):
         # Daily Claude Code update switch (Models page). Same reason for its own branch as above.
         if claude_update.SETTING_KEY in patch:
             m[claude_update.SETTING_KEY] = patch[claude_update.SETTING_KEY] is True
+        if codex_update.SETTING_KEY in patch:   # the same switch on the ChatGPT card, for Codex
+            m[codex_update.SETTING_KEY] = patch[codex_update.SETTING_KEY] is True
         # Legacy trực tiếp (tương thích ngược)
         for k in ("engine", "claude_model", "openrouter_model"):
             if k in patch:
@@ -9317,7 +9446,8 @@ async def settings_set(section: str = Form(...), data: str = Form("{}")):
         return JSONResponse({"ok": False, "error": localefmt.chu("section không hợp lệ", "invalid section")}, status_code=400)
 
     cfgmod.write_settings(cfg)
-    if section == "model" and set(patch) != {claude_update.SETTING_KEY}:
+    _only_switches = bool(patch) and set(patch) <= {claude_update.SETTING_KEY, codex_update.SETTING_KEY}
+    if section == "model" and not _only_switches:
         # A saved order, a new key or a new auth mode can leave MAIN on a Claude Code that is not signed in.
         # The CLI's cached word only (the Models page asked it while drawing): a save never waits on the CLI.
         await asyncio.to_thread(_routing_main_fix)
@@ -9329,8 +9459,8 @@ async def settings_set(section: str = Form(...), data: str = Form("{}")):
         try:
             if "claude_auth" in patch:
                 connect_health.engine_reconnected("claude")
-            elif set(patch) == {claude_update.SETTING_KEY}:
-                pass   # the update switch changes no engine, so there is nothing to re-probe
+            elif _only_switches:
+                pass   # an update switch changes no engine, so there is nothing to re-probe
             else:
                 connect_health.probe_engines()
         except Exception as e:
@@ -9932,11 +10062,12 @@ def _why_no_models(provider: str, m: dict, cause: str = "") -> str:
                 "from Codex itself. Install it with `npm i -g @openai/codex` (on macOS you can use "
                 "`brew install codex`), then click again. If it is installed somewhere unusual, point "
                 "to it with the NAOTA_CODEX_BIN environment variable.")
+        # The card now has its own update button (codex_update), so the sentence points at it.
         return localefmt.chu(
-            "Có Codex CLI nhưng nó chưa trả được danh sách model. Thường là bản Codex quá "
-            "cũ (`npm i -g @openai/codex@latest`), hoặc máy chưa chạy `codex login` lần nào.",
-            "Codex CLI is present but has not returned a model list yet. Usually Codex is too "
-            "old (`npm i -g @openai/codex@latest`), or `codex login` has never been run on this machine.")
+            "Có Codex CLI nhưng nó chưa trả được danh sách model. Thường là bản Codex quá cũ: bấm "
+            "Cập nhật Codex ngay trên thẻ này.",
+            "Codex CLI is present but has not returned a model list yet. Usually Codex is too old: press "
+            "Update Codex on this card.")
     if provider == "ollama":
         return localefmt.chu("Không gọi được Ollama. Kiểm tra máy chủ Ollama còn chạy và key còn hạn.",
                              "Could not reach Ollama. Check that the Ollama server is running and the key is still valid.")
@@ -11674,6 +11805,23 @@ def _boc_bai_hoc(out):
     sach = re.sub(r"\n{3,}", "\n\n", _BAI_HOC_RE.sub("", out)).strip()
     return lesson_format.accept(l for l in raw if l), sach
 
+
+def _rules_without_owner(rules, where):
+    """`NAOTA_RULE` lines from a turn the owner did not speak in (a workflow step, a team turn that does not answer the
+    owner's message, a private chat turn with no owner message), as lessons that may be stored.
+
+    Nothing in such a turn shows the rule came from the owner: what the agent read there can be a customer's message,
+    a web page, an earlier step's output or another agent's reply, so a line in it that reads like a standing order is
+    not one. Such a rule becomes a lesson only through the same evidence check as a `NAOTA_LESSON` line
+    (lesson_format.accept); a one-sentence rule has no situation and no evidence, so it is dropped. A rule the owner
+    gives in their own message is not this path: `_ket_luot_agent` stores it under the owner rules first."""
+    kept = lesson_format.accept(r for r in rules or [] if r)
+    dropped = len([r for r in rules or [] if r]) - len(kept)
+    if dropped:
+        print(f"[agent-memory] {where}: dropped {dropped} NAOTA_RULE line(s) from a turn without the owner "
+              "(no situation and evidence)", file=sys.stderr)
+    return kept
+
 def _ghi_muc_bo_nho_agent(brain, slug, header, items, cap, key=None, refresh=False):
     """Ghi bullet vào MỘT mục của memory/agents/<slug>/MEMORY.md (agent_rules.merge_bullets).
 
@@ -12952,13 +13100,38 @@ def files_read(brain: str = Query("brain"), path: str = Query(...)):
             "editable": f.suffix.lower() in _TEXT_EXTS, "ext": f.suffix.lower()}
 
 
+def _name_taken_response():
+    """409 for a create or a rename whose target name already belongs to another file. `code` lets the dashboard tell
+    this apart from any other failure and ask for another name."""
+    return JSONResponse({"ok": False, "code": "exists", "error": localefmt.chu(
+        "Đã có tệp hoặc thư mục tên này. Hãy đặt tên khác.",
+        "A file or folder with this name already exists. Choose another name.")}, status_code=409)
+
+
 @app.post("/files/write")
-async def files_write(brain: str = Form("brain"), path: str = Form(...), content: str = Form("")):
+async def files_write(brain: str = Form("brain"), path: str = Form(...), content: str = Form(""),
+                      create: str = Form("")):
+    """Save a file. With `create=1` the call only ever makes a NEW file: an existing name is refused with 409 and
+    its content is left alone. "New file" in the dashboard used to send an empty save, which replaced the whole
+    content of a file that happened to carry the same name."""
     try:
         f = _safe_path(brain, path)
     except ValueError as e:
         return JSONResponse({"error": str(e)}, status_code=400)
     f.parent.mkdir(parents=True, exist_ok=True)
+    if create.strip().lower() in ("1", "true", "yes", "on"):
+        # Mode "x" is O_CREAT | O_EXCL: the file system picks one winner, so two requests for the same name at the
+        # same moment cannot both pass a check-then-write.
+        if f.is_dir():   # Windows reports a folder of that name as "permission denied", not as "exists"
+            return _name_taken_response()
+        try:
+            with open(f, "x", encoding="utf-8", newline="") as fh:
+                fh.write(content)
+        except FileExistsError:
+            return _name_taken_response()
+        except OSError as e:
+            return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
+        return {"ok": True}
     _atomic_write_text(f, content)
     return {"ok": True}
 
@@ -13002,9 +13175,26 @@ async def files_rename(brain: str = Form("brain"), path: str = Form(...), newnam
         return JSONResponse({"error": str(e)}, status_code=400)
     if not p.exists():
         return JSONResponse({"error": localefmt.chu("Không tìm thấy", "Not found")}, status_code=404)
-    p.rename(dst)
+    # Path.rename replaces an existing file without a word on Linux and macOS, so a rename onto a taken name
+    # destroyed that other file. The same file under a new letter case (a.md -> A.md on a
+    # case-insensitive disk) is still a plain rename.
+    if dst.exists() and not _same_file(p, dst):
+        return _name_taken_response()
+    try:
+        p.rename(dst)
+    except FileExistsError:   # Windows refuses by itself when the name got taken after the check above
+        return _name_taken_response()
+    except OSError as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
     await asyncio.to_thread(_tree_prefs_follow, brain, p, dst)
     return {"ok": True}
+
+
+def _same_file(a: Path, b: Path) -> bool:
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return False
 
 
 def _tree_prefs_follow(brain: str, old: Path, new) -> None:
@@ -15244,17 +15434,7 @@ async def _run_workflow_step(node, prompt, mk, agent_sysprompt, sink, router=Non
         v_name, v_body, v_model, v_prov = agent_sysprompt(node.verify_agent, "workflow")
         await sink({"type": "step_verify", "i": index, "node": node.id,
                     "agent": v_name, "attempt": attempt})
-        v_sys = (
-            v_body + "\n\nVAI TRÒ KIỂM CHỨNG: Bạn là người ĐÁNH GIÁ độc lập. "
-            "Mặc định GIẢ ĐỊNH kết quả dưới đây ĐANG SAI và phải tự chứng minh. "
-            "Kiểm tra thực tế (đọc file/chạy thử nếu cần), KHÔNG chỉ đọc lướt. "
-            'CHỈ trả JSON 1 dòng: {"pass":true|false,"reason":"ngắn gọn vì sao","fixes":"cần sửa gì nếu fail"}.'
-        )
-        v_prompt = (
-            f"NHIỆM VỤ GỐC:\n{prompt}\n\n"
-            f"KẾT QUẢ CẦN KIỂM CHỨNG:\n{out}\n\n"
-            "Đánh giá kết quả có ĐẠT nhiệm vụ không. Trả JSON như hướng dẫn."
-        )
+        v_sys, v_prompt = verify_rubric.step_verifier(v_body, prompt, out)   # the six criteria (verify_rubric.py)
         vcli = mk(v_sys, v_model, v_prov, **_step_reasoning_kw(agent_sysprompt, node.verify_agent))
         v_out = ""
         v_err = ""
@@ -15275,11 +15455,7 @@ async def _run_workflow_step(node, prompt, mk, agent_sysprompt, sink, router=Non
             break
         attempt += 1
         await sink({"type": "step_retry", "i": index, "node": node.id, "attempt": attempt})
-        cur_prompt = (
-            f"{prompt}\n\n# KẾT QUẢ LẦN TRƯỚC (bị kiểm chứng đánh giá CHƯA ĐẠT):\n{out[:8000]}\n\n"
-            f"# PHẢN HỒI KIỂM CHỨNG:\n- Vấn đề: {reason}\n- Cần sửa: {fixes}\n"
-            "CẢI THIỆN kết quả lần trước theo phản hồi: giữ phần đã tốt, sửa đúng chỗ bị chê. Làm cho ĐẠT."
-        )
+        cur_prompt = verify_rubric.step_retry(prompt, out, reason, fixes)
     if learn:
         out = learn(node.agent, out)   # bóc NAOTA_LESSON + ghi bộ nhớ TRƯỚC khi out chảy tiếp
     if log_run:
@@ -15530,13 +15706,13 @@ def _workflow_agent_helpers(brain, tools, mode=None):
         """Bóc NAOTA_LESSON khỏi output, ghi vào bộ nhớ agent, trả output ĐÃ SẠCH
         (marker không được chảy vào {{prev}} của bước sau hay lên UI)."""
         # NAOTA_RULE ở đây (bước workflow, việc nền) KHÔNG có chủ đang nói chuyện trực tiếp nên
-        # không đủ căn cứ là luật chủ dặn: bóc khỏi output và hạ xuống thành bài học. Đường chat
-        # với chủ (_ket_luot_agent) bóc NAOTA_RULE TRƯỚC khi gọi tới đây.
+        # không đủ căn cứ là luật chủ dặn: bóc khỏi output, chỉ giữ làm bài học khi qua cổng bằng chứng
+        # (_rules_without_owner). Đường chat với chủ (_ket_luot_agent) bóc NAOTA_RULE TRƯỚC khi gọi tới đây.
         rules, out = agent_rules.extract_rules(out or "")
         lessons, sach = _boc_bai_hoc(out or "")
-        lessons = lessons + rules
+        lessons = lessons + _rules_without_owner(rules, f"workflow {aslug}")
         if not lessons:
-            return out
+            return sach   # a lesson line the gate dropped leaves the output too, never only the stored ones
         if memory_control.learning_enabled(_brain_memory_dir(brain)):   # off = strip, do not write
             _ghi_bai_hoc(brain, aslug, lessons)
         return sach
@@ -15978,10 +16154,10 @@ def _ket_luot_agent(brain, slug, user_message, final_text, conv_sid="", react_ou
     if rules and (user_message or "").strip():
         _ghi_luat_chu(brain, slug, rules)
         rules = []
-    # Không có câu của chủ trong lượt thì NAOTA_RULE không có căn cứ: hạ xuống bài học. Added after the evidence check,
-    # as the workflow and team paths do: a rule line is not written in the lesson shape.
+    # No owner message in the turn: the NAOTA_RULE has nothing behind it, so it is kept only as a lesson that passes the
+    # evidence check, as on the workflow and team paths (_rules_without_owner).
     lessons, sach = _boc_bai_hoc(text)
-    lessons = list(lessons) + list(rules)
+    lessons = list(lessons) + _rules_without_owner(rules, f"dm {slug}")
     if lessons and not memory_control.learning_enabled(_brain_memory_dir(brain)):
         lessons = []   # learning is off for this brain; the lines are still stripped from the answer
     if lessons:
@@ -16316,17 +16492,7 @@ async def _execute_workflow_raw(brain, slug, input="", tools=None, session_id=""
             # --- KIỂM CHỨNG bằng agent KHÁC (giả định kết quả SAI) ---
             v_name, v_body, v_model, v_prov = _agent_sysprompt(verify_slug, "workflow")
             yield {"type": "step_verify", "i": i, "agent": v_name, "attempt": attempt}
-            v_sys = (
-                v_body + "\n\nVAI TRÒ KIỂM CHỨNG: Bạn là người ĐÁNH GIÁ độc lập. "
-                "Mặc định GIẢ ĐỊNH kết quả dưới đây ĐANG SAI và phải tự chứng minh. "
-                "Kiểm tra thực tế (đọc file/chạy thử nếu cần), KHÔNG chỉ đọc lướt. "
-                'CHỈ trả JSON 1 dòng: {"pass":true|false,"reason":"ngắn gọn vì sao","fixes":"cần sửa gì nếu fail"}.'
-            )
-            v_prompt = (
-                f"NHIỆM VỤ GỐC:\n{task_f}\n\n"
-                f"KẾT QUẢ CẦN KIỂM CHỨNG:\n{out}\n\n"
-                "Đánh giá kết quả có ĐẠT nhiệm vụ không. Trả JSON như hướng dẫn."
-            )
+            v_sys, v_prompt = verify_rubric.step_verifier(v_body, task_f, out)   # same text as the graph path
             vcli = _mk(v_sys, v_model, v_prov,   # agent kiểm chứng cũng dùng model của nó
                        **_step_reasoning_kw(_agent_sysprompt, verify_slug))
             v_out = ""
@@ -16346,11 +16512,7 @@ async def _execute_workflow_raw(brain, slug, input="", tools=None, session_id=""
             yield {"type": "step_retry", "i": i, "attempt": attempt}
             # Evaluator-optimizer (cookbook Anthropic): lượt sau THẤY kết quả cũ + phản hồi
             # để CẢI THIỆN tiếp, không làm lại từ đầu (làm lại mù dễ lặp đúng lỗi cũ).
-            cur_prompt = (
-                f"{task_f}\n\n# KẾT QUẢ LẦN TRƯỚC (bị kiểm chứng đánh giá CHƯA ĐẠT):\n{out[:8000]}\n\n"
-                f"# PHẢN HỒI KIỂM CHỨNG:\n- Vấn đề: {reason}\n- Cần sửa: {fixes}\n"
-                "CẢI THIỆN kết quả lần trước theo phản hồi: giữ phần đã tốt, sửa đúng chỗ bị chê. Làm cho ĐẠT."
-            )
+            cur_prompt = verify_rubric.step_retry(task_f, out, reason, fixes)
 
         # Bước hỏng thì DỪNG CẢ LẦN CHẠY ở đây: không `step_done` (bước hỏng không phải bước
         # xong), không `done` (kết quả hỏng không phải kết quả), và không đẩy `out` sang
@@ -19696,6 +19858,14 @@ async def _start_scheduler():
         customer_profile.wire(ask=_customer_profile_ask, get_bot=chatbot_store.get_bot,
                               is_notice=chatbot_runtime.engine_notice)
         customer_profile.start()
+        # 2026-12-15: a bot whose owner ticked "auto draft order" fills a draft order once a customer settles in a
+        # private chat (order_draft.py part C), and leaves one note in the bell.
+        import order_draft
+        order_draft.auto_wire(ask=_order_draft_ask, list_bots=chatbot_store.list_bots,
+                              notify=lambda text, cid: _bo_vao_hom_thu("", text, kind="system", source="chatbot",
+                                                                       label=localefmt.chu("Đơn nháp", "Draft order"),
+                                                                       dedup=f"order-draft-{cid}"))
+        order_draft.auto_start()
         # A brain that can see looks once at a customer's profile picture (the borrowed-eyes brains), and
         # the inbox's "View profile" lookup finds the picture of a chat whose channel did not give it.
         customer_avatar.wire(look=_customer_avatar_look, profile=_customer_avatar_profile,
@@ -22862,6 +23032,9 @@ async def _persist_turn(store, conv_sid, brain, user_message, final_text, turn_s
         print(f"[turn_saved] {type(_e).__name__}: {_e}", file=sys.stderr)
     user_message = chat_recall.strip_block(user_message)
     await asyncio.to_thread(store.auto_title, conv_sid, user_message)
+    # A Bàn với Agent turn: the conversation log and self-learning read this as the owner's own words, so the
+    # customer's messages in its block stay out of them (inbox_agent_chat.owner_words).
+    user_message = inbox_agent_chat.owner_words(user_message)
     log_conversation(brain, user_message, clean)
     # (spec 12.3): a memory the model wrote during this turn without a source gets one: this chat, today.
     try:
@@ -29822,8 +29995,12 @@ async def _tg_answer(text, meta=None, progress=None, channel="telegram", bot=Non
             # /chat caller is the authenticated owner, as on the dashboard, so end the turn through
             # the same handler as an agent chat there: owner rules and lessons are recorded, the run
             # is logged, and the lines are stripped before the turn is stored or returned.
-            out["text"] = _ket_luot_agent(brain, agent["slug"], text, out.get("text") or "",
-                                          conv_sid=conv_sid)
+            reply = out.get("text") or ""
+            if channel == "inbox":
+                # Bàn với Agent: the customer's messages sit in this turn next to the owner's words, so a NAOTA_RULE
+                # here is not stored as an owner rule; it becomes a rule card the owner saves or drops.
+                reply = inbox_agent_chat.rules_as_cards(reply)
+            out["text"] = _ket_luot_agent(brain, agent["slug"], text, reply, conv_sid=conv_sid)
 
         # Cùng luật với dashboard: hứa "xong em báo" mà không có việc nền nào thì nói thẳng.
         # Ở kênh này tin nhắn CHƯA gửi đi nên nối luôn vào cuối, khỏi phải bắn thêm một tin.
@@ -33850,7 +34027,7 @@ async def chatbots_create(name: str = Form(...), agent_slug: str = Form(...),
                           group_typing: str = Form(""), bell_gap_min: str = Form(""),
                           staff_contact: str = Form(""), escalate_private: str = Form(""),
                           quiet_wait_s: str = Form(""), quota_fallback: str = Form(""),
-                          reply_delay_s: str = Form("")):
+                          reply_delay_s: str = Form(""), auto_order_draft: str = Form("")):
     # Bot sống TRONG một brain: Agent nó dùng và tài liệu nó đọc là cùng một chỗ. Nhận cả hai
     # tên tham số và tự bù cho nhau, nên người gọi chỉ cần gửi một cái.
     br = (brain or agent_brain or "").strip()
@@ -33904,6 +34081,8 @@ async def chatbots_create(name: str = Form(...), agent_slug: str = Form(...),
         "reply_delay_s": reply_delay_s,
         # Out of quota: answer on the next model of the Models order: "1" / "0", blank = off.
         "quota_fallback": quota_fallback,
+        # A customer settles: fill a draft order by itself: "1" / "0", blank = off.
+        "auto_order_draft": auto_order_draft,
     })
     if err:
         return JSONResponse({"ok": False, "error": err}, status_code=400)
@@ -35764,9 +35943,14 @@ def _team_engine_for(team, agent_key, role):
             print(f"[plan accounts] team {tag}: {prov} account out of quota, running again on {nxt['id']}",
                   file=sys.stderr)
         slug = info.get("slug") or ""
-        # NAOTA_RULE trong lượt nhóm không có chủ nói trực tiếp với agent: hạ thành bài học (như bước workflow).
+        # NAOTA_RULE trong lượt nhóm không bao giờ thành luật chủ dặn: hạ thành bài học phạm vi nhóm. A reply turn answers the
+        # owner's own message in the team chat (team_runner.REPLY_ROLES), so a rule there is the owner's and is kept as
+        # before; every other team turn (a job step, a member speaking up) keeps it only through the evidence check, as
+        # a workflow step does (_rules_without_owner).
         rules, text = agent_rules.extract_rules(res["text"])
         lessons, clean = _boc_bai_hoc(text)
+        if req.get("role") not in team_runner.REPLY_ROLES:
+            rules = _rules_without_owner(rules, f"team {slug}")
         lessons = list(lessons) + list(rules)
 
         def commit():

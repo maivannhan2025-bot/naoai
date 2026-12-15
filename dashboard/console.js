@@ -691,6 +691,37 @@
     }, 120);
   });
 
+  // ---- Naming a new file or folder, renaming one ----
+  // "New file" used to send an empty save: a name already taken lost its whole content. Creating now goes through
+  // create=1, which the server refuses for a taken name, and the refusal shows under the box with the typed name kept.
+  // POST one file operation: "" when the server did it, else the sentence to show.
+  async function _fileOpError(url, fd) {
+    try {
+      const r = await fetch(url, { method: "POST", body: fd });
+      const d = await r.json().catch(() => ({}));
+      return (r.ok && !d.error) ? "" : (d.error || window.t("app.err_net"));
+    } catch (e) { return window.t("app.err_net"); }
+  }
+  // One box for the name (text-edit-dialog.js). `send(name)` resolves to "" or to the error; resolves true once done.
+  // Without that box (it failed to load) the browser prompt stands in, and an error is still said out loud.
+  async function _askFileName(o, send) {
+    const TE = window.NaotaTextEdit;
+    if (TE && TE.open) {
+      return TE.open({ title: o.title, value: o.value || "", placeholder: o.placeholder || "", saveLabel: o.saveLabel,
+                       singleLine: true, max: 200, save: (name) => send(name) });
+    }
+    const typed = (prompt(o.title, o.value || "") || "").trim();
+    if (!typed || typed === (o.value || "")) return false;
+    const error = await send(typed);
+    if (error) { alert(error); return false; }
+    return true;
+  }
+  function _newFileForm(path) {
+    const fd = new FormData();
+    fd.append("brain", fbrain()); fd.append("path", path); fd.append("content", ""); fd.append("create", "1");
+    return fd;
+  }
+
   async function renderPage(id) {
     let el = body();
     if (!el) return;
@@ -1969,9 +2000,11 @@
       openNote(rel, { name: ten, ext: duoi, type: "file" });
     }
     async function doRename(rel, oldname) {
-      const nn = prompt(window.t("cs.fm_new_name"), oldname); if (!nn || nn === oldname) return;
-      const fd = new FormData(); fd.append("brain", fbrain()); fd.append("path", rel); fd.append("newname", nn);
-      await fetch("/files/rename", { method: "POST", body: fd }); load(cur);
+      const done = await _askFileName({ title: window.t("cs.fm_rename_title"), value: oldname, saveLabel: window.t("cs.fm_rename_do") }, (nn) => {
+        const fd = new FormData(); fd.append("brain", fbrain()); fd.append("path", rel); fd.append("newname", nn);
+        return _fileOpError("/files/rename", fd);
+      });
+      if (done) load(cur);
     }
     async function doDelete(rel, name) {
       if (!confirm(window.t("cs.fm_del_confirm", { ten: name }))) return;
@@ -2000,14 +2033,17 @@
       finally { b.textContent = old; b.disabled = false; }
     };
     el.querySelector("#fmNewDir").onclick = async () => {
-      const n = prompt(window.t("cs.fm_ask_dir")); if (!n) return;
-      const fd = new FormData(); fd.append("brain", fbrain()); fd.append("path", cur); fd.append("name", n);
-      await fetch("/files/mkdir", { method: "POST", body: fd }); load(cur);
+      const done = await _askFileName({ title: window.t("cs.fm_new_dir_title"), saveLabel: window.t("cs.fm_create_do") }, (n) => {
+        const fd = new FormData(); fd.append("brain", fbrain()); fd.append("path", cur); fd.append("name", n);
+        return _fileOpError("/files/mkdir", fd);
+      });
+      if (done) load(cur);
     };
     el.querySelector("#fmNewFile").onclick = async () => {
-      const n = prompt(window.t("cs.fm_ask_file")); if (!n) return;
-      const fd = new FormData(); fd.append("brain", fbrain()); fd.append("path", (cur ? cur + "/" : "") + n); fd.append("content", "");
-      await fetch("/files/write", { method: "POST", body: fd }); load(cur);
+      const done = await _askFileName(
+        { title: window.t("cs.fm_new_file_title"), placeholder: window.t("cs.fm_new_file_ph"), saveLabel: window.t("cs.fm_create_do") },
+        (n) => _fileOpError("/files/write", _newFileForm((cur ? cur + "/" : "") + n)));
+      if (done) load(cur);
     };
     el.querySelector("#fmUpload").onchange = async (e) => {
       for (const f of e.target.files) {
@@ -4065,6 +4101,7 @@
         return `${cardOpen(p, ord)}
           ${provHead(p, on, "Device code", st, false, ord)}
           ${cliWarn("codex")}
+          ${p.cli_found === false ? "" : `<div class="prov-note" id="codexUpd" style="display:none"></div>`}
           ${on ? planAccts(p, ord) : ""}
           ${ordActs(p, ord, { add: on && ord && multiPlan.indexOf(p.id) >= 0 ? "plan" : "" })}
           <div class="prov-action" style="flex-wrap:wrap">
@@ -4597,6 +4634,7 @@
     };
     refreshClaudeCard(el);   // nạp trạng thái đăng nhập Claude Code (bất đồng bộ)
     hoiModelConNo(el, provList);   // thẻ "0 model" của provider đã kết nối: hỏi danh sách thật
+    NaotaNapCham.goi("models", () => NaotaCliUpdates.load(el, true, () => { _daHoiModel.delete("openai-oauth"); renderModelsCloudTab(el); }));
   }
 
   // Provider nào ĐÃ kết nối mà thẻ vẫn hiện "0 model" thì đi hỏi danh sách thật ngay tại đây.
@@ -5521,25 +5559,22 @@
     box("gate");
   }
 
-  // Dòng "Claude Code bản nào + nút Cập nhật". Danh sách model của gói Claude đọc từ chính
-  // binary `claude`, nên CLI cũ là model mới (Sonnet 5.5) không hiện - Claude Code không tự
-  // cập nhật khi chỉ được Naota gọi chạy ngầm. Server tự chạy `claude update` mỗi ngày; nút
-  // này là để khỏi phải chờ.
+  // Version, daily-update switch, Update button: an old `claude` lists no new models (claude_update.py).
   function veCapNhatClaude(el, d) {
     const box = el.querySelector("#cliUpd");
     if (!box) return;
-    // No CLI on this machine: a version line and an update button would describe a program
-    // that is not there (the record of the last update outlives an uninstall).
+    el._ccDraw = () => veCapNhatClaude(el, d);
+    // No CLI here: nothing to version or update (the last update's record outlives an uninstall).
     box.style.display = d.cli_missing ? "none" : "";
     if (d.cli_missing) { box.innerHTML = ""; return; }
     // Docker: the explanation folds into (i) next to the product name.
     if (d.cap_nhat_docker) { box.innerHTML = `<div>Claude Code${infoBtn()}</div>${infoBody(esc(t("models.cc_upd_docker")))}`; return; }
     const cn = d.cap_nhat || {};
-    // Daily auto-update switch (code 18). The env var
-    // NAOTA_CLAUDE_AUTO_UPDATE=0 forces it off on the server, so the switch then shows off and locked.
+    // NAOTA_CLAUDE_AUTO_UPDATE=0 on the server: the switch shows off and locked.
     const envOff = !!d.auto_update_env_off, autoOn = d.auto_update !== false && !envOff;
     const parts = [];
-    if (cn.sau) parts.push(t("models.cc_upd_ver", { v: cn.sau }));
+    const ver = ((el._cliUpd || {}).claude || {}).installed || cn.sau;
+    if (ver) parts.push(t("models.cc_upd_ver", { v: ver }));
     if (cn.ts) parts.push(t("models.cc_upd_last", { luc: new Date(cn.ts * 1000).toLocaleString(LOC(), { dateStyle: "short", timeStyle: "short" }) }));
     // The Claude Agent SDK package follows the same switch (server/sdk_update.py). The running server keeps the
     // version it started with, so a newer one on disk is announced as waiting for a restart.
@@ -5558,6 +5593,7 @@
         <button class="gcard-btn ghost" id="cliUpdBtn">${esc(t("models.cc_upd_btn"))}</button>
       </div>
       <div id="cliUpdMsg" class="prov-msg"></div>`;
+    if (globalThis.NaotaCliUpdates) NaotaCliUpdates.claude(el, box, cn);
     const btn = box.querySelector("#cliUpdBtn"), msg = box.querySelector("#cliUpdMsg");
     const sw = box.querySelector("#cliAutoUpd");
     if (sw) sw.onchange = async () => {
@@ -6083,6 +6119,12 @@
   function mHead(title) {
     return '<div class="mp-head"><div class="mp-title">' + title + '</div><button class="mp-x" data-act="close">' + X_ICON + '</button></div>';
   }
+  // #2289: the provider returns to http://127.0.0.1 only (`r.paste`); the box for that page's address loads on demand.
+  function openOauthPaste(el, r) {
+    if (!r || !r.paste) return false;
+    window.NaotaNapCham.goi("oauthpaste", () => window.NaotaOauthPaste.open(() => { if (el) renderConnect(el); }));
+    return true;
+  }
   // Shared from the start, not only once the Connections page has been opened: the brain backup box on the
   // Self-learning page (backup-link.js) opens the GitHub sign-in and its repo picker in this same dialog.
   window.NaotaConnModal = { open: connModal, head: mHead, close: closeConnModal };
@@ -6177,7 +6219,7 @@
     } catch (e) { r = null; }
     if (r && r.ok && r.url) {
       if (w) w.location = r.url; else window.open(r.url, "_blank");
-      window.addEventListener("focus", () => renderConnect(el), { once: true });
+      if (!openOauthPaste(el, r)) window.addEventListener("focus", () => renderConnect(el), { once: true });
       return;
     }
     if (w) w.close();
@@ -6192,11 +6234,14 @@
     // Kết nối TỰ THÊM không có ô key khai trong catalog để "thay key", nên kết nối lại chính là
     // mở lại form của nó ở chế độ Sửa (đổi URL, header, lệnh, env).
     if ((c.connector_id || "custom") === "custom" && c.auth !== "oauth") { closeConnModal(); return openMcpForm(el, c); }
+    // Zalo: no key to change; a new QR scan renews this connection in place (zalo_login).
+    if (con && con.auth_type === "qr" && !con.qr_login) { closeConnModal(); return openQrFlow(el, con, false, c); }
     if (ctx && con && con.auth_type === "oauth" && hasClientFields(con)) return openOauthReKey(el, c, con, ctx);
     if ((c.auth || "") === "oauth" || (con && con.auth_type === "oauth")) {
       postJson("/connect/oauth/start", { id: c.id }).then(r => {
         if (!r || r.ok === false) { alert(window.t("cs.cn_signin_fail") + " " + ((r && r.error) || window.t("cs.cn_error_low"))); return; }
         window.open(r.url, "_blank");
+        if (openOauthPaste(el, r)) return;
         // Đăng nhập xong quay lại tab này: vẽ lại để đèn và nút "Kết nối lại" cập nhật ngay.
         window.addEventListener("focus", () => renderConnect(el), { once: true });
       });
@@ -6262,6 +6307,7 @@
       go.disabled = false;
       if (!r || r.ok === false) { err.textContent = (r && r.error) || window.t("app.err_cap"); return; }
       window.open(r.url, "_blank");
+      if (openOauthPaste(el, r)) return;
       err.textContent = window.t("cs.cn_oauth_after");
       window.addEventListener("focus", () => renderConnect(el), { once: true });
     };
@@ -6475,9 +6521,11 @@
   // QR sign-in. Zalo keeps its own endpoints. A connector that declares its own sign-in command (`qr_login`,
   // e.g. the WhatsApp Store pack) goes through /connect/qr/*: its `warnings` sit behind (i) next to the short risk
   // line, and the QR button stays off until the owner ticks that they read them.
-  function openQrFlow(el, con, isFirst) {
+  // `again`: a saved Zalo connection whose session the scan renews (Reconnect).
+  function openQrFlow(el, con, isFirst, again) {
     const generic = !!con.qr_login;
     const base = generic ? "/connect/qr" : "/connect/zalo";
+    if (generic) again = null;
     const warns = generic && Array.isArray(con.warnings) ? con.warnings.filter(Boolean) : [];
     const warnList = warns.length ? '<ol class="conn-warn-list">' + warns.map(w => "<li>" + esc(w) + "</li>").join("") + "</ol>" : "";
     const warnInfo = warnList && window.NaotaInfo ? window.NaotaInfo.pair(warnList, window.t("cs.cn_qr_warnings")) : warnList;
@@ -6491,9 +6539,11 @@
       : "";
     const ack = warns.length
       ? '<label class="conn-ack"><input type="checkbox" id="qAck"> ' + esc(window.t("cs.cn_qr_ack")) + "</label>" : "";
-    const m = connModal(mHead(esc(window.t("cs.cn_connect_head")) + " " + esc((con.name || "").toUpperCase()))
+    const m = connModal(mHead(again ? esc(window.t("cs.cn_qr_relogin_head")) + " " + esc(again.label || con.name || "")
+        : esc(window.t("cs.cn_connect_head")) + " " + esc((con.name || "").toUpperCase()))
       + '<div class="conn-form">' + risk + guide
-      + '<label class="mcp-lb">' + esc(window.t("cs.cn_label_short")) + '<input class="js-input" id="qLabel"></label>'
+      + (again ? '<div class="mp-note">' + esc(window.t("cs.cn_qr_relogin_note")) + '</div>'
+        : '<label class="mcp-lb">' + esc(window.t("cs.cn_label_short")) + '<input class="js-input" id="qLabel"></label>')
       + ack
       + '<button class="mp-btn primary" id="qGo"' + (warns.length ? " disabled" : "") + '>' + esc(window.t(con.risk ? "cs.cn_qr_risk" : "cs.cn_qr_show")) + '</button>'
       + '<div id="qrZone"></div></div>'
@@ -6503,8 +6553,9 @@
     m.querySelector("#qGo").onclick = async () => {
       const err = m.querySelector("#qErr");
       err.textContent = "";
-      const label = m.querySelector("#qLabel").value.trim();
-      const r = await postJson(base + "/start", generic ? { connector_id: con.id, label } : { label });
+      const label = again ? "" : m.querySelector("#qLabel").value.trim();
+      const r = await postJson(base + "/start", generic ? { connector_id: con.id, label }
+        : (again ? { conn_id: again.id } : { label }));
       if (!r.ok) { err.textContent = r.error || window.t("app.err_cap"); return; }
       _qrCancel = () => postJson(base + "/cancel", { sid: r.sid });
       m.querySelector("#qGo").style.display = "none";
@@ -6520,14 +6571,14 @@
           zone.innerHTML = '<div class="mp-note" style="margin-top:8px">' + esc(window.t("cs.cn_qr_scanned")) + '</div>';
         } else if (st.state === "done") {
           clearInterval(_connPoll); _connPoll = null; _qrCancel = null;
-          zone.innerHTML = '<div class="conn-ok">' + CHECK_ICON + ' ' + esc(window.t("cs.cn_signed_in")) + ' <b>' + esc(st.label || con.name || "") + '</b>'
-            + (isFirst ? '<div class="conn-hint">' + esc(generic ? window.t("cs.cn_hint_qr", { name: con.name || "" }) : window.t("cs.cn_hint_zalo")) + '</div>' : "") + '</div>';
+          zone.innerHTML = '<div class="conn-ok">' + CHECK_ICON + ' ' + esc(window.t(st.renewed ? "cs.cn_renewed" : "cs.cn_signed_in")) + ' <b>' + esc(st.label || con.name || "") + '</b>'
+            + (isFirst && !st.renewed ? '<div class="conn-hint">' + esc(generic ? window.t("cs.cn_hint_qr", { name: con.name || "" }) : window.t("cs.cn_hint_zalo")) + '</div>' : "") + '</div>';
           setTimeout(() => {
             closeConnModal(); renderConnect(el);
             // the extra tools of this service (Zalo: send images, tag people, read group images)
             // live in a store pack. Offer it right away, through the pack's own consent screen, with
             // "run now" pre-set: the user just connected this very service on purpose.
-            moiGoiDiKem(el, con.companion_pack);
+            if (!st.renewed) moiGoiDiKem(el, con.companion_pack);
           }, 1800);
         } else if (st.state === "error") {
           clearInterval(_connPoll); _connPoll = null; _qrCancel = null;
@@ -6736,6 +6787,7 @@
       go.disabled = false;
       if (!r.ok) { err.textContent = r.error || window.t("app.err_cap"); return; }
       window.open(r.url, "_blank");
+      if (openOauthPaste(el, r)) return;
       err.textContent = window.t("cs.cn_oauth_after");
     };
   }
@@ -7561,6 +7613,7 @@
           return;
         }
         if (w) w.location = r.url; else window.open(r.url, "_blank");
+        if (openOauthPaste(el, r)) return;
         baoKq("tin", window.t("cs.cn_oauth_after"), "");
         // Quay lại tab này sau khi đăng nhập xong thì tự kiểm tra lại, khỏi bắt bấm Lưu lần nữa.
         window.addEventListener("focus", async () => {
@@ -10540,36 +10593,38 @@
 
   async function _vtAddFolder(rel, isDir) {
     const dir = isDir ? rel : (rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "");
-    const name = (prompt(window.t("cs.vt_new_dir")) || "").trim();
-    if (!name) return;
-    const fd = new FormData(); fd.append("brain", fbrain()); fd.append("path", dir); fd.append("name", name);
-    try {
-      const response = await fetch("/files/mkdir", { method: "POST", body: fd });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok || result.error) throw new Error(result.error || window.t("app.err_net"));
-      await _vtRevealInTree(dir ? dir + "/" + name : name, true);
-    } catch (error) { alert(error.message || window.t("app.err_net")); }
+    let name = "";
+    const done = await _askFileName({ title: window.t("cs.fm_new_dir_title"), saveLabel: window.t("cs.fm_create_do") }, (typed) => {
+      name = typed;
+      const fd = new FormData(); fd.append("brain", fbrain()); fd.append("path", dir); fd.append("name", name);
+      return _fileOpError("/files/mkdir", fd);
+    });
+    if (done) await _vtRevealInTree(dir ? dir + "/" + name : name, true);
   }
 
   async function _vtAddFile(rel, isDir) {
     // Bấm ở thư mục → tạo file BÊN TRONG; bấm ở file → tạo CÙNG thư mục (thư mục cha của file).
     const dir = isDir ? rel : (rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "");
-    let n = prompt(window.t("cs.vt_new_file"));
-    if (!n) return;
-    if (!/\.[a-z0-9]+$/i.test(n)) n += ".md";   // mặc định file markdown
-    const path = dir ? dir + "/" + n : n;
-    const fd = new FormData(); fd.append("brain", fbrain()); fd.append("path", path); fd.append("content", "");
-    try { await fetch("/files/write", { method: "POST", body: fd }); } catch (e) {}
+    let n = "", path = "";
+    const done = await _askFileName(
+      { title: window.t("cs.fm_new_file_title"), placeholder: window.t("cs.vt_new_file_ph"), saveLabel: window.t("cs.fm_create_do") },
+      (typed) => {
+        n = /\.[a-z0-9]+$/i.test(typed) ? typed : typed + ".md";   // mặc định file markdown
+        path = dir ? dir + "/" + n : n;
+        return _fileOpError("/files/write", _newFileForm(path));
+      });
+    if (!done) return;   // closed, or the name is taken: nothing was written and no other file is opened
     await _vtRebuildReExpand(dir);               // giữ thư mục đang mở + bung tới thư mục vừa tạo
     const ext = "." + n.split(".").pop().toLowerCase();
     openNote(path, { name: n, ext: ext, type: "file" });
   }
 
   async function _vtRename(rel, oldname) {
-    const nn = prompt(window.t("cs.fm_new_name"), oldname);
-    if (!nn || nn === oldname) return;
-    const fd = new FormData(); fd.append("brain", fbrain()); fd.append("path", rel); fd.append("newname", nn);
-    try { await fetch("/files/rename", { method: "POST", body: fd }); } catch (e) {}
+    const done = await _askFileName({ title: window.t("cs.fm_rename_title"), value: oldname, saveLabel: window.t("cs.fm_rename_do") }, (nn) => {
+      const fd = new FormData(); fd.append("brain", fbrain()); fd.append("path", rel); fd.append("newname", nn);
+      return _fileOpError("/files/rename", fd);
+    });
+    if (!done) return;
     await _vtReloadPins();
     await _vtRebuildReExpand(null);   // giữ nguyên các thư mục đang mở
   }
@@ -10802,8 +10857,9 @@
       if (!exists) {
         const fd = new FormData();
         fd.append("brain", fbrain()); fd.append("path", rel); fd.append("content", _vtDailyTemplate(date));
+        fd.append("create", "1");   // another tab made the note meanwhile: the server keeps it (409) and it opens below
         let ok = false;
-        try { const w = await fetch("/files/write", { method: "POST", body: fd }); ok = w.ok; } catch (e) {}
+        try { const w = await fetch("/files/write", { method: "POST", body: fd }); ok = w.ok || w.status === 409; } catch (e) {}
         if (!ok) { alert(window.t("cs.vt_daily_fail")); return; }
         _vtCache.clear(); _vtIndex = null;
         try { await _vtRebuildReExpand((_vtHome ? _vtHome + "/" : "") + folder); } catch (e) {}
@@ -10857,9 +10913,11 @@
     if (rf) rf.onclick = () => { _vtCache.clear(); _vtIndex = null; renderVaultTree(); };
     if (nf) nf.onclick = () => _vtCreateMenu(nf, _vtHome || "", true);
     if (nd) nd.onclick = async () => {
-      const n = prompt(window.t("cs.vt_new_dir")); if (!n) return;
-      const fd = new FormData(); fd.append("brain", fbrain()); fd.append("path", _vtHome || ""); fd.append("name", n);
-      await fetch("/files/mkdir", { method: "POST", body: fd }); _vtCache.clear(); renderVaultTree();
+      const done = await _askFileName({ title: window.t("cs.fm_new_dir_title"), saveLabel: window.t("cs.fm_create_do") }, (n) => {
+        const fd = new FormData(); fd.append("brain", fbrain()); fd.append("path", _vtHome || ""); fd.append("name", n);
+        return _fileOpError("/files/mkdir", fd);
+      });
+      if (done) { _vtCache.clear(); renderVaultTree(); }
     };
     // Thu gọn panel Vault như sidebar : thu → cột trái chỉ còn một nút
     // mở lại; nhớ lựa chọn qua localStorage (boot() áp lại lúc tải trang). Trạng thái chỉ
@@ -10996,7 +11054,10 @@
     if (!nn || nn === oldname) return;
     if (_neSaveFn) { try { await _neSaveFn(); } catch (e) {} }
     const fd = new FormData(); fd.append("brain", fbrain()); fd.append("path", rel); fd.append("newname", nn);
-    try { await fetch("/files/rename", { method: "POST", body: fd }); } catch (e) {}
+    // A refused rename (the name belongs to another file) stops here: going on would open that other file as if it
+    // were this one. The old name is still on the title bar, and the reason is said.
+    const renameError = await _fileOpError("/files/rename", fd);
+    if (renameError) { if (window.NaotaToast) window.NaotaToast(renameError); else alert(renameError); return; }
     await _vtRebuildReExpand(null);
     const dir = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
     const newRel = dir ? dir + "/" + nn : nn;
