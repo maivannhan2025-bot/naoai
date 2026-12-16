@@ -4,6 +4,40 @@
 
 NAOTA release history. Newest first.
 
+## [1.147.0] - 2026-12-16
+### Added
+- **One-tap morning report.** The Stats tab of the Chatbot page has a **Morning report** box. Tick it once and every morning (07:00, the time can change) Naota sends yesterday's customers, new customers, customer messages and the answers by the AI and by you, against the day before, to the bell and Telegram.
+- The report adds the customers **waiting for your answer** and the **draft orders waiting for approval**, so the first look of the day tells you what to do. It costs no model calls. Off by default; press **Send now** to see one right away.
+
+## [1.146.0] - 2026-12-16
+### Security
+- **Passwords inside links are masked.** A link like `https://name:password@host` (a proxy, a git remote, an internal server) showing up in command output, errors or logs now reads `name:***@host`.
+
+## [1.145.0] - 2026-12-16
+### Security
+- **Sign-in tokens no longer sit on disk as they are.** Naota stores only a hash, so reading the session file is not enough to sign in as you. Updating does not sign you out.
+### Fixed
+- **Seven short notices that never appeared now show**, for example when turning "auto-file chats into projects" on or off, or renaming a file to a name already taken.
+### Improved
+- **A long notice is readable on a phone:** it is as wide as its words and stays longer when the sentence is long.
+
+## [1.144.0] - 2026-12-16
+### Added
+- **Bot active hours have a Timezone box.** It follows the timezone in Settings by default. A bot selling to customers elsewhere can use their timezone, so 08:00 means 08:00 there.
+### Fixed
+- **Bots and the A.I. reply button no longer fail at once when ChatGPT is busy.** Naota retries a few times; a bot with "Model out of quota or overloaded" on moves to the next model. A bot's first reply after a restart no longer stalls the other bots.
+### Improved
+- **A.I. reply drafts faster.** The document lookup, the customer's photo and the profile-picture hint run at the same time, so a new customer no longer waits up to 12 extra seconds.
+
+## [1.143.0] - 2026-12-16
+### Added
+- **Pick a text size for the whole app: Small, Medium, Large, Extra large.** At the top of the General tab in Settings. It applies at once and each device keeps its own choice. On a computer the same spot explains zooming with Ctrl and +.
+### Fixed
+- **The empty Chatbot inbox lines up again:** the (i) icon and the button icon are no longer drawn large and faded.
+- **The "No AI model connected" banner shows its sentence at once** right after opening the app, not a technical key.
+### Improved
+- **Changing page is much faster, most of all on a phone:** the cross-fade is gone and the new page shows at once. The starfield rests while you are on another page.
+
 ## [1.142.0] - 2026-12-15
 ### Added
 - **A customer settles, a draft order waits for you.** Switch it on in the bot's settings on the Chatbot page: "Customer settles an order: draft it automatically". When a customer sends a phone number or says they settle or where to deliver, then stops typing for a few minutes, the AI fills a draft order in the chat's Info panel and tells you in the bell.

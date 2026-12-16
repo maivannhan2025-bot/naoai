@@ -6,6 +6,40 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.147.0] - 2026-12-16
+### Thêm mới
+- **Báo cáo sáng một chạm.** Trang Chatbot, tab Thống kê có ô **Báo cáo sáng**. Tick một lần là mỗi sáng (7:00, đổi giờ được) Naota gửi về chuông và Telegram số khách nhắn, khách mới, tin khách, số tin A.I. và bạn trả lời của hôm qua, so với hôm kia.
+- Báo cáo kèm số khách **đang chờ bạn trả lời** và **đơn nháp chờ duyệt**, để mở máy là biết việc đầu ngày. Không tốn lượt model nào. Mặc định tắt; bấm **Gửi thử** để xem ngay một bản.
+
+## [1.146.0] - 2026-12-16
+### Bảo mật
+- **Mật khẩu nằm trong đường link được che.** Link dạng `https://tên:mật-khẩu@máy` (proxy, kho git, máy chủ nội bộ) hiện trong kết quả lệnh, lỗi hay nhật ký giờ chỉ còn `tên:***@máy`.
+
+## [1.145.0] - 2026-12-16
+### Bảo mật
+- **Mã phiên đăng nhập không còn nằm nguyên văn trên đĩa.** Naota chỉ lưu bản băm, ai đọc được file phiên cũng không đăng nhập thành bạn được. Cập nhật không làm bạn bị đăng xuất.
+### Sửa lỗi
+- **Bảy thông báo ngắn trước đây không bao giờ hiện, giờ đã hiện**, ví dụ khi bật tắt "tự xếp chat vào dự án" hay khi đổi tên file trùng tên.
+### Cải thiện
+- **Thông báo dài đọc được trên điện thoại:** rộng theo chữ và ở lại lâu hơn khi câu dài.
+
+## [1.144.0] - 2026-12-16
+### Thêm mới
+- **Giờ trực của bot có ô Múi giờ.** Mặc định theo múi giờ trong Cài đặt. Bot bán cho khách ở nơi khác thì chọn múi giờ của khách, để 08:00 là 08:00 giờ bên đó.
+### Sửa lỗi
+- **Bot và nút A.I. trả lời không còn báo lỗi ngay khi ChatGPT quá tải.** Naota tự thử lại vài lần; bot bật "Model hết lượt hoặc quá tải" thì chuyển sang model kế tiếp. Lượt trả lời đầu sau khi khởi động không còn làm khựng các bot khác.
+### Cải thiện
+- **A.I. trả lời soạn nhanh hơn.** Tra tài liệu, xem ảnh khách gửi và đoán cách xưng hô chạy cùng lúc, khách mới không còn chờ thêm tới 12 giây.
+
+## [1.143.0] - 2026-12-16
+### Thêm mới
+- **Chọn cỡ chữ cho cả app: Nhỏ, Vừa, Lớn, Rất lớn.** Ở đầu tab Chung trong Cài đặt. Bấm là đổi ngay, mỗi máy nhớ riêng. Trên máy tính, mục này chỉ cách phóng to bằng Ctrl và dấu +.
+### Sửa lỗi
+- **Hòm thư Chatbot lúc trống không còn lệch:** biểu tượng (i) và biểu tượng trong nút không còn bị vẽ to và mờ.
+- **Dải báo "Chưa kết nối Model AI" hiện đúng câu ngay** khi vừa mở app, không còn hiện mã kỹ thuật.
+### Cải thiện
+- **Chuyển trang nhanh hơn hẳn, nhất là trên điện thoại:** bỏ hiệu ứng mờ dần, trang mới hiện ngay. Nền sao nghỉ hẳn khi bạn đang ở trang khác.
+
 ## [1.142.0] - 2026-12-15
 ### Thêm mới
 - **Khách chốt đơn là có đơn nháp chờ bạn duyệt.** Bật ở trang Chatbot, phần cài đặt của bot: "Khách chốt đơn: tự tạo đơn nháp". Khách gửi số điện thoại hoặc nói chốt, giao về... rồi ngưng nhắn vài phút thì A.I. tự điền đơn nháp trong bảng Thông tin của cuộc chat và báo bạn ở chuông.

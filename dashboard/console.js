@@ -435,7 +435,7 @@
       const resolved = TRANG_GOP[saved] || saved;
       if (resolved === "chat" || resolved === "workspace") id = resolved;
     } catch (e) {}
-    navigateTo(id, true);
+    navigateTo(id);
   }
   function navigateTo(id) {
     // Trang Chatbot là TAB của trang Hội thoại: nhớ tab rồi đi tới trang đó.
@@ -478,11 +478,12 @@
       if (id !== "home") renderPage(id);
       recomputeGraph();
     };
-    // Dính tab Trò chuyện thì bỏ View Transition: nó chụp snapshot đồ thị của home rồi
-    // cross-fade → loé orb ~1s (bitmap chụp trước cả khi ẩn graph). Swap thẳng cho sạch, tức thì.
-    const skipVT = arguments[1] === true || id === "chat" || store.active === "chat";
-    if (document.startViewTransition && !skipVT) document.startViewTransition(swap);
-    else swap();
+    // The page changes at once, with no cross-fade. A View Transition on the document made the browser
+    // restyle every element of the app twice and hold the new page back until its snapshots were taken. Measured on a
+    // simulated phone (CPU slowed 4 times, 16 page changes): 490 ms until the new page was settled with the
+    // transition, 76 ms without, and three times fewer long tasks. Making the fade shorter changed nothing (505 ms at
+    // 0.1 s): the cost is the snapshot, not the fade. tests/js/test_page_switch_instant.js keeps it out.
+    swap();
   }
 
   // `#L66`, `#L66-L75`, `#L66-75`, `#L66C3-L70C1` at the end of a file link. Not a heading anchor.
@@ -597,8 +598,7 @@
     // trúng nhầm note, và trình sửa mở ra rồi thì thanh nút tràn khỏi màn hẹp nên khó thoát.
     // Mở nhầm một note rồi mắc kẹt trong đó tệ hơn hẳn là không mở.
     if (isNarrow()) {
-      if (window.NaotaToast) window.NaotaToast(window.t("cs.note_mobile_off"));
-      else alert(window.t("cs.note_mobile_off_alert"));
+      toast(window.t("cs.note_mobile_off"));
       return;
     }
     const ceilingRel = _vtHome ? _vtHome + "/" + brainRel : brainRel;   // ghép tiền tố trần như cây
@@ -4500,7 +4500,7 @@
       mcn.disabled = false; mcn.textContent = cu;
       if (!r || !r.ok) { if (msg) msg.innerHTML = Icons.warn((r && r.error) || t("app.err_cap")); return; }
       _daHoiModel.delete("muse");
-      if (r.warn && window.NaotaToast) window.NaotaToast(r.warn);
+      if (r.warn) toast(r.warn, true);
       renderModelsCloudTab(el);
     };
     // No cached gateway view yet: ask once for a fresh one, then draw again.
@@ -4920,7 +4920,7 @@
       const name = a.label || t("models.muse_acct_n");
       const act = async (body) => {
         const r = await musePost("/provider/muse/account", Object.assign({ id: a.id }, body));
-        if ((!r || !r.ok) && window.NaotaToast) window.NaotaToast((r && r.error) || t("app.err_cap"));
+        if (!r || !r.ok) toast((r && r.error) || t("app.err_cap"), true);
         c.again();
       };
       menuSheet(b, name, [[
@@ -8680,8 +8680,12 @@
     if (isError) n.style.background = "var(--danger, #b42318)";
     n.textContent = String(text || "");
     document.body.appendChild(n);
-    _toastTimer = setTimeout(() => n.remove(), isError ? 5000 : 2500);
+    // A sentence stays long enough to be read: 60 ms a character, 9 s at most.
+    _toastTimer = setTimeout(() => n.remove(), Math.min(9000, Math.max(isError ? 5000 : 2500, n.textContent.length * 60)));
   }
+  // Files outside this one (sessions-ui.js, file-editor.js) called window.NaotaToast, which nothing had ever
+  // set, so their notices never showed. It is this toast.
+  window.NaotaToast = toast;
 
   async function saveSetting(section, dataObj) {
     const fd = new FormData();
@@ -9649,6 +9653,7 @@
       </div>`;
 
     el.innerHTML = `<div class="settings-page">
+      <div class="settings-group ts-box" data-settings-section="general" id="vpTextSizeBox"></div>
       <details class="settings-group" data-settings-section="general" open>
         <summary><span><b>${esc(t("settings.grp_system"))}</b><small>${esc(t("settings.grp_system_sub"))}</small></span><span class="settings-caret">${ic("chevron-down")}</span></summary>
         <div class="settings-group-body">
@@ -9709,6 +9714,8 @@
         </div>
       </details>
     </div>`;
+    // Text size box: drawn by text-size-box.js (lazy group "textsize"), so start-up does not carry it.
+    if (window.NaotaNapCham) window.NaotaNapCham.goi("textsize", () => window.NaotaTextSizeBox.render(el.querySelector("#vpTextSizeBox")));
     const host = el.querySelector(".cs-host");
     const qs = document.getElementById("quickSet");
     if (qs && host) host.appendChild(qs);         // nhúng bộ điều khiển cũ vào trang (giữ handler)
@@ -11057,7 +11064,7 @@
     // A refused rename (the name belongs to another file) stops here: going on would open that other file as if it
     // were this one. The old name is still on the title bar, and the reason is said.
     const renameError = await _fileOpError("/files/rename", fd);
-    if (renameError) { if (window.NaotaToast) window.NaotaToast(renameError); else alert(renameError); return; }
+    if (renameError) { toast(renameError, true); return; }
     await _vtRebuildReExpand(null);
     const dir = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
     const newRel = dir ? dir + "/" + nn : nn;
@@ -11724,6 +11731,8 @@
   // cụt, và nó còn chỉ sai chỗ ("mở terminal gõ /login") vì giờ kết nối ở trang Models.
   // Người dùng cũng không cần biết "bộ não claude" là gì: với họ chỉ có một sự thật là chưa
   // dùng được Naota, và một việc phải làm là vào Models.
+  // The dead engines of the last health answer, kept so the banner can be redrawn without asking the server again.
+  let _engineDead = [];
   async function refreshEngineBanner() {
     const b = document.getElementById("engineBanner");
     if (!b) return;
@@ -11733,7 +11742,17 @@
       if (!r.ok) return;   // chưa đăng nhập dashboard thì thôi, đừng nháy lỗi
       d = await r.json();
     } catch (e) { return; }
-    const dead = Object.entries(d.engines || {}).filter(([, rec]) => rec && rec.ok === false);
+    _engineDead = Object.entries(d.engines || {}).filter(([, rec]) => rec && rec.ok === false);
+    drawEngineBanner();
+  }
+
+  // Drawing is separate from fetching: the health answer often lands BEFORE the dictionary on a cold load, and the
+  // banner then showed the raw key `cs.eng_nomodel` until the next 90 second poll. The dictionary event (first load
+  // and every language change) redraws it from the kept answer.
+  function drawEngineBanner() {
+    const b = document.getElementById("engineBanner");
+    if (!b) return;
+    const dead = _engineDead;
     if (!dead.length) { b.hidden = true; return; }
     b.innerHTML = WARN_ICON + " " + esc(window.t("cs.eng_nomodel"));
     // Chi tiết kỹ thuật (engine nào, lỗi gì) chuyển vào tooltip: cần khi đi hỏi, nhưng
@@ -11743,6 +11762,7 @@
       + " " + window.t("cs.eng_gotomodels");
     b.hidden = false;
   }
+  window.addEventListener("naota:i18n", drawEngineBanner);
 
   function boot() {
     document.body.classList.add("has-rail");
