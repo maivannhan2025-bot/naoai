@@ -4,6 +4,27 @@
 
 NAOTA release history. Newest first.
 
+## [1.151.0] - 2026-12-17
+### Fixed
+- **Oversized images still get seen.** When an image pasted into the chat, or one a customer sends a bot, is bigger than the provider accepts, Naota shrinks it and sends it again to the same model, instead of wrongly saying the model cannot see images or paying another brain to look.
+
+## [1.150.0] - 2026-12-17
+### Fixed
+- **Images pasted into the chat work on an API key.** With OpenRouter, Gemini API, Anthropic API and the like, a dropped or pasted image now reaches the model running the chat. A model that takes no images says so plainly instead of guessing.
+- **The Claude Code card on Windows says when there is no long-lived token**, with an amber row next to Paste token.
+
+## [1.149.0] - 2026-12-17
+### Added
+- **Search in the connected Pages dialog.** With 5 or more Pages there is a search box: type a Page name (Vietnamese marks optional), Page ID, Instagram or bot name to filter at once.
+### Improved
+- **Each Page's actions are compact icon buttons** on one row. Connection dialogs no longer spill past a phone screen.
+
+## [1.148.0] - 2026-12-17
+### Fixed
+- **No more "Can not find script file" box every minute on Windows.** Uninstalling Naota now also removes its watchdog task; an old task is registered again at start.
+### Improved
+- **Downloading a folder shows "Zipping" with a real percentage bar.** A large folder no longer looks like a lost tap; the note leaves when the download starts.
+
 ## [1.147.0] - 2026-12-16
 ### Added
 - **One-tap morning report.** The Stats tab of the Chatbot page has a **Morning report** box. Tick it once and every morning (07:00, the time can change) Naota sends yesterday's customers, new customers, customer messages and the answers by the AI and by you, against the day before, to the bell and Telegram.

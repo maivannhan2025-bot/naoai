@@ -6,6 +6,27 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.151.0] - 2026-12-17
+### Sửa lỗi
+- **Ảnh nặng quá cũng được xem.** Ảnh dán vào chat hay ảnh khách gửi bot mà vượt cỡ nhà cung cấp cho phép thì Naota tự thu nhỏ rồi gửi lại cho đúng model đó, không còn báo nhầm "model không nhìn được ảnh" hay tốn thêm một bộ não khác xem hộ.
+
+## [1.150.0] - 2026-12-17
+### Sửa lỗi
+- **Dùng API key cũng xem được ảnh dán vào chat.** Với OpenRouter, Gemini API, Anthropic API..., ảnh kéo thả hay dán vào khung chat giờ tới thẳng model đang chạy. Model không nhận ảnh thì Naota nói rõ, không đoán.
+- **Thẻ Claude Code trên Windows báo khi chưa có token dài hạn**, bằng dòng vàng cạnh nút Dán token.
+
+## [1.149.0] - 2026-12-17
+### Thêm mới
+- **Tìm Fanpage trong hộp Fanpage đã kết nối.** Có từ 5 trang trở lên thì có ô tìm: gõ tên trang (không dấu cũng được), Page ID, Instagram hay tên bot là lọc ra ngay.
+### Cải thiện
+- **Nút trên mỗi Fanpage gọn thành biểu tượng** trên một hàng. Các hộp kết nối không còn tràn ra ngoài màn hình điện thoại.
+
+## [1.148.0] - 2026-12-17
+### Sửa lỗi
+- **Hết hộp lỗi "Can not find script file" bật lên mỗi phút trên Windows.** Gỡ Naota giờ xoá luôn tác vụ canh máy chủ; tác vụ cũ được tự đăng ký lại khi khởi động.
+### Cải thiện
+- **Tải cả thư mục có báo "Đang nén" kèm thanh phần trăm thật.** Không còn trông như bấm hụt khi thư mục lớn; dòng báo tự tắt khi file bắt đầu tải về.
+
 ## [1.147.0] - 2026-12-16
 ### Thêm mới
 - **Báo cáo sáng một chạm.** Trang Chatbot, tab Thống kê có ô **Báo cáo sáng**. Tick một lần là mỗi sáng (7:00, đổi giờ được) Naota gửi về chuông và Telegram số khách nhắn, khách mới, tin khách, số tin A.I. và bạn trả lời của hôm qua, so với hôm kia.

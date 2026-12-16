@@ -13298,10 +13298,30 @@ class _ZipTooBig(Exception):
     """Thư mục vượt trần _ZIP_MAX_* - dừng nén, báo người dùng chọn thư mục con."""
 
 
-def _zip_scan(src: Path, zf=None):
+def _zip_add(zf, p: Path, arcname: str, tick=None):
+    """zf.write(p, arcname), read in 1 MB pieces so tick(n) hears how many raw bytes went in.
+
+    The same entry zf.write makes: the file's own time and mode (ZipInfo.from_file), the archive's compression. Only
+    the copying differs, and that is what lets the dashboard show a real percentage for one big file as well."""
+    import zipfile
+    zinfo = zipfile.ZipInfo.from_file(p, arcname)
+    zinfo.compress_type = zf.compression
+    setattr(zinfo, "compress_level" if hasattr(zinfo, "compress_level") else "_compresslevel", zf.compresslevel)
+    with open(p, "rb") as fsrc, zf.open(zinfo, "w") as fdst:
+        while True:
+            buf = fsrc.read(1024 * 1024)
+            if not buf:
+                break
+            fdst.write(buf)
+            if tick is not None:
+                tick(len(buf))
+
+
+def _zip_scan(src: Path, zf=None, tick=None):
     """Duyệt src, đếm (số file, tổng byte); nếu zf khác None thì ghi luôn vào zip đó.
     Bỏ qua symlink để không đi vòng ra ngoài trần duyệt. Ném _ZipTooBig khi vượt trần.
-    Chạy trong threadpool (I/O nặng) - KHÔNG gọi thẳng trên event loop."""
+    Chạy trong threadpool (I/O nặng) - KHÔNG gọi thẳng trên event loop.
+    tick(n): called with the raw bytes of each piece written, for the progress the dashboard shows."""
     files = total = 0
     for dirpath, dirnames, filenames in os.walk(src, followlinks=False):
         dirnames[:] = [d for d in dirnames if not os.path.islink(os.path.join(dirpath, d))]
@@ -13323,17 +13343,32 @@ def _zip_scan(src: Path, zf=None):
                 raise _ZipTooBig()
             if zf is not None:
                 try:
-                    zf.write(p, (Path(src.name) / p.relative_to(src)).as_posix())
+                    _zip_add(zf, p, (Path(src.name) / p.relative_to(src)).as_posix(), tick)
                 except (OSError, ValueError):
                     continue
     return files, total
 
 
-def _zip_dir_sync(src: Path, dst: str):
-    """Nén CẢ thư mục src vào file zip dst. Trả (số file, tổng byte thô)."""
+# token -> raw bytes zipped so far, while that .zip is being built. The dashboard reads it twice a second
+# to draw a real percentage (/files/zip?progress=1). An entry lives only as long as its zipping does.
+_ZIP_DONE: dict = {}
+
+
+def _zip_dir_sync(src: Path, dst: str, token: str = ""):
+    """Nén CẢ thư mục src vào file zip dst. Trả (số file, tổng byte thô). With a token, counts the bytes in _ZIP_DONE."""
     import zipfile
+
+    def tick(n):
+        _ZIP_DONE[token] = _ZIP_DONE.get(token, 0) + n
+
     with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
-        return _zip_scan(src, zf)
+        if not token:
+            return _zip_scan(src, zf)
+        _ZIP_DONE[token] = 0
+        try:
+            return _zip_scan(src, zf, tick)
+        finally:
+            _ZIP_DONE.pop(token, None)
 
 
 def _rm_quiet(p):
@@ -13350,12 +13385,17 @@ def _zip_too_big_msg():
                          f"{_ZIP_MAX_BYTES // (1024 ** 3)}GB). Download the subfolders one by one.")
 
 
-async def zip_dir_response(brain: str, path: str, probe: bool = False):
+async def zip_dir_response(brain: str, path: str, probe: bool = False, token: str = ""):
     """Lõi thuần của /files/zip (route handler KHÔNG được gọi nhau như hàm thường, xem
     test_handler_khong_goi_truc_tiep). Trả JSON đo khi probe=True, còn lại trả file .zip.
 
     Zip dựng ra file TẠM trong threadpool (không chặn event loop) rồi gửi; file tạm xoá
-    sau khi gửi xong qua BackgroundTask."""
+    sau khi gửi xong qua BackgroundTask.
+
+    token: the whole .zip is built before the first byte goes out, and a page cannot see a download
+    start. The dashboard sends a short token and shows a "zipping" note; the .zip answers with a cookie named after
+    that token, readable by the page, and the note leaves when the cookie shows up (dashboard/folder-download.js).
+    While the .zip is built, the bytes done are counted under the same token for the note's percentage."""
     import tempfile
     from starlette.background import BackgroundTask
     from starlette.concurrency import run_in_threadpool
@@ -13374,27 +13414,38 @@ async def zip_dir_response(brain: str, path: str, probe: bool = False):
         except Exception as e:
             return JSONResponse({"error": localefmt.chu(f"Không đọc được thư mục: {e}", f"Could not read the folder: {e}")}, status_code=500)
         return {"ok": True, "files": files, "bytes": total, "name": name}
+    token = token if isinstance(token, str) and _ZIP_TOKEN_RE.fullmatch(token) else ""
     fd, tmp = tempfile.mkstemp(prefix="naota-zip-", suffix=".zip")
     os.close(fd)
     try:
-        await run_in_threadpool(_zip_dir_sync, d, tmp)
+        await run_in_threadpool(_zip_dir_sync, d, tmp, token)
     except _ZipTooBig:
         _rm_quiet(tmp)
         return JSONResponse({"error": _zip_too_big_msg()}, status_code=413)
     except Exception as e:
         _rm_quiet(tmp)
         return JSONResponse({"error": localefmt.chu(f"Nén thất bại: {e}", f"Compression failed: {e}")}, status_code=500)
-    return FileResponse(tmp, media_type="application/zip", filename=name,
+    resp = FileResponse(tmp, media_type="application/zip", filename=name,
                         background=BackgroundTask(_rm_quiet, tmp))
+    if token:
+        resp.set_cookie("jvdl_" + token, "1", max_age=60, path="/", samesite="lax")   # a marker only, no secret
+    return resp
+
+
+_ZIP_TOKEN_RE = re.compile(r"[a-z0-9]{4,16}")
 
 
 @app.get("/files/zip")
-async def files_zip(brain: str = Query("brain"), path: str = Query(""), probe: int = Query(0)):
+async def files_zip(brain: str = Query("brain"), path: str = Query(""), probe: int = Query(0), t: str = Query(""),
+                    progress: int = Query(0)):
     """Tải CẢ một thư mục về máy dưới dạng .zip (File Manager + cây file: nút ⤓).
 
     probe=1 chỉ ĐO trước (số file, dung lượng) và trả JSON - dashboard hỏi trước để báo
     lỗi tử tế / xin xác nhận khi thư mục nặng, thay vì để trình duyệt tải về một trang lỗi."""
-    return await zip_dir_response(brain, path, probe=bool(probe))
+    if isinstance(progress, int) and progress:
+        # How far the .zip of token t is: raw bytes written so far, or null when no such zipping is running.
+        return {"done": _ZIP_DONE.get(t) if isinstance(t, str) else None}
+    return await zip_dir_response(brain, path, probe=bool(probe), token=t)
 
 
 # Types a browser runs script in when opened as a page (security fix, 2026-11-05 audit). A customer can send the shop's
@@ -20697,6 +20748,8 @@ async def _windows_watchdog_catch_up():
                 done = await asyncio.to_thread(windows_watchdog.sync, True)
                 if done == "installed":
                     print("[watchdog] registered: Naota restarts itself if it dies or hangs", file=sys.stderr)
+                elif done == "repaired":
+                    print("[watchdog] task pointed at an old runner, registered again", file=sys.stderr)
         except Exception as e:  # noqa: BLE001 - best effort, see windows_watchdog.py
             print(f"[watchdog] catch-up: {type(e).__name__}: {e}", file=sys.stderr)
 
@@ -24368,9 +24421,24 @@ async def _chat_socket(ws):
                         # lỗi thô ra cho người dùng. Chỉ thử lại MỘT lần: lần hai mà vẫn
                         # vượt thì vấn đề không nằm ở kích thước ngữ cảnh nữa.
                         _limit_hit = None
-                        for _attempt in (1, 2):
+                        # An image the owner dropped or pasted rides this turn as image input, so the model
+                        # running it looks at it (as a customer bot's does). Before, the API engines only
+                        # had naota_describe_image: ChatGPT plan only, and only inside the brain, while uploads land
+                        # outside it. A model that refuses images gets the turn again without them (first try only,
+                        # and only when no tool ran, so nothing is done twice).
+                        _img_turn = False
+                        if vision_input.supported(prov):
+                            or_messages, _img_turn = vision_input.attach_upload_images(
+                                or_messages, mcp_hub._own_upload)
+                        # An image too BIG for the provider (413, "image too large") gets one smaller copy first, to the same
+                        # model; only when that fails too does the turn go on without it. That retry is the only way to a
+                        # third attempt.
+                        _img_shrunk = False
+                        for _attempt in (1, 2, 3):
                             final_text = ""
                             _limit_hit = None
+                            _img_errors, _img_tool_ran = [], False
+                            _hold_img_errors = _img_turn and (_attempt == 1 or (_attempt == 2 and _img_shrunk))
                             gen = await _api_stream_mcp(
                                 prov, api_key, api_model, or_messages, reasoning, brain=brain,
                                 force_lazy=(_phase8_plan.action == "use" or _attempt > 1),
@@ -24396,6 +24464,7 @@ async def _chat_socket(ws):
                                 elif ev["type"] == "limit_exceeded":
                                     _limit_hit = ev
                                 elif ev["type"] == "tool_call":
+                                    _img_tool_ran = True
                                     await ws.send_text(json.dumps({
                                         "type": "tool_call", "tool": ev.get("name", ""),
                                         "detail": tool_label.chi_tiet(ev), **turn_plan.fields(ev),
@@ -24415,7 +24484,10 @@ async def _chat_socket(ws):
                                             "type": "stream", "content": ev["content"], "tts": False,
                                         }))
                                 elif ev["type"] == "error":
-                                    if not _limit_hit:
+                                    if _hold_img_errors and not final_text and not _img_tool_ran:
+                                        # Maybe the model refused the image: held until the retry below decides.
+                                        _img_errors.append(ev)
+                                    elif not _limit_hit:
                                         await ws.send_text(json.dumps({
                                             "type": "error", "content": ev["content"],
                                         }))
@@ -24424,7 +24496,30 @@ async def _chat_socket(ws):
                                                 == aux_engine.COOLDOWN_QUOTA_S):
                                             _limit_state["quota"] = True
                                             _note_api_limit(mcfg, prov, api_key, ev["content"])
-                            if not _limit_hit or _attempt == 2:
+                            # Out of quota or the provider down says nothing about the image: no retry for those.
+                            if (_img_errors and not final_text and not _img_tool_ran and not _limit_hit
+                                    and aux_engine.cooldown_for(_img_errors[0].get("content")) not in (
+                                        aux_engine.COOLDOWN_QUOTA_S, aux_engine.COOLDOWN_DOWN_S)):
+                                _img_err = str(_img_errors[0].get('content') or '')
+                                if not _img_shrunk and vision_input.is_size_error(_img_err):
+                                    or_messages, _img_shrunk = vision_input.shrink_images(or_messages, _img_err)
+                                    if _img_shrunk:
+                                        print(f"[chat {prov}/{actual_model}] image too large, retrying it smaller: "
+                                              f"{_img_err[:200]}", file=sys.stderr)
+                                        continue
+                                print(f"[chat {prov}/{actual_model}] turn with image failed, retrying without it: "
+                                      f"{_img_err[:200]}", file=sys.stderr)
+                                or_messages = vision_input.drop_upload_images(or_messages)
+                                _img_turn = False
+                                continue
+                            for _held in _img_errors:   # not about the image after all: shown as any error is
+                                if not _limit_hit:
+                                    await ws.send_text(json.dumps({"type": "error", "content": _held["content"]}))
+                                    if (not final_text and aux_engine.cooldown_for(_held["content"])
+                                            == aux_engine.COOLDOWN_QUOTA_S):
+                                        _limit_state["quota"] = True
+                                        _note_api_limit(mcfg, prov, api_key, _held["content"])
+                            if not _limit_hit or _attempt >= 2:
                                 break
                             # Thử lại chỉ có nghĩa khi việc cần làm là CO NHỎ. Hết hạn mức
                             # theo NGÀY, hay bị chặn nhịp mà không rõ chiều nào, thì gửi lại
@@ -30337,6 +30432,20 @@ def _bot_gan_anh(messages, prov, text, images):
     return messages[:-1] + [last], bool(parts)
 
 
+def _bot_shrunk_images(gui, has_image, out, errors, prov, chat_id):
+    """The messages to send again with smaller photos, or None. Only for a turn that carried photos, got no answer, and
+    failed because the request was too BIG: that model can see photos, so borrowing another brain's eyes would cost a second
+    model and leave the owner a wrong warning that the bot's model takes no images."""
+    if out or not has_image or not errors or not vision_input.is_size_error(errors[0]):
+        return None
+    smaller, ok = vision_input.shrink_images(gui, errors[0])
+    if not ok:
+        return None
+    print(f"[bot {prov} chat {chat_id}] customer photo too large, retrying it smaller: {str(errors[0])[:200]}",
+          file=sys.stderr)
+    return smaller
+
+
 def _bot_bo_anh(messages, text):
     """Bản gửi lại khi model TỪ CHỐI ảnh (model chữ thuần trên Groq, Ollama...): bỏ ảnh, gắn nhãn thật thà."""
     import chatbot_runtime
@@ -30510,6 +30619,11 @@ async def _bot_tra_loi(text, *, sess, sysprompt, prov, api_key, api_model, reaso
     out, loi = await _bot_doc_stream(
         _api_stream(prov, api_key, api_model, gui, reasoning),
         progress=progress, runtime_trace=runtime_trace, prov=prov, api_model=api_model)
+    smaller = _bot_shrunk_images(gui, co_anh, out, loi, prov, chat_id)
+    if smaller is not None:
+        out, loi = await _bot_doc_stream(
+            _api_stream(prov, api_key, api_model, smaller, reasoning),
+            progress=progress, runtime_trace=runtime_trace, prov=prov, api_model=api_model)
     if not out and co_anh:
         # Model nhận ảnh mà trả rỗng hoặc lỗi: mượn mắt bộ não khác rồi trả lời lại. Lỗi GỐC đi vào cảnh báo, vì trước đây
         # mọi lỗi ở đây đều bị ghi chung là "từ chối ảnh" và không ai biết model thật sự nói gì.
@@ -30739,6 +30853,9 @@ async def _bot_tra_loi_co_tool(text, *, sess, sysprompt, prov, api_key, api_mode
     # Lần đầu GIỮ ẢNH cho cả đường không-tool. Trước đó vòng tool rỗng là ảnh bị đổ lỗi ngay: một bot trên gói
     # ChatGPT bị ghi "từ chối ảnh" ở những lượt mà thứ hỏng thật là vòng tool.
     out, loi, roi_tool = await _mot_lan(gui)
+    smaller = _bot_shrunk_images(gui, co_anh, out, loi, prov, chat_id)
+    if smaller is not None:
+        out, loi, roi_tool = await _mot_lan(smaller)
     if not out and co_anh:
         # Có ảnh mà vẫn rỗng cả khi bỏ tool: lỗi nằm ở ảnh. Mượn mắt bộ não khác, thử lại với ảnh đã thành chữ (không
         # ai xem hộ được thì chỉ chữ + nhãn thật thà). Mất ảnh gốc, không mất công cụ. Lỗi GỐC đi vào cảnh báo.

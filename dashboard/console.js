@@ -1514,20 +1514,9 @@
   const _dlFileUrl = (rel) => `/files/raw?brain=${encodeURIComponent(fbrain())}&path=${encodeURIComponent(rel)}&dl=1`;
   const _dlZipUrl = (rel) => `/files/zip?brain=${encodeURIComponent(fbrain())}&path=${encodeURIComponent(rel)}`;
   const _dlFile = (rel) => _dlGo(_dlFileUrl(rel));
-  // Tải CẢ thư mục: hỏi /files/zip?probe=1 để ĐO trước (số file + dung lượng) rồi mới nén.
-  // Nhờ vậy thư mục quá lớn báo được bằng lời, và thư mục nặng thì xin xác nhận trước khi chờ.
-  async function _dlFolder(rel, name) {
-    let d = {};
-    try {
-      const r = await fetch(_dlZipUrl(rel) + "&probe=1");
-      d = await r.json().catch(() => ({}));
-    } catch (e) { alert(window.t("cs.dl_read_err") + e.message); return; }
-    if (d.error) { alert(d.error); return; }
-    if (!d.files) { alert(window.t("cs.dl_empty", { ten: name })); return; }
-    const mb = (d.bytes || 0) / 1048576;
-    if (mb > 200 && !confirm(window.t("cs.dl_confirm", { ten: name, so: d.files, mb: mb.toFixed(0) }))) return;
-    _dlGo(_dlZipUrl(rel));
-  }
+  // Download a WHOLE folder as a .zip. The measuring first (/files/zip?probe=1), the note while the server zips and the
+  // wait for the download to start live in folder-download.js (lazy group "folderdl").
+  const _dlFolder = (rel, name) => _goiNhom("folderdl", () => window.NaotaFolderDownload.start({ url: _dlZipUrl(rel), name, go: _dlGo }));
 
   // ============================================
   // Trang Tệp tin (File Manager)
@@ -2026,12 +2015,7 @@
     el.querySelector("#fmUp").onclick = () => { if (upTarget !== null && upTarget !== undefined) load(upTarget); };
     el.querySelector("#fmHome").onclick = () => load(undefined);   // undefined = về brain (điểm vào mặc định)
     el.querySelector("#fmRefresh").onclick = () => load(cur);
-    el.querySelector("#fmZipCur").onclick = async (e) => {
-      const b = e.currentTarget, old = b.textContent;
-      b.textContent = window.t("cs.fm_zipping"); b.disabled = true;
-      try { await _dlFolder(cur, cur.split("/").pop() || "brain"); }
-      finally { b.textContent = old; b.disabled = false; }
-    };
+    el.querySelector("#fmZipCur").onclick = () => _dlFolder(cur, cur.split("/").pop() || "brain");
     el.querySelector("#fmNewDir").onclick = async () => {
       const done = await _askFileName({ title: window.t("cs.fm_new_dir_title"), saveLabel: window.t("cs.fm_create_do") }, (n) => {
         const fd = new FormData(); fd.append("brain", fbrain()); fd.append("path", cur); fd.append("name", n);
@@ -5680,11 +5664,14 @@
         <div id="cliTokMsg" class="prov-msg"></div>`;
     }
     if (mode === "switch") {
-      // first: signed in, no token behind it (Later on step 2): amber row, one button for the token
-      return `${first ? `<div class="prov-tok-row warn">${ic("triangle-alert")}<span>${esc(t("models.tok_backup_off"))}</span>${infoBtn()}</div>` : ""}
+      // first: signed in, no token behind it (Later on step 2): amber row, one button for the token.
+      // Same row where the card cannot make the token itself (Windows): the card showed only "Paste token",
+      // so a machine running on the sign-in alone, with no one-year date anywhere, looked like nothing was missing.
+      const noBackup = first || !auto;
+      return `${noBackup ? `<div class="prov-tok-row warn">${ic("triangle-alert")}<span>${esc(t("models.tok_backup_off"))}</span>${infoBtn()}</div>` : ""}
         <div class="prov-action">
           ${auto ? `<button class="gcard-btn${first ? "" : " ghost"}" type="button" data-tok-get="1">${esc(t(first ? "models.tok_backup_btn" : "models.tok_switch"))}</button>` : pasteBtn}
-          ${first ? pasteBtn : infoBtn()}${disc}
+          ${first ? pasteBtn : noBackup ? "" : infoBtn()}${disc}
         </div>
         ${help}
         ${paste}
@@ -6105,7 +6092,8 @@
     // nhét max-width nội tuyến đè lên: style nội tuyến thắng cả media query, và hộp sẽ kẹt ở
     // bề ngang máy tính ngay trên màn hình điện thoại.
     m.innerHTML = '<div class="mp-box' + (pkm ? " pkm" : "")
-      + (pkm ? '"' : '" style="max-width:' + (maxw || 520) + 'px"') + '>'
+      // min() with 94vw: a plain inline max-width replaced the stylesheet's 94vw, so on a phone the box grew past the screen.
+      + (pkm ? '"' : '" style="max-width:min(' + (maxw || 520) + 'px, 94vw)"') + '>'
       + (pkm ? '<div class="pkm-nam"></div>' : "") + html + '</div>';
     m.querySelectorAll('[data-act="close"]').forEach(b => b.onclick = closeConnModal);
     // Bấm ra NGOÀI hộp là đóng - nhưng CHỈ ở biến thể pkm. Đóng luôn an toàn về mặt hậu quả
