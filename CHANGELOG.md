@@ -6,6 +6,38 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.157.0] - 2026-12-18
+### Thêm mới
+- **Báo cáo sáng gửi được về Zalo của bạn.** Ở tab Thống kê trang Chatbot, khi đã bật Báo cáo sáng, tick thêm ô "Gửi cả về Zalo" là mỗi sáng báo cáo tới Zalo qua bot Zalo của bạn (trang Kênh), cùng lúc với chuông và Telegram.
+- Ô này tắt sẵn. Bot Zalo chưa bật, hoặc danh sách người được phép có nhiều hơn một người, thì Naota nói rõ lý do và không gửi cho ai khác.
+
+## [1.156.0] - 2026-12-18
+### Sửa lỗi
+- **Bot không còn tốn thêm một lượt vô ích khi chạm hạn mức token mỗi phút.** Trước đây lỗi "quá hạn mức" của Groq hay lỗi "quá dài" bị hiểu nhầm là ảnh khách gửi quá nặng, Naota thu nhỏ ảnh rồi gửi lại ngay và lại dính đúng lỗi đó.
+- Ảnh thật sự quá nặng thì vẫn được thu nhỏ và gửi lại như bản 1.151.0.
+
+## [1.155.0] - 2026-12-18
+### Thêm mới
+- **Naota tự dọn nhật ký phiên Codex cũ.** Mỗi ngày một lần, nhật ký không dùng quá 7 ngày bị xoá, mỗi tài khoản ChatGPT giữ dưới 3 GB. Máy chủ không còn đầy ổ vì thư mục Codex phình lên hàng chục GB.
+- **Chat cũ vẫn dùng tiếp được**, Naota tự nạp lại từ lịch sử của mình. Thống kê token được cập nhật trước mỗi lần dọn nên không mất số liệu.
+- Muốn tắt thì đặt `NAOTA_CODEX_LOG_CLEANUP=0`.
+
+## [1.154.0] - 2026-12-18
+### Cải thiện
+- **Trang Công việc mở nhanh dù đã có rất nhiều việc cũ.** Thử với 200.000 việc: mở bảng từ gần 2 giây còn dưới 0,1 giây. Tốc độ không còn phụ thuộc số việc đã lưu.
+- **Thống kê việc và số việc trên thẻ từng trợ lý tải nhanh hơn nhiều lần** khi có nhiều nhóm và nhiều lịch sử.
+- **Tìm trong chat nhóm nhanh hơn khoảng 10 lần** ở nhóm có nhiều tin. Hàng đợi và chi tiết việc của nhóm cũng mở nhanh hơn.
+- File `Naota/kanban.json` luôn giữ các việc đang làm, kể cả khi bảng có hơn 5.000 việc.
+
+## [1.153.0] - 2026-12-18
+### Bảo mật
+- **Bot trả lời khách chạy trên Antigravity CLI giờ chỉ có đúng quyền của bot.** Trước đây CLI này nạp cả cấu hình dùng chung của máy, khách lạ có thể chạm tới công cụ của chủ. Nay bot vẫn giữ model bạn chọn, nhưng chỉ thấy công cụ của chính nó; công cụ đọc file và chạy lệnh riêng của CLI bị chặn. Model cố với tới thì lượt bị cắt trước khi khách nhận được gì, rồi hỏi lại một lần.
+- Bot cần bản `agy` có lệnh `acp`; thiếu thì thẻ bot nói rõ cần cập nhật. Bot Toàn quyền chạy như cũ.
+
+### Sửa lỗi
+- **Bot Zalo nhận ra mình bị tag ngay cả sau khi khởi động lại**, không còn im khi khách tag bot trong nhóm.
+- Lượt Antigravity không có câu trả lời giờ báo đúng nguyên nhân, không bảo nâng cấp CLI nữa.
+
 ## [1.152.0] - 2026-12-17
 ### Thêm mới
 - **Báo cáo sáng kèm số bán từ POS.** Ở ô Báo cáo sáng (tab Thống kê trang Chatbot) có thêm ô **Kèm số bán POS**, tắt sẵn. Tick vào thì mỗi sáng báo cáo có số đơn và doanh thu hôm qua so với hôm kia, đọc từ POS đã nối vào bộ não chính.

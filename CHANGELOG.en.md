@@ -4,6 +4,38 @@
 
 NAOTA release history. Newest first.
 
+## [1.157.0] - 2026-12-18
+### Added
+- **The morning report can go to your Zalo.** On the Stats tab of the Chatbot page, once the morning report is on, tick "Also send to Zalo" and every morning the report reaches your Zalo through your Zalo bot (Channels page), together with the bell and Telegram.
+- The box is off by default. When the Zalo bot is off, or its allow list holds more than one person, Naota says why and sends to nobody else.
+
+## [1.156.0] - 2026-12-18
+### Fixed
+- **Bots no longer waste a request when they hit a tokens-per-minute limit.** A Groq rate-limit error or a "too long" error used to be taken for a customer photo that was too heavy, so Naota shrank the photo, sent it again at once and hit the same error.
+- A photo that really is too heavy is still shrunk and sent again, as in 1.151.0.
+
+## [1.155.0] - 2026-12-18
+### Added
+- **Naota cleans up old Codex session logs.** Once a day, logs unused for 7 days are deleted and each ChatGPT account stays under 3 GB. The server disk no longer fills up with tens of GB of Codex logs.
+- **Old chats still carry on**: Naota re-seeds them from its own history. Token statistics are refreshed before each cleanup, so no figures are lost.
+- To turn it off, set `NAOTA_CODEX_LOG_CLEANUP=0`.
+
+## [1.154.0] - 2026-12-18
+### Improved
+- **The Work page opens fast however many old jobs there are.** Tested with 200,000 jobs: opening the board went from about 2 seconds to under 0.1. Speed no longer depends on the number of stored jobs.
+- **Task stats and the job counts on each assistant's card load many times faster** with many teams and a long history.
+- **Search in a team chat is about 10 times faster** in a busy team. A team's queue and job detail open faster too.
+- The file `Naota/kanban.json` always keeps the work in hand, even on a board with more than 5,000 jobs.
+
+## [1.153.0] - 2026-12-18
+### Security
+- **Customer bots on Antigravity CLI now get only the bot's own rights.** This CLI used to load the machine's shared config, so a stranger could reach the owner's tools. A bot now keeps the model you picked but sees only its own tools; the CLI's own file and terminal tools are refused. If the model still reaches for one, the turn is cut before the customer gets anything and asked again once.
+- Bots need an `agy` with the `acp` command; without it the bot card says to update. Full-access bots run as before.
+
+### Fixed
+- **Zalo bots recognise their own tag after a restart**, instead of staying silent when tagged in a group.
+- An empty Antigravity turn now names the right cause instead of asking to upgrade the CLI.
+
 ## [1.152.0] - 2026-12-17
 ### Added
 - **The morning report can add your POS sales.** The Morning report box (Stats tab of the Chatbot page) has a new **With POS sales** box, off by default. Ticked, each morning's report adds yesterday's orders and revenue against the day before, read from the POS connected to the main brain.
