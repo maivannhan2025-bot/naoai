@@ -566,13 +566,13 @@ check('có bot thì rẽ sang đường riêng', 'return await _bot_tra_loi(' in
 check('trang Chatbot lọc bot theo brain', 'def chatbots_list(brain: str = "")' in _SRC)
 check(
     'bỏ trống brain thì trả tất cả (bộ giám sát cần thấy hết)',
-    'if loc and not brain_ident.same_brain(b.get("brain"), loc):' in _SRC,
+    'if only_brain and not brain_ident.same_brain(record.get("brain"), only_brain):' in _SRC,
 )
 check(
-    'tạo bot: hai trường brain tự bù cho nhau', 'br = (brain or agent_brain or "").strip()' in _SRC
+    'tạo bot: hai trường brain tự bù cho nhau', 'home = (brain or agent_brain or "").strip()' in _SRC
 )
 check(
-    'sửa bot: hai trường brain luôn bằng nhau', 'form["brain"] = form["agent_brain"] = br' in _SRC
+    'sửa bot: hai trường brain luôn bằng nhau', 'form["brain"] = home\n        form["agent_brain"] = home' in _SRC
 )
 check(
     'bot dùng prompt riêng chứ không phải build_system_prompt',
@@ -584,11 +584,11 @@ check(
 )
 check(
     'danh sách bot kèm hàng đợi nhóm chờ duyệt',
-    'b["nhom_cho"] = chatbot_runtime.nhom_cho(b["id"])' in _SRC,
+    'card["nhom_cho"] = chatbot_runtime.nhom_cho(bot_id)' in _SRC,
 )
 check(
     'khai được nhóm ngay lúc TẠO bot, không chỉ lúc sửa',
-    '"groups": groups, "reply_when": reply_when,' in _SRC,
+    '"groups": groups,\n        "reply_when": reply_when,' in _SRC,
 )
 check('xoá bot thì dọn luôn vết trong RAM', 'chatbot_runtime.quen_bot(bot_id)' in _SRC)
 
@@ -615,7 +615,7 @@ check(
 )
 check(
     'bộ giám sát nối chốt chặn vào poller của bot',
-    'precheck_fn=_gan_tai_khoan(_make_precheck_fn(bot_id)'
+    "'precheck_fn': _gan_tai_khoan(_make_precheck_fn(bot_id)"
     in (SERVER / 'chatbot_runtime.py').read_text(encoding='utf-8'),
 )
 check(
@@ -648,15 +648,15 @@ check(
     'if not self.bot_id and time.monotonic() - self._lan_hoi_danh_tinh > 60' in _TG,
 )
 _RT = (SERVER / 'chatbot_runtime.py').read_text(encoding='utf-8')
-check('trạng thái phơi lý do mất danh tính ra giao diện', '"loi_danh_tinh"' in _RT)
+check('trạng thái phơi lý do mất danh tính ra giao diện', "'loi_danh_tinh'" in _RT)
 check(
     "'đã hỏi được Telegram' đo bằng danh tính, không bằng trạng thái poll",
-    '"da_hoi_telegram": bool(getattr(tb, "bot_id", 0))' in _RT,
+    "'da_hoi_telegram': bool(getattr(tb, 'bot_id', 0))" in _RT,
 )
 check(
     'lệnh nhận được meta để chẩn đoán đúng nhóm đang đứng',
     'res = await self.command_fn(cmd, arg, chat, meta)' in _GW
-    and 'async def _cmd(cmd, arg, chat, meta=None)' in _RT,
+    and 'async def _cmd(cmd: str, arg: str, chat: Any, meta: Optional[TurnMeta] = None)' in _RT,
 )
 
 # ---- The bot's name when its partner changes ------------------------------------------------------------

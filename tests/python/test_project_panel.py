@@ -224,7 +224,7 @@ _main = (SERVER / 'main.py').read_text(encoding='utf-8')
 _add_route = _main.split('def projects_add_file', 1)[1].split('\n@app.', 1)[0]
 check(
     'CANARY: the add-file route takes the brain from the PROJECT, not from the client',
-    'p.get("brain")' in _add_route and 'brain: str = Form' not in _add_route,
+    'project.get("brain")' in _add_route and 'brain: str = Form' not in _add_route,
     _add_route[:200],
 )
 # 2026-11-12: the fence moved one call down. The three add routes (project, chat, agent) share `_asset_target`, which
@@ -241,10 +241,10 @@ check(
 # attachments/ is pruned by media_gc by age (30 days by default) and by a size cap. A project's
 # documents are attached for long-term use, so they must go to Sources.
 _ui = (ROOT / 'dashboard' / 'sessions-ui.js').read_text(encoding='utf-8')
-_upload_fn = _ui.split('async function taiLenMot', 1)[1].split('\n  async function', 1)[0]
+_upload_fn = _ui.split('async function uploadOne', 1)[1].split('\n\tasync function', 1)[0]
 check(
     'CANARY: project files upload into sources, NOT attachments',
-    '"folder", "sources"' in _upload_fn and 'attachments' not in _upload_fn,
+    "'folder', 'sources'" in _upload_fn and 'attachments' not in _upload_fn,
     _upload_fn[:300],
 )
 # The SERVER finds the real folder name: a brain may call it "01 - Sources", and the browse
@@ -252,7 +252,7 @@ check(
 # second folder and the file goes astray.
 check(
     'CANARY: the frontend does not guess the folder name, it uses the path the server returns',
-    'up.path' in _upload_fn and 'homeCuaBrain' not in _ui,
+    'uploaded.path' in _upload_fn and 'homeCuaBrain' not in _ui,
     _upload_fn[:300],
 )
 _up = _main.split('async def files_upload', 1)[1].split('\n@app.', 1)[0]
@@ -286,7 +286,12 @@ check(
 )
 
 _link = _main.split('def projects_add_link', 1)[1].split('\n@app.', 1)[0]
-check('CANARY: links accept only http/https', '^https?://' in _link, _link[:200])
+_url_fence = _main.split('def _http_url_refusal', 1)[1].split('\n\n\n', 1)[0]
+check(
+    'CANARY: links accept only http/https',
+    '_http_url_refusal(clean)' in _link and '^https?://' in _url_fence,
+    _link[:200],
+)
 
 # ── One real upload, not just source inspection ──────────────────────────────────────────
 # Inspecting strings only proves the code SAYS the right thing; it does not prove the file

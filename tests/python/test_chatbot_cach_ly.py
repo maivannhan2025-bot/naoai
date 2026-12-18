@@ -270,7 +270,7 @@ check(
 )
 check(
     'LỚP 2: chặn thẳng nhóm tool native (và Skill)',
-    'cli.disallowed_tools = (list(BOT_CAM_NATIVE) + ["Skill", "SlashCommand"]' in _ham_sub,
+    'cli.disallowed_tools = [*BOT_CAM_NATIVE, "Skill", "SlashCommand", *owner_only]' in _ham_sub,
 )
 for _t in (
     '"Bash"',
@@ -289,7 +289,7 @@ for _t in (
     )
 check(
     'LỚP 3: config hub mang brain CỦA BOT, nên tool file bị _safe_path khoá đúng brain đó',
-    'mcp_hub.claude_config_path(mode, vault_root=vault, bot=True)' in _ham_sub,
+    'mcp_hub.claude_config_path(mode, vault_root=bot_vault, bot=True)' in _ham_sub,
 )
 check(
     'LỚP 5: config hub đánh dấu là bot, và tool chỉ-của-chủ bị chặn thêm ở disallowed_tools',
@@ -322,7 +322,8 @@ check(
 _as = _SRC[_SRC.index('def _api_stream(prov, key, model') : _SRC.index('async def _api_stream_mcp')]
 for pid in [d['id'] for d in main.PROVIDER_DEFS]:
     check(
-        f"_api_stream phục vụ được '{pid}'", f'prov == "{pid}"' in _as or pid == 'anthropic-api'
+        f"_api_stream phục vụ được '{pid}'",
+        f'prov == "{pid}"' in _as or f'"{pid}": "' in _as or pid == 'anthropic-api',
     )  # anthropic-api là nhánh mặc định
 check('gói ChatGPT dùng token OAuth, không cần API key', 'openai_oauth.valid_creds()' in _as)
 # Gói Claude Code cũng không cần API key, nhưng KHÔNG phải bằng cách mượn token đăng nhập nữa:
@@ -476,7 +477,7 @@ import context_runtime  # noqa: E402
 
 check(
     "'bot' là một đường hợp lệ, không rơi về legacy",
-    '"workflow", "sources", "bot"' in (SERVER / 'context_runtime.py').read_text(encoding='utf-8'),
+    "'workflow', 'sources', 'bot'" in (SERVER / 'context_runtime.py').read_text(encoding='utf-8'),
 )
 check(
     'lượt bot tự ghim đường của nó',
@@ -485,12 +486,12 @@ check(
 )
 # Bảng nhãn đường giờ chỉ còn MỘT bản, nằm ở khung chat (app.js): trang Tiết kiệm gộp vào
 # Mức dùng và mang theo bản sao thứ hai của bảng này.
-# Nhãn đã vào từ điển i18n: bảng CTX_PATH_LABEL nay giữ KHOÁ, window.t() giải nghĩa
+# Nhãn đã vào từ điển i18n: bảng CONTEXT_PATH_LABELS nay giữ KHOÁ, window.t() giải nghĩa
 # lúc vẽ. Kiểm hai vế để không hở: app.js trỏ đường bot vào đúng khoá, và khoá mang đúng chữ.
 _VI = json.loads((ROOT / 'dashboard' / 'i18n' / 'vi.json').read_text(encoding='utf-8'))
 check(
     'giao diện có nhãn tiếng Việt cho đường bot',
-    'bot: "app.ctx_bot"' in (ROOT / 'dashboard' / 'app.js').read_text(encoding='utf-8')
+    "bot: 'app.ctx_bot'" in (ROOT / 'dashboard' / 'app.js').read_text(encoding='utf-8')
     and _VI.get('app.ctx_bot') == 'Bot chuyên trách',
 )
 

@@ -236,12 +236,12 @@ if (boot) {
 check(
   'mobile-chat.js accepts the chosen scale as the resting one',
   /NaotaTextSize\.scale\(\)/.test(MC) &&
-    /Math\.abs\(sc - coChu\) < 0\.01/.test(MC) &&
-    /Math\.abs\(sc - 1\) < 0\.01/.test(MC),
+    /Math\.abs\(zoom - chosenScale\) < 0\.01/.test(MC) &&
+    /Math\.abs\(zoom - 1\) < 0\.01/.test(MC),
 );
 check(
   'it no longer requires the scale to be exactly 1',
-  !/Math\.abs\(\(vv\.scale \|\| 1\) - 1\) < 0\.01 && vv\.height/.test(MC),
+  !/Math\.abs\(\(viewport\.scale \|\| 1\) - 1\) < 0\.01 && viewport\.height/.test(MC),
 );
 
 // ---- The box in Settings ----
@@ -261,7 +261,7 @@ check(
     VI['settings.textsize.xl'] === 'Rất lớn',
 );
 const iBox = CON.indexOf('id="vpTextSizeBox"'),
-  iSys = CON.indexOf('t("settings.grp_system")');
+  iSys = CON.search(/t\(['"]settings\.grp_system['"]\)/);
 check(
   'the box is the first thing on the General tab, above the System group',
   iBox !== -1 &&
@@ -273,7 +273,7 @@ check(
 );
 check(
   'the Settings page draws it through the lazy group, so start-up does not carry the box',
-  /NaotaNapCham\.goi\("textsize", \(\) => window\.NaotaTextSizeBox\.render\(el\.querySelector\("#vpTextSizeBox"\)\)\)/.test(
+  /NaotaNapCham\.goi\(['"]textsize['"], \(\) =>\s*window\.NaotaTextSizeBox\.render\(node\.querySelector\(['"]#vpTextSizeBox['"]\)\),?\s*\)/.test(
     CON,
   ) &&
     /"textsize": \[\s*"\/static\/text-size-box\.js\?v=\d+"\s*\]/.test(HTML) &&

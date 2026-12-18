@@ -90,11 +90,11 @@ check('phiên rỗng thì không nổ', store.pop_last_message('khong-co-phien-n
 MAIN = (SERVER / 'main.py').read_text(encoding='utf-8')
 # Bẫy đã cắn hai lần (locale, Voice V2): POST /settings dùng allowlist TỪNG KEY, thêm ô mới
 # mà quên nhánh này thì nút báo "Đã lưu" nhưng F5 là mất sạch.
-check('POST /settings nhận ô loc_tap_am', '"loc_tap_am" in patch' in MAIN)
-check('settings accepts focus_mode', '"focus_mode" in patch' in MAIN)
+check('POST /settings nhận ô loc_tap_am', 'for switch in ("live_proactive", "loc_tap_am", "focus_mode"):' in MAIN)
+check('settings accepts focus_mode', 'for switch in ("live_proactive", "loc_tap_am", "focus_mode"):' in MAIN)
 check(
     'focus defaults on independently of retired text filtering',
-    'focus_mode=v.get("focus_mode") is not False' in MAIN,
+    'focus_mode=voice_cfg.get("focus_mode") is not False' in MAIN,
 )
 # Deletion prohibition is exercised against production handler/SQLite in test_voice_turn_integrity.
 check('guard sent on every turn', 'voice_brain.GHI_CHU_TAT_LOC' in MAIN)
@@ -104,13 +104,13 @@ VOICE_JS = (ROOT / 'dashboard' / 'voice.js').read_text(encoding='utf-8')
 check('voice.js có trần cho một lượt', 'TRAN_LUOT_MS' in VOICE_JS)
 check(
     'quá trần thì chốt ngay, không hẹn tiếp',
-    'if (Date.now() - this._batDauLuot >= NaotaVoice.TRAN_LUOT_MS) { this.stopListening(); return; }'
+    'if (Date.now() - this._batDauLuot >= NaotaVoice.TRAN_LUOT_MS) return this.stopListening();'
     in VOICE_JS,
 )
 APP_JS = (ROOT / 'dashboard' / 'app.js').read_text(encoding='utf-8')
 # Bubble removal and stale raw-text guards are exercised by test_voice_app_session.js.
 check(
-    'app.js để lại dòng ghi chú thoáng qua', 'ghiChuThoang(window.t("app.tap_am_bo_qua"))' in APP_JS
+    'app.js để lại dòng ghi chú thoáng qua', "flashNote(window.t('app.tap_am_bo_qua'))" in APP_JS
 )
 CONSOLE_JS = (ROOT / 'dashboard' / 'console.js').read_text(encoding='utf-8')
 INDEX_HTML = (ROOT / 'dashboard' / 'index.html').read_text(encoding='utf-8')

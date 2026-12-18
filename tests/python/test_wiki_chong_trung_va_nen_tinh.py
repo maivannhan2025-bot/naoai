@@ -196,7 +196,7 @@ check(
     'cổng chặn theo ĐƯỜNG DẪN /static/, không theo content-type',
     'scope.get("path", "").startswith("/static/")' in _src_main,
 )
-check('chú thích ghi lại số đo SSE để người sau không gỡ nhầm', 'CẢ NĂM chunk cùng về' in _src_main)
+check('chú thích ghi lại số đo SSE để người sau không gỡ nhầm', 'all five chunks arrive together' in _src_main)
 
 # Kiểm THẬT hành vi định tuyến của middleware, không chỉ đọc chữ.
 import asyncio  # noqa: E402
@@ -244,7 +244,7 @@ check('websocket đi thẳng, không đụng nén', dau['thang'])
 # Bump VERSION mà đổi khoá cả 42 file là bắt tải lại 1,6 MB cho một sửa đổi một dòng.
 check(
     'root() đóng dấu ?v= bằng vân tay từng file, không bằng số phiên bản chung',
-    'fps.get(m.group(2)) or ver' in _src_main,
+    'fps.get(hit.group(2)) or ver' in _src_main,
     '',
 )
 check('vẫn rơi về số phiên bản khi không băm được file', 'or ver' in _src_main)
@@ -264,35 +264,43 @@ _src_cli = (SERVER / 'claude_cli.py').read_text(encoding='utf-8')
 # Nhánh except cũ trả bản nhớ cũ nhưng không dời mốc, nên claude hỏng = mỗi lượt mở trang
 # Models lại đẻ tiến trình và chờ đủ timeout, lặp mãi.
 check('có cache ÂM cho ca hỏi hỏng', '_AUTH_LOI' in _src_cli and '_AUTH_TTL_LOI' in _src_cli)
-check('nhánh except ghi mốc lỗi', '_AUTH_LOI["ts"] = now' in _src_cli)
+check('nhánh except ghi mốc lỗi', "_AUTH_LOI['ts'] = now" in _src_cli)
 check(
     'đường vẽ trang có timeout ngắn hơn nút Kiểm tra lại',
     'timeout=25 if bo_qua_cache else 8' in _src_cli,
 )
 # Vừa đăng nhập xong mà cổng nghỉ-vì-lỗi còn hiệu lực là thẻ bày trạng thái cũ thêm 30 giây,
 # đúng lúc người dùng đang nhìn xem đăng nhập có ăn không.
-check('quên cache thì quên CẢ cache âm', '_AUTH_LOI["ts"] = 0.0' in _src_cli)
+check('quên cache thì quên CẢ cache âm', "_AUTH_LOI['ts'] = 0.0" in _src_cli)
 
 # ============================================================
 # 7. (B) Trang Models không chặn màn hình
 # ============================================================
 _con = (ROOT / 'dashboard' / 'console.js').read_text(encoding='utf-8')
 _cloud = _con[_con.index('async function renderModelsCloudTab') :]
-_cloud = _cloud[: _cloud.index('\n  async function', 10)]
+_cloud = _cloud[: _cloud.index('\n\tasync function', 10)]
 # Vẫn hỏi /claude/status (thứ tự thẻ cần nó - xem test_prov_order), nhưng phải CÓ TRẦN CHỜ.
 # Bản cũ gọi trần trụi: `claude` treo là màn hình kẹt vĩnh viễn, vì fetch treo không reject
 # nên `catch` không cứu được. freshSettings ngay trên đã có AbortController từ lâu.
+# ac = the controller, hen = its timer (named by the code itself)
+_ac = _re.search(
+    r'const (\w+) = new AbortController\(\);\s*const (\w+) = setTimeout\(\(\) => \1\.abort\(\),',
+    _cloud,
+)
 check(
     'lượt gọi /claude/status chặn màn hình phải có AbortController',
-    'new AbortController()' in _cloud and 'ac.abort()' in _cloud,
+    _ac is not None and ('signal: %s.signal' % _ac.group(1)) in _cloud,
     _cloud[:400],
 )
-check('và trần chờ phải được dọn (clearTimeout) để không rò hẹn giờ', 'clearTimeout(hen)' in _cloud)
+check(
+    'và trần chờ phải được dọn (clearTimeout) để không rò hẹn giờ',
+    _ac is not None and ('clearTimeout(%s)' % _ac.group(2)) in _cloud,
+)
 # the whole answer is kept (null until it arrives); an unknown state keeps Claude where the server put it.
 check(
     'quá hạn thì VẼ TIẾP chứ không dừng (claudeSt khởi tạo null)',
-    'let claudeSt = null;' in _cloud
-    and 'const claudeOn = !!(claudeSt && claudeSt.connected);' in _cloud,
+    _re.search(r'let (\w+) = null;[\s\S]*?const claudeOn = !!\(\1 && \1\.connected\);', _cloud)
+    is not None,
 )
 # refreshClaudeCard vẫn phải hỏi, chỉ là bất đồng bộ và không chặn nét vẽ đầu.
 check('refreshClaudeCard vẫn hỏi trạng thái (bất đồng bộ, không chặn)', '/claude/status' in _con)

@@ -683,10 +683,10 @@ os.environ.pop('NAOTA_AGY_MCP_HOME')
 # ============================================================
 antigravity_cli.find_antigravity_cli = _that_find
 _main_src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
-check('có trong danh sách provider của trang Models', '"id": "antigravity-cli"' in _main_src)
+check('có trong danh sách provider của trang Models', '_provider_card("antigravity-cli"' in _main_src)
 check(
     'CANARY: thẻ Gemini CLI đã gỡ hẳn (Google ngắt tài khoản cá nhân)',
-    '"id": "gemini-cli"' not in _main_src,
+    '_provider_card("gemini-cli"' not in _main_src,
 )
 check('có nhánh chat riêng', 'elif prov == "antigravity-cli":' in _main_src)
 check('Telegram cũng có nhánh đó', 'if prov == "antigravity-cli":' in _main_src)
@@ -714,13 +714,19 @@ _hub_src = (ROOT / 'server' / 'mcp_hub.py').read_text(encoding='utf-8')
 check(
     'hub trả danh sách rỗng cho resources/prompts thay vì -32601 (client khó tính vẫn'
     ' giữ kết nối - issue #71)',
-    '"resources/list"' in _hub_src and '"prompts/list"' in _hub_src,
+    all(
+        any(q + m + q in _hub_src for q in ('"', "'"))
+        for m in ('resources/list', 'prompts/list')
+    ),
 )
 check('trang Models hỏi được danh sách model', 'antigravity_cli.list_models' in _main_src)
 check('có endpoint kiểm tra', '/antigravity/check' in _main_src)
 
 _console = (ROOT / 'dashboard' / 'console.js').read_text(encoding='utf-8')
-check('thẻ Models có card riêng', 'p.id === "antigravity-cli"' in _console)
+check(
+    'thẻ Models có card riêng',
+    'p.id === "antigravity-cli"' in _console or "p.id === 'antigravity-cli'" in _console,
+)
 check('card chỉ đúng lệnh cài', 'data-agycheck' in _console)
 
 # Canary này đảo chiều hai lần, nên ghi lại cả hai để đừng đảo lần thứ ba mà không có dữ liệu
@@ -1155,7 +1161,7 @@ check(
 # Hai lớp nữa cho cùng một rủi ro, phòng khi có ai đó đổi chỗ ghi file về lại trong brain.
 _gb = (ROOT / 'server' / 'git_brain.py').read_text(encoding='utf-8')
 check('CANARY: git backup chặn thư mục .naota-agy', '/.naota-agy/' in _gb)
-check('và .gitignore của brain cũng chặn', '".naota-agy/"' in _gb)
+check('và .gitignore của brain cũng chặn', '\n.naota-agy/\n' in _gb)
 
 # Cùng một hạng rủi ro, chỗ khác: cấu hình MCP Naota ghi vào brain chứa `Bearer <hub token>` và
 # có đuôi .json, mà khối 2 của .gitignore mở lại MỌI file .json. Không chặn thì token đi thẳng

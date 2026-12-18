@@ -18,6 +18,7 @@ Covered here:
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import json
 import os
+import re
 import sys
 import tempfile
 import time
@@ -236,12 +237,16 @@ write_login()
 src = (Path(SERVER) / 'main.py').read_text(encoding='utf-8')
 check(
     'the status the card reads says which one runs',
-    'd["auth_runs_on"] = claude_auth.runs_on()' in src and 'd["auth_connectors"]' in src,
+    'runs_on = claude_auth.runs_on()' in src
+    and 'status["auth_runs_on"] = runs_on' in src
+    and 'status["auth_connectors"]' in src,
 )
 js = (Path(ROOT) / 'dashboard' / 'console.js').read_text(encoding='utf-8')
 check(
     'the card has a button that signs in for the connectors, on the existing login flow',
-    'data-conn-login' in js and '"/claude/login-start"' in js and '"/claude/login-poll"' in js,
+    'data-conn-login' in js
+    and re.search(r"""['"]/claude/login-start['"]""", js)
+    and re.search(r"""['"]/claude/login-poll['"]""", js),
 )
 for lang in ('vi', 'en'):
     tr = json.loads(

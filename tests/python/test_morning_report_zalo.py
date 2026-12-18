@@ -206,14 +206,14 @@ if fn is not None:
 # ---- 5. wiring
 check(
     'startup wires the Zalo helpers',
-    re.search(r'zalo_target=_owner_zalo_target,\s*zalo_send=_zalo_send_to\)', main_src) is not None,
+    re.search(r'zalo_target=_owner_zalo_target,\s*zalo_send=_zalo_send_to,?\s*\)', main_src) is not None,
 )
 routes = src('server/routes/conversations.py')
 check(
     'route reads and saves the box',
-    'zalo: str = Form("")' in routes
-    and '"zalo_ready": not why' in routes
-    and 'zalo=None if zalo ==' in routes,
+    "zalo: str = Form('')" in routes
+    and "'zalo_ready': not zalo_problem" in routes
+    and 'zalo=_optional_switch(zalo)' in routes,
 )
 js = src('dashboard/inbox-stats.js')
 check(

@@ -314,18 +314,19 @@ check(
 si = (ROOT / 'server' / 'self_improve.py').read_text(encoding='utf-8')
 check(
     'loops pass their vault and a per-run key',
-    '"brain": vault_root, "dedup": f"loop:{vault_root}:{slug}:' in si,
+    "extras['brain'] = vault_root" in si
+    and "extras['dedup'] = f'loop:{vault_root}:{slug}:" in si,
 )
 rem = (ROOT / 'server' / 'reminders.py').read_text(encoding='utf-8')
 check(
     'reminders pass their brain and a per-firing key',
-    'kw["brain"] = brain' in rem and "rem:{rem.get('id', '')}" in rem,
+    "extras['brain'] = brain" in rem and "rem:{rem.get('id', '')}" in rem,
 )
 tk = (ROOT / 'server' / 'tasks.py').read_text(encoding='utf-8')
 check(
     'blocked-job batches are kept per recipient AND brain',
-    'chat_id = str(task.get("chat_id") or "") + _BUCKET_SEP + str(task.get("brain_root") or "")'
-    in tk,
+    "[str(task.get('chat_id') or ''), str(task.get('brain_root') or '')]" in tk
+    and 'bucket = _BUCKET_SEP.join(' in tk,
 )
 cl = (ROOT / 'CLAUDE.md').read_text(encoding='utf-8')
 check(

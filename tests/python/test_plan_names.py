@@ -139,13 +139,13 @@ check(
 )
 check(
     'thẻ Models ChatGPT và Grok tra danh bạ',
-    'plan_limits.ten_goi(oauth.get("plan", ""), "codex")' in main_src
-    and 'plan_limits.ten_goi(_k.get("plan", ""), "grok")' in main_src,
+    '"plan": plan_limits.ten_goi(oauth.get("plan", ""), "codex")' in main_src
+    and '"plan": plan_limits.ten_goi(grok.get("plan", ""), "grok")' in main_src,
 )
 check(
     'Claude: tên Anthropic gửi vẫn đứng trước danh bạ',
     'plan_limits.ten_goi_claude(folder, email)' in cli_src
-    and 'plan_limits.ten_goi(goi, "claude")' in cli_src,
+    and "plan_limits.ten_goi(goi, 'claude')" in cli_src,
 )
 check(
     'luật tên trùng luật của Claude Code',

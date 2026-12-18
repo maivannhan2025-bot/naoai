@@ -278,12 +278,13 @@ check(
 // `filterItems`, so both pickers find the same agents for the same words.
 check(
   "the bot form searches agents with this module's matching",
-  CHATBOTS.includes('AP.filterItems(items, q)') && CHATBOTS.includes('window.NaotaAgentPicker'),
+  CHATBOTS.includes('picker.filterItems(items, text)') &&
+    CHATBOTS.includes('window.NaotaAgentPicker'),
 );
 check(
   'workflow steps enhance both agent selects',
-  STUDIO.includes('enhance(row.querySelector(".st-agent")') &&
-    STUDIO.includes('enhance(row.querySelector(".st-verify-agent")'),
+  STUDIO.includes("picker.enhance(row.querySelector('.st-agent')") &&
+    STUDIO.includes("picker.enhance(row.querySelector('.st-verify-agent')"),
 );
 // Only the picker's own rules (selectors with .ap-): slicing to the end of the file also measured every block
 // written after it, such as the GitHub picker, which follows its own type sizes.

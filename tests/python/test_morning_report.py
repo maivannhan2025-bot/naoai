@@ -206,12 +206,12 @@ def src(rel):
 routes = src('server/routes/conversations.py')
 check(
     'route pair declared before /conversations/{conv_id}',
-    routes.index('"/conversations/morning-report"')
-    < routes.index('@router.get("/conversations/{conv_id}")'),
+    routes.index("'/conversations/morning-report'")
+    < routes.index("@router.get('/conversations/{conv_id}')"),
 )
 check(
     'startup wires notify and starts',
-    re.search(r'morning_report\.wire\(notify=', src('server/main.py'))
+    re.search(r'morning_report\.wire\(\s*notify=', src('server/main.py'))
     and 'morning_report.start()' in src('server/main.py'),
 )
 js = src('dashboard/inbox-stats.js')

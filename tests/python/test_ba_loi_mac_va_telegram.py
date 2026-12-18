@@ -28,6 +28,7 @@ nvm đều "không tìm thấy" dù gõ trong Terminal vẫn chạy.
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
+import re
 import os
 import sys
 import tempfile
@@ -82,19 +83,21 @@ check(
 _console = (ROOT / 'dashboard' / 'console.js').read_text(encoding='utf-8')
 check(
     'trang Models tự hỏi danh sách model cho provider đã kết nối mà đang rỗng',
-    'hoiModelConNo' in _console and 'p.configured && !(p.models || []).length' in _console,
+    'hoiModelConNo' in _console
+    and re.search(r'(\w+)\.configured && !\(\1\.models \|\| \[\]\)\.length', _console) is not None,
 )
 check(
     'gọi ngay trong renderModels, không đợi ai mở hộp chọn model',
-    _console.index('hoiModelConNo(el, provList)') < _console.index('async function hoiModelConNo('),
+    re.search(r'hoiModelConNo\(el, \w+\);', _console).start()
+    < _console.index('async function hoiModelConNo('),
 )
 check(
     'CANARY: hỏi hụt thì THÔI, không vẽ lại rồi hỏi lại thành vòng vô tận',
-    '_daHoiModel' in _console and '_daHoiModel.add(p.id)' in _console,
+    '_daHoiModel' in _console and re.search(r'_daHoiModel\.add\(\w+\.id\)', _console) is not None,
 )
 check(
     "đăng nhập ChatGPT xong thì cho phép hỏi lại (bộ nhớ 'đã hỏi' không khoá luôn)",
-    _console.count('_daHoiModel.delete("openai-oauth")') >= 2,
+    len(re.findall(r'_daHoiModel\.delete\([\'"]openai-oauth[\'"]\)', _console)) >= 2,
 )
 
 
@@ -136,7 +139,8 @@ check(
 )
 check(
     'hộp chọn model hiện đúng lý do đó thay vì câu chung chung',
-    'error: (res && res.error)' in _console and 'liveCache[selProv].error' in _console,
+    re.search(r'error: \((\w+) && \1\.error\)', _console) is not None
+    and 'liveCache[selProv].error' in _console,
 )
 
 
@@ -294,11 +298,11 @@ finally:
 _src_cli = (SERVER / 'claude_cli.py').read_text(encoding='utf-8')
 check(
     'CANARY: cả claude lẫn codex đều dùng đường tìm mở rộng',
-    'tim_binary("claude")' in _src_cli and 'tim_binary("codex")' in _src_cli,
+    "tim_binary('claude')" in _src_cli and "tim_binary('codex')" in _src_cli,
 )
 check(
     'CANARY: không còn shutil.which trần cho hai binary đó',
-    'shutil.which("claude")' not in _src_cli and 'shutil.which("codex")' not in _src_cli,
+    "shutil.which('claude')" not in _src_cli and "shutil.which('codex')" not in _src_cli,
 )
 
 print()

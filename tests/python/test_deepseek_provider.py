@@ -20,6 +20,7 @@ import asyncio
 import inspect
 import json
 import os
+import re
 
 # vòng tool mặc định gọi model dạng stream. File này thử logic vòng tool trên đường non-stream
 # (giả lập client.post / máy chủ trả JSON), đường đó vẫn là đường lui. Đường stream: test_api_stream_vong.py.
@@ -40,6 +41,13 @@ import resonance  # noqa: E402
 import vision_input  # noqa: E402
 
 CONSOLE_JS = (ROOT / 'dashboard' / 'console.js').read_text(encoding='utf-8')
+
+
+def _mcp_providers(src):
+    """Provider ids listed in console.js's MCP_PROVIDERS array, in order."""
+    m = re.search(r'const MCP_PROVIDERS = \[([^\]]*)\];', src)
+    return re.findall(r'[\'"]([\w-]+)[\'"]', m.group(1)) if m else []
+
 
 fails = []
 
@@ -82,10 +90,16 @@ _ok, _ = aux_engine.availability({'provider': 'deepseek'}, {'model': {'deepseek_
 check('background work with a key is available', _ok is True)
 check('agents can run on deepseek', 'deepseek' in main.AGENT_PROVIDERS)
 
-check('dashboard knows the key field', '"deepseek": "deepseek_api_key"' in CONSOLE_JS)
+check(
+    'dashboard knows the key field',
+    re.search(r'[\'"]deepseek[\'"]: [\'"]deepseek_api_key[\'"]', CONSOLE_JS) is not None,
+)
+_mcp = _mcp_providers(CONSOLE_JS)
 check(
     "dashboard does not show the 'no tools' banner for deepseek",
-    '"groq", "deepseek", "ollama"' in CONSOLE_JS,
+    'deepseek' in _mcp
+    and _mcp[_mcp.index('deepseek') - 1 : _mcp.index('deepseek') + 2]
+    == ['groq', 'deepseek', 'ollama'],
 )
 check(
     'image input allowed (fallback drops images for text-only models)',
@@ -123,7 +137,7 @@ for _fn in (main._api_stream_mcp, main._bot_stream_co_tool):
 check(
     '_api_stream_mcp discovers hub tools for deepseek',
     'deepseek' in main._API_TOOL_PROVIDERS
-    and 'if prov in _API_TOOL_PROVIDERS:' in inspect.getsource(main._api_stream_mcp),
+    and 'wants_tools = prov in _API_TOOL_PROVIDERS' in inspect.getsource(main._api_stream_mcp),
 )
 _gen = main._api_stream_goc('deepseek', 'k', 'm', [{'role': 'user', 'content': 'x'}], 'off')
 check('_api_stream picks the DeepSeek generator', _gen.__qualname__.startswith('deepseek_stream'))

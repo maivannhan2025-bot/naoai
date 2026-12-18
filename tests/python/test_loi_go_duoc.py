@@ -240,7 +240,12 @@ check(
     'CANARY: nhánh xem trước nằm TRƯỚC lệnh ghi sổ',
     than_ep.index('"plan": True') < than_ep.index('core_off.dat('),
 )
-check('và làm mới cache hub sau khi đổi', 'mcp_hub.invalidate_cache()' in than_ep)
+check(
+    'và làm mới cache hub sau khi đổi',
+    '_after_mcp_registry_change()' in than_ep
+    and 'mcp_hub.invalidate_cache()'
+    in src_main.split('def _after_mcp_registry_change(', 1)[1].split('\n\n\n', 1)[0],
+)
 check(
     '/connect/catalog trả cả danh sách đã gỡ và mồ côi',
     '"removed"' in src_main and '"orphans": mcp_store.orphans()' in src_main,
@@ -248,7 +253,10 @@ check(
 
 src_js = (DASHBOARD / 'console.js').read_text(encoding='utf-8')
 check('giao diện có nút gỡ và nút cài lại', 'data-coreoff' in src_js and 'data-coreon' in src_js)
-check('và có băng báo kết nối đang dừng vì thiếu dịch vụ', 'banMoCoi' in src_js)
+check(
+    'và có băng báo kết nối đang dừng vì thiếu dịch vụ',
+    'const orphanNote = orphans.length' in src_js and 'cs.cn_orphan_head' in src_js,
+)
 # Kết nối mồ côi vì khuôn đã dọn sang kho (đã dọn 16 cái) phải được chỉ ĐÚNG đường về.
 # Câu cũ xui người dùng nâng cấp app hoặc bỏ kết nối đi. Từ nay câu đó vừa sai (nâng cấp
 # không mọc lại khuôn nữa) vừa nguy hiểm (bỏ kết nối là vứt luôn credential đã đấu).
@@ -260,7 +268,11 @@ check(
     'CANARY: không còn xui người dùng xoá kết nối để chữa mồ côi',
     'cập nhật app, hoặc xoá kết nối' not in src_js,
 )
-check("thẻ 'Tự thêm' không có nút gỡ", 'con.id === "custom" ? ""' in src_js)
+check(
+    "thẻ 'Tự thêm' không có nút gỡ",
+    re.search(r"connector\.id === 'custom'\s*\?\s*''\s*:\s*'<button class=\"cat-x\" data-coreoff=", src_js)
+    is not None,
+)
 
 # Trang Kết nối tách hai tab. Nó vốn gộp "thứ đang chạy" và "thứ đấu thêm được" vào
 # một mạch cuộn, nên người đã đấu vài chục tài khoản phải cuộn hết đống đó mới tới chỗ đấu mới.
@@ -272,7 +284,7 @@ check(
 # Vẽ lẻ từng khối là mọi nút của khối kia mất handler mà không ai thấy cho tới lúc bấm.
 check(
     'khối ẩn vẫn nằm trong DOM để dây nối chạy một lần cho cả hai',
-    '.hidden = v !== "danoi"' in src_js and '.hidden = v !== "sanco"' in src_js,
+    "connectedPane.hidden = value !== 'danoi'" in src_js and "catalogPane.hidden = value !== 'sanco'" in src_js,
 )
 # Trang tự vẽ lại sau mỗi lần đấu/ngắt/gỡ. Biến tab nằm trong renderConnect thì mỗi thao tác
 # lại quăng người dùng về tab đầu.
@@ -322,7 +334,7 @@ check(
 check('không còn gọi hàm zlAgo đã biến mất', '+ zlAgo(' not in src_js)
 check(
     'và có hàm thay thế được định nghĩa thật',
-    'function _lucNao' in src_js and '_lucNao(rec.checked_at)' in src_js,
+    'function _lucNao' in src_js and '_lucNao(record.checked_at)' in src_js,
 )
 
 # ============================================================

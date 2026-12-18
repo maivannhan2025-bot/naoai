@@ -14,6 +14,7 @@ thứ phải luôn đúng, và đó là những gì file này canh:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
+import re
 import sys
 
 import claude_auth  # noqa: E402
@@ -106,13 +107,19 @@ _main = (SERVER / 'main.py').read_text(encoding='utf-8')
 check('POST /settings nhận khoá claude_auth', '"claude_auth" in patch' in _main)
 check(
     '/providers trả chế độ + cảnh báo cho thẻ Claude Code',
-    'item["auth_mode"] = claude_auth.che_do(cfg)' in _main
-    and 'item["auth_warning"] = claude_auth.canh_bao_neu_can(cfg)' in _main,
+    '"auth_mode": claude_auth.che_do(cfg)' in _main
+    and '"auth_warning": claude_auth.canh_bao_neu_can(cfg)' in _main,
 )
 _js = (ROOT / 'dashboard' / 'console.js').read_text(encoding='utf-8')
 check(
     'trang Models có ô chọn và có gửi lên server',
-    'name="claudeAuth"' in _js and 'saveSetting("model", { claude_auth: r.value })' in _js,
+    'name="claudeAuth"' in _js
+    and re.search(
+        r"querySelectorAll\('input\[name=\"claudeAuth\"\]'\)\.forEach\(\((\w+)\) =>[\s\S]{0,200}"
+        r"saveSetting\(['\"]model['\"], \{ claude_auth: \1\.value \}\)",
+        _js,
+    )
+    is not None,
 )
 
 print()

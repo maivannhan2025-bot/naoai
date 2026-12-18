@@ -122,11 +122,11 @@ finally:
 _src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
 check(
     'ollama nằm trong danh sách provider được phát tool',
-    '"gemini", "groq", "deepseek", "ollama", "openai-compat")' in _src,
+    '"ollama", "openai-compat", "muse")' in _src,
 )
 check(
     'có nhánh gọi vòng tool cho ollama',
-    'engine.ollama_chat_with_mcp(key, model, messages, reasoning, tools, route)' in _src,
+    'engine.ollama_chat_with_mcp(*loop_args)' in _src,
 )
 check(
     'CANARY: mã đã sạch hàm chọn địa chỉ', '_ollama_cfg' not in _src and '_ollama_host' not in _src
@@ -233,11 +233,14 @@ _console = (ROOT / 'dashboard' / 'console.js').read_text(encoding='utf-8')
 check('CANARY: giao diện không còn nhánh theo địa chỉ', 'needs_host' not in _console)
 check('CANARY: không còn nút Kiểm tra địa chỉ', 'data-ph=' not in _console)
 # Thiếu dòng này thì thẻ Ollama hiện "Đổi key (•••)" với bốn ký tự cuối của... không gì cả.
-check('bảng key của giao diện biết ollama', '"ollama": "ollama_key"' in _console)
+check(
+    'bảng key của giao diện biết ollama',
+    re.search(r"""['"]ollama['"]: ['"]ollama_key['"]""", _console) is not None,
+)
 _mcp_ui = re.search(r'const MCP_PROVIDERS = \[([^\]]*)\]', _console)
 check(
     'ollama vẫn nằm trong danh sách provider có MCP',
-    bool(_mcp_ui) and '"ollama"' in _mcp_ui.group(1),
+    bool(_mcp_ui) and re.search(r"""['"]ollama['"]""", _mcp_ui.group(1)) is not None,
 )
 
 print()

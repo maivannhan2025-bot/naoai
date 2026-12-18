@@ -17,6 +17,7 @@ Hai báo cáo:
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -259,14 +260,16 @@ for _d in ('.local', '.antigravity', '.config', '.gemini', '.grok', '.npm', '.ca
 src = (SERVER / 'main.py').read_text(encoding='utf-8')
 check(
     'CANARY: thẻ Codex lộ cli_found (OAuth xanh không còn che được máy thiếu binary)',
-    'item["cli_found"] = bool(find_codex_cli())' in src,
+    '"cli_found": bool(binary_found)' in src and 'item.update(_install_hint(find_codex_cli(), ' in src,
 )
-check('thẻ Claude Code cũng kiểm binary', 'item["cli_found"] = bool(find_claude_cli())' in src)
+check('thẻ Claude Code cũng kiểm binary', 'item.update(_install_hint(find_claude_cli(), ' in src)
 
 cjs = (ROOT / 'dashboard' / 'console.js').read_text(encoding='utf-8')
 check(
     'UI có cảnh báo thiếu CLI ngay trên thẻ provider',
-    'cliWarn' in cjs and 'cliWarn("codex")' in cjs and 'cliWarn("claude")' in cjs,
+    'cliWarn' in cjs
+    and re.search(r"""cliWarn\(['"]codex['"]\)""", cjs)
+    and re.search(r"""cliWarn\(['"]claude['"]\)""", cjs),
 )
 check(
     'cảnh báo chỉ nổ khi cli_found === false (thẻ không thuộc diện thì im)',

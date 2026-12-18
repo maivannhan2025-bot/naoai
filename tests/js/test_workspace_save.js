@@ -9,8 +9,8 @@ const path = require('path');
 const root = path.join(__dirname, '../..');
 const src = fs.readFileSync(path.join(root, 'dashboard/workspace.js'), 'utf8');
 const code = src.slice(
-  src.indexOf('  function thuGonCaiDat('),
-  src.indexOf('  // ---------- cột phải'),
+  src.indexOf('\tfunction foldRight('),
+  src.indexOf('\tfunction rightTabForKind('),
 );
 (async () => {
   for (const narrow of [true, false]) {
@@ -21,11 +21,11 @@ const code = src.slice(
     const ctx = {
       dongBoNhomForm() {}, // đồng bộ ô nhóm của form cột phải, ngoài đoạn được bóc
       // chủ đã chọn hiện cột phải ở màn rộng thì lưu xong không thu cột (hàm ngoài đoạn được bóc).
-      manRong: () => !narrow,
-      nhoPhaiHien: () => false,
-      active: true,
-      ready: false,
-      S: {
+      isWide: () => !narrow,
+      rightRemembered: () => false,
+      pageShown: true,
+      chatUsable: false,
+      view: {
         loai: 'agent',
         chon: { agent: 'a' },
         el: {
@@ -38,11 +38,11 @@ const code = src.slice(
           }),
         },
       },
-      taiDanhSach: async () => {},
-      veTrai() {},
-      veGiua() {},
-      dangChon: () => ({ slug: 'a' }),
-      moPhien: async () => {
+      fetchLists: async () => {},
+      drawLeft() {},
+      drawHeader() {},
+      selectedItem: () => ({ slug: 'a' }),
+      openChat: async () => {
         opens++;
         return success;
       },
@@ -51,15 +51,15 @@ const code = src.slice(
     };
     vm.createContext(ctx);
     vm.runInContext(code, ctx);
-    await ctx.sauLuu({ slug: 'a' }, 'agent');
+    await ctx.afterSave({ slug: 'a' }, 'agent');
     assert.equal(opens, 1);
     assert.equal(focused, 1);
     assert.equal(collapsed, !narrow);
     success = false;
-    await ctx.sauLuu({ slug: 'a' }, 'agent');
+    await ctx.afterSave({ slug: 'a' }, 'agent');
     assert.equal(focused, 1);
-    ctx.S.chon.agent = 'b';
-    await ctx.sauLuu({ slug: 'a' }, 'agent');
+    ctx.view.chon.agent = 'b';
+    await ctx.afterSave({ slug: 'a' }, 'agent');
     assert.equal(opens, 2);
   }
 
@@ -68,10 +68,8 @@ const code = src.slice(
   // cũng không có câu nào giải thích.
   {
     const phan =
-      src.slice(
-        src.indexOf('  function chonMacDinh('),
-        src.indexOf('  // ---------- phiên ----------'),
-      ) + src.slice(src.indexOf('  function veGiua('), src.indexOf('  function thuGonCaiDat('));
+      src.slice(src.indexOf('\tfunction openDefault('), src.indexOf('\tasync function openChat(')) +
+      src.slice(src.indexOf('\tfunction drawHeader('), src.indexOf('\tfunction foldRight('));
     let ds = [],
       opens = 0;
     const o = { disabled: false, placeholder: 'cũ' },
@@ -79,78 +77,88 @@ const code = src.slice(
     const ctx = {
       // daTai: danh sách đã tải xong (chỉ là rỗng thật). veGiua() đọc cờ này để biết có bày màn
       // khởi đầu hay không; khung #wsOnboard không có trong DOM giả nên veKhoiDau() tự lui ra.
-      daTai: true,
-      taoMoi() {},
-      danhSach: () => ds,
-      veDanhSach() {},
-      vePhai() {},
-      moPhien: async () => {
+      listLoaded: true,
+      createNew() {},
+      currentList: () => ds,
+      drawList() {},
+      drawRight() {},
+      openChat: async () => {
         opens++;
         return true;
       },
-      docViTri: () => null,
-      chatReady(v) {
+      readSpot: () => null,
+      setChatUsable(v) {
         o.disabled = !v;
       },
-      esc: (s) => String(s),
+      escapeHtml: (s) => String(s),
       t: (k) => k,
-      avatar: () => '',
-      ic: () => '',
-      S: {
+      avatarHtml: () => '',
+      iconHtml: () => '',
+      view: {
         loai: 'agent',
         chon: { agent: null },
         el: { querySelector: (sel) => (sel === '#wsIdentity' ? iden : null) },
       },
-      dangChon: () => ds[0] || null,
-      cacBuoc: () => [],
+      selectedItem: () => ds[0] || null,
+      stepsOf: () => [],
       document: { getElementById: () => o },
     };
     vm.createContext(ctx);
     vm.runInContext(phan, ctx);
-    ctx.chonMacDinh();
+    ctx.openDefault();
     assert.equal(o.disabled, true, 'empty list must disable the chat box');
     assert.equal(opens, 0);
     assert.ok(iden.innerHTML.includes('ws.none_yet'), 'empty list explains itself');
     assert.equal(o.placeholder, 'ws.none_yet');
     ds = [{ slug: 'a', name: 'X' }];
-    await ctx.chonMacDinh();
+    await ctx.openDefault();
     assert.equal(opens, 1, 'a non-empty list still opens the first session');
   }
 
   // ---- studio.js: lưu quy trình phải hành xử y như lưu trợ lý ----
   const studio = fs.readFileSync(path.join(root, 'dashboard/studio.js'), 'utf8');
   const saveWf = studio.slice(
-    studio.indexOf('box.querySelector("#saveWf").onclick'),
-    studio.indexOf('    function captureSteps()'),
+    studio.indexOf('\t\tasync function save() {', studio.indexOf('async function editWorkflow(')),
+    studio.indexOf('\t\tfunction draw() {', studio.indexOf('async function editWorkflow(')),
   );
-  assert.ok(/nutLuu\.disabled = true/.test(saveWf), 'saving must lock the button');
+  assert.ok(
+    /box\.querySelector\('#saveWf'\)\.onclick = save;/.test(studio),
+    'the Save button runs this function',
+  );
+  assert.ok(
+    /const saveButton = box\.querySelector\('#saveWf'\);\s*saveButton\.disabled = true/.test(
+      saveWf,
+    ),
+    'saving must lock the button',
+  );
   assert.ok(/if \(!saved\.ok\)/.test(saveWf), 'a failed save must not look like a success');
   assert.ok(
-    /alert\(loiLuu\(saved\.error\)\)/.test(saveWf),
+    /alert\(saveErrorText\(saved\.error\)\)/.test(saveWf),
     'server codes go through the dictionary',
   );
   assert.ok(
-    /catch \(err\) \{ alert\(t\("ws\.save_failed"\)\)/.test(saveWf),
+    /catch \(err\) \{\s*alert\(t\('ws\.save_failed'\)\)/.test(saveWf),
     'a thrown save must be reported',
   );
   assert.ok(
-    /tuyChon\.onSaved\(saved\)/.test(saveWf),
+    /settings\.onSaved\(saved\)/.test(saveWf),
     'onSaved needs the response to select the new workflow',
   );
   assert.ok(
-    saveWf.indexOf('editor.classList.remove("open")') > saveWf.indexOf('if (!saved.ok)'),
+    saveWf.indexOf("editor.classList.remove('open')") > saveWf.indexOf('if (!saved.ok)') &&
+      saveWf.indexOf('if (!saved.ok)') !== -1,
     'the editor closes only after the save is confirmed',
   );
   // Mã máy của server ("avatar_shape") KHÔNG được rơi thẳng vào alert.
   assert.ok(!/alert\(saved\.error \|\|/.test(studio), 'no raw server token in an alert');
   const bang = studio.slice(
-    studio.indexOf('  const _MA_LOI_LUU'),
-    studio.indexOf('  // Bỏ dấu để gõ'),
+    studio.indexOf('\tconst SAVE_ERROR_KEYS'),
+    studio.indexOf('\t// ---------- Group frame shared'),
   );
   const cd = { t: (k) => k };
   vm.createContext(cd);
   // `const` trong vm là biến lexical, không thành thuộc tính của context - phải tự phơi ra.
-  vm.runInContext(bang + '\nglobalThis.loiLuu = loiLuu;', cd);
+  vm.runInContext(bang + '\nglobalThis.loiLuu = saveErrorText;', cd);
   assert.equal(cd.loiLuu('avatar_shape'), 'ws.err_avatar_shape');
   assert.equal(cd.loiLuu('avatar_palette'), 'ws.err_avatar_palette');
   for (const la of ['', undefined, null, 'boom', '__proto__', 'toString'])

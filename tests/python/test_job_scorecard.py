@@ -366,15 +366,16 @@ import tasks  # noqa: E402
 src = inspect.getsource(learn.LearnFeature)
 check(
     "a learning batch is scored: unreadable JSON is the model's fault, an engine that will not start is not",
-    'job_scorecard.run("learn", "learn"' in src
-    and '_score.fail(job_scorecard.CAUSE_MODEL' in src
-    and '_score.fail(job_scorecard.CAUSE_OTHER' in src
-    and '_score.ok()' in src,
+    'from job_scorecard import run as scored' in src
+    and "with scored('learn', 'learn'" in src
+    and 'card.fail(job_scorecard.CAUSE_MODEL' in src
+    and 'card.fail(job_scorecard.CAUSE_OTHER' in src
+    and 'card.ok()' in src,
 )
 src = inspect.getsource(self_improve)
 check(
     'a loop is scored by its own verify run',
-    'job_scorecard.run(f"loop:{slug}@{brain}", "loop"' in src
+    "job_scorecard.run(f'loop:{slug}@{brain}', 'loop'" in src
     and 'if verify_failed:' in src
     and '_score.fail(job_scorecard.CAUSE_MODEL, verify_line' in src,
 )
@@ -382,15 +383,16 @@ src = inspect.getsource(reminders)
 check(
     "a reminder is scored: nothing returned is the model's fault, an engine error is not, a stopped run says nothing",
     'job_scorecard.run(f"reminder:' in src
-    and 'if rem.get("id") in self._stopped:' in src
-    and '_score.fail(job_scorecard.CAUSE_OTHER' in src,
+    and 'if rid in self._stopped:' in src
+    and "rid = rem.get('id')" in src
+    and 'score.fail(job_scorecard.CAUSE_OTHER' in src,
 )
 src = inspect.getsource(tasks)
 check(
     "a Kanban job is scored by route, after its acceptance check, which runs outside the job's own rung",
-    'job_scorecard.run(f"kanban:' in src
+    "job_scorecard.run(f'kanban:" in src
     and 'settle=False' in src
-    and 'if how in ("ai", "heuristic"):' in src
+    and "if how in ('ai', 'heuristic') or (how == 'empty' and not verdict):" in src
     and 'job_scorecard.settle(score)' in src,
 )
 

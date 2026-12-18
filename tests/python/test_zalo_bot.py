@@ -380,7 +380,7 @@ check(
 )
 check(
     'bật bot thì tra sổ chứ không ghim cứng TelegramBot',
-    'Lop = _lop_kenh(kenh)' in _RT and 'channels.module(kenh)' in _RT,
+    'transport = _lop_kenh(channel)' in _RT and 'channels.module(kenh)' in _RT,
 )
 check('kênh không có lớp thì TỪ CHỐI kèm lý do', 'chưa có lớp vận chuyển nào' in _RT)
 
@@ -392,7 +392,7 @@ check(
 )
 check(
     'chặn trùng token xét theo TỪNG kênh',
-    'channel=kenh' in _MAIN
+    'channel=session_channel' in _MAIN
     and 'def token_owner(username: str, exclude_id: str = "", channel'
     in (Path(SERVER) / 'chatbot_store.py').read_text(encoding='utf-8'),
 )

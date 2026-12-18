@@ -111,9 +111,9 @@ for path, needle in (
     ('dashboard/model-picker.js', 'state.reasoning = m.reasoning || "high"'),
     (
         'dashboard/console.js',
-        'const prof = (id) => (R.profiles || {})[id] || { model: "", reasoning: "high" };',
+        "const prof = (key) => (R.profiles || {})[key] || { model: '', reasoning: 'high' };",
     ),
-    ('dashboard/studio.js', 'const curReason = (a && a.reasoning) || "high";'),
+    ('dashboard/studio.js', "const current = (agent && agent.reasoning) || 'high';"),
 ):
     check(f'{path} falls back to high', needle in (ROOT / path).read_text(encoding='utf-8'))
 

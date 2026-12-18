@@ -32,7 +32,7 @@ const check = (name, cond) => {
 // ============================================================
 check(
   'có hàm vẽ khung chọn skill riêng',
-  /function renderSkillPick\(box, skills, chosen\)/.test(STUDIO),
+  /function drawSkillPicker\(box, skills, chosen\)/.test(STUDIO),
 );
 check('form Agent có ô tìm skill', STUDIO.indexOf('id="spSearch"') !== -1);
 check('có ô đếm đã chọn bao nhiêu', STUDIO.indexOf('id="spCount"') !== -1);
@@ -42,12 +42,16 @@ check('có nút bỏ chọn hết', STUDIO.indexOf('id="spClear"') !== -1);
 // phân loại thứ hai để rồi hai chỗ hiểu khác nhau về cùng một skill.
 check(
   'gom nhóm theo field group sẵn có của skill',
-  /const g = s\.group \|\| "Chung";/.test(STUDIO),
+  /const groupName = \(skill\) => skill\.group \|\| 'Chung';/.test(STUDIO) &&
+    /const group = groupName\(skill\);/.test(STUDIO),
 );
-check("tìm không dấu (gõ 'viet email' ra 'Viết email')", /function _spNoAccent\(s\)/.test(STUDIO));
+check(
+  "tìm không dấu (gõ 'viet email' ra 'Viết email')",
+  /function foldAccents\(text\)/.test(STUDIO),
+);
 check(
   'tìm theo cả tên, slug, nhóm và mô tả',
-  /_spNoAccent\(`\$\{s\.name\} \$\{s\.slug\} \$\{s\.group \|\| ""\} \$\{s\.description \|\| ""\}`\)/.test(
+  /foldAccents\(\s*`\$\{skill\.name\} \$\{skill\.slug\} \$\{skill\.group \|\| ''\} \$\{skill\.description \|\| ''\}`,?\s*\)/.test(
     STUDIO,
   ),
 );
@@ -55,25 +59,28 @@ check(
 // ---- Bẫy mất tick ----
 check(
   'CANARY: trạng thái chọn giữ trong Set, không đọc từ DOM',
-  /const chosen = new Set\(a \? \(a\.skills \|\| \[\]\) : \[\]\);/.test(STUDIO),
+  /const chosen = new Set\(agent \? agent\.skills \|\| \[\] : \[\]\);/.test(STUDIO),
 );
 check(
   'CANARY: lúc lưu đọc từ Set (không phải querySelectorAll input:checked)',
-  /const sk = \[\.\.\.chosen\]\.join\(","\);/.test(STUDIO),
+  /skills: \[\.\.\.chosen\]\.join\(','\),/.test(STUDIO),
 );
 check(
   'CANARY: không còn đường đọc tick từ DOM lúc lưu',
-  STUDIO.indexOf('querySelectorAll("#skillPick input:checked")') === -1,
+  STUDIO.indexOf('#skillPick input:checked') === -1,
 );
 
 // ---- Hành vi sổ nhóm ----
 check(
   'đang tìm thì nhóm khớp tự sổ ra',
-  /const open = !!nq \|\| openGroups\.has\(g\);/.test(STUDIO),
+  /const open = searching \|\| openGroups\.has\(group\);/.test(STUDIO) &&
+    /groupBlock\(group, groups\.get\(group\), !!words\)/.test(STUDIO),
 );
 check(
   'nhóm có skill đã tick thì mở sẵn khi vào form',
-  /skills\.filter\(s => chosen\.has\(s\.slug\)\)\.map\(s => s\.group \|\| "Chung"\)/.test(STUDIO),
+  /new Set\(skills\.filter\(\(skill\) => chosen\.has\(skill\.slug\)\)\.map\(groupName\)\)/.test(
+    STUDIO,
+  ),
 );
 check('CSS cho khung nhóm skill', /\.sp-g-head \{/.test(CSS) && /\.sp-groups \{/.test(CSS));
 check(
@@ -86,12 +93,29 @@ check(
 // ============================================================
 check(
   'có helper phân trang dùng chung',
-  /function pager\(box, items, perPage, renderPage, emptyHtml(, opts)?\)/.test(CONSOLE),
+  /function pager\(box, \w+, perPage, renderPage, \w+(, opts)?\)/.test(CONSOLE),
 );
 check('CSS thanh lật trang gom về một chỗ', /\.nt-pager \{/.test(CSS));
 
 // Ba chỗ dùng, và KHÔNG chỗ nào tự vẽ lại nút Trước/Sau.
-const dung = (CONSOLE.match(/\bpager\(/g) || []).length;
+// Count real code only (comments stripped): the definition, the calls in console.js, and the other
+// pages that reach it as window.NaotaPager.
+const khongChuThich = (s) => s.replace(/^\s*\/\/.*$/gm, '');
+const dung =
+  (khongChuThich(CONSOLE).match(/\bpager\(/g) || []).length +
+  fs
+    .readdirSync(path.join(ROOT, 'dashboard'))
+    .filter((f) => f.endsWith('.js') && f !== 'console.js')
+    .reduce(
+      (n, f) =>
+        n +
+        (
+          khongChuThich(fs.readFileSync(path.join(ROOT, 'dashboard', f), 'utf8')).match(
+            /NaotaPager\(/g,
+          ) || []
+        ).length,
+      0,
+    );
 check('dùng ở ít nhất 4 chỗ (loop, nhật ký học, commit học, bảng lượt gần nhất)', dung >= 4, dung);
 check(
   'CANARY: khối phân trang cũ của trang Việc định kỳ đã gỡ, không còn bản thứ hai',
@@ -132,8 +156,8 @@ global.window = {
     ),
 };
 
-const src = CONSOLE.slice(CONSOLE.indexOf('function pager(box, items'));
-const body = src.slice(0, src.indexOf('\n  }\n') + 5);
+const src = CONSOLE.slice(CONSOLE.indexOf('function pager(box, '));
+const body = src.slice(0, src.indexOf('\n\t}\n') + 4);
 const pager = new Function('return ' + body.trim())();
 const box = {
   innerHTML: '',

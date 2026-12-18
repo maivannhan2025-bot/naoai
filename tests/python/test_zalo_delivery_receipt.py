@@ -151,14 +151,14 @@ try:
     import re
 
     src = (SERVER / 'channels' / 'zalo_personal.py').read_text(encoding='utf-8')
-    used = set(re.findall(r'_set_delivery\([^)]*reason="([a-z_]+)"', src))
+    used = set(re.findall(r'_set_delivery\([^)]*reason=[\'"]([a-z_]+)[\'"]', src))
     check(
         'the transport uses reason codes (%s)' % ', '.join(sorted(used)),
         used and used <= set(conversations.ZALO_DELIVERY_REASONS),
     )
     check(
         'the transport no longer writes English sentences into a receipt',
-        not re.search(r'_set_delivery\(receipt_row, "[a-z]+", "[A-Z]', src),
+        not re.search(r'_set_delivery\((?:receipt_row|row), [\'"][a-z]+[\'"], [\'"][A-Z]', src),
     )
     js = (ROOT / 'dashboard' / 'conversations.js').read_text(encoding='utf-8')
     import json
@@ -240,7 +240,10 @@ check(
 )
 
 frontend = (ROOT / 'dashboard' / 'conversations.js').read_text(encoding='utf-8')
-check('inbox renders receipts', 'zalo_delivery' in frontend and 'deliveryHtml' in frontend)
+check(
+    'inbox renders receipts',
+    'zalo_delivery' in frontend and 'RECEIPT_KEYS[zaloDelivery.state]' in frontend,
+)
 check('poll refreshes metadata on existing message IDs', 'messages?limit=30' in frontend)
 check(
     'only a pending reply inside the refreshed window keeps the second request going',

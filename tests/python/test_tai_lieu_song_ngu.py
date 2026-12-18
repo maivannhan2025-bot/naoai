@@ -124,12 +124,13 @@ if _hong:
 _main = (R / 'server' / 'main.py').read_text(encoding='utf-8')
 _defs = _main[_main.find('PROVIDER_DEFS = [') :]
 _defs = _defs[: _defs.find('\n]')]
-_so_provider = len(re.findall(r'^\s*\{"id":', _defs, re.MULTILINE))
+# Each row is one `_provider_card(...)` call (older code wrote dict literals `{"id": ...}`).
+_so_provider = len(re.findall(r'^\s*(?:\{"id":|_provider_card\()', _defs, re.MULTILINE))
 check(f'đọc được số nhà cung cấp từ mã nguồn ({_so_provider})', _so_provider >= 8)
 
 _console = (R / 'dashboard' / 'console.js').read_text(encoding='utf-8')
 _groups = _console[_console.find('const RAIL_GROUPS = [') :]
-_groups = _groups[: _groups.find('\n  ];')]
+_groups = _groups[: _groups.find('\n\t];')]
 _so_nhom = len(re.findall(r'\bids:\s*\[', _groups))
 check(f'đọc được số nhóm rail từ mã nguồn ({_so_nhom})', _so_nhom >= 5)
 

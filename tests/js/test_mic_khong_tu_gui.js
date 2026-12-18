@@ -43,7 +43,7 @@ check(
 // Opening-state and deferred-stop behavior execute in test_voice_capture_lifecycle.js.
 check(
   'stopListening ghi nợ khi phiên đang mở dở',
-  /else if \(this\._starting\) \{[\s\S]{0,400}this\._stopPending = true;/.test(voice),
+  /if \(this\._starting\) this\._stopPending = true;/.test(voice),
 );
 check(
   'onstart trả nợ: abort ngay, không báo onStart',
@@ -53,16 +53,16 @@ check(
 );
 check(
   'start() ném InvalidStateError thì GIỮ cờ _starting (phiên cũ vẫn sắp mở)',
-  /if \(!e \|\| e\.name !== "InvalidStateError"\) this\._starting = false;/.test(voice),
+  /if \(!e \|\| e\.name !== 'InvalidStateError'\) this\._starting = false;/.test(voice),
 );
 check(
   'onstart hạ cờ _starting',
-  /onstart = \(\) => \{\s*\n\s*this\._starting = false;/.test(voice),
+  /_onRecognizerStart\(\) \{\s*\n\s*this\._starting = false;/.test(voice),
 );
-check('onend hạ cờ _starting', /onend = \(\) => \{\s*\n\s*this\._starting = false;/.test(voice));
+check('onend hạ cờ _starting', /_onRecognizerEnd\(\) \{\s*\n\s*this\._starting = false;/.test(voice));
 check(
   'onerror hạ cờ _starting',
-  /onerror = \(event\) => \{\s*\n\s*this\._starting = false;/.test(voice),
+  /_onRecognizerError\(event\) \{\s*\n\s*this\._starting = false;/.test(voice),
 );
 
 // ---- 2. Barge-in chỉ rình khi người dùng ĐANG nói chuyện bằng giọng ----
@@ -81,8 +81,8 @@ check(
 );
 check(
   'app.js đồng bộ handsFree sang voice.js (và tắt ngay khi mic hỏng)',
-  /voice\.handsFree = handsFree && voiceMode !== "live";/.test(app) &&
-    /function tatRanhTay\(\) \{[\s\S]{0,700}voice\.handsFree = false;/.test(app),
+  /voice\.handsFree = talkMode && callMode !== 'live';/.test(app) &&
+    /function stopHandsFree\(\) \{[\s\S]{0,700}voice\.handsFree = false;/.test(app),
 );
 // TTS abort during opening/listening is covered by test_voice_capture_lifecycle.js.
 
@@ -91,7 +91,7 @@ check(
 // hễ ai bỏ chốt ở mục 1-2 thì tin nhắn ma quay lại ngay.
 check(
   'onTranscript vẫn gửi thẳng, không qua bước xác nhận',
-  /onTranscript: \(text\) => \{[\s\S]{0,200}if \(text\) sendMessage\(text\);/.test(app),
+  /onTranscript: \(txt\) => \{[\s\S]{0,200}if \(txt\) sendMessage\(txt\);/.test(app),
 );
 // Chỗ thứ 5 là sendMessage TỰ GỌI LẠI CHÍNH NÓ sau khi file đính kèm tải lên
 // xong - cùng một lượt Enter của người dùng bị hoãn, không phải một đường gửi mới.
@@ -115,13 +115,13 @@ check(
 );
 check(
   'chỗ thứ 12 nằm TRONG sendMessage, chỉ chạy sau khi nạp lại danh sách lệnh, và chỉ một lần',
-  /window\.NaotaSlash\.coLenhLa\(msg\)[\s\S]{0,250}_lenhMoi: true[\s\S]{0,100}sendMessage\(msg, o\);/.test(
+  /window\.NaotaSlash\.coLenhLa\(note\)[\s\S]{0,250}_lenhMoi: true[\s\S]{0,100}sendMessage\(note, opt2\);/.test(
     app,
   ),
 );
 check(
   'chỗ thứ 11 chỉ gửi câu đã nói dở, khi chuyển đường Cơ bản',
-  /function chuyenSangCoBan\(cauDangNoi = ""[\s\S]{0,500}if \(cauDangNoi\) sendMessage\(cauDangNoi\);/.test(
+  /function fallBackToStandard\(spokenSoFar = ''[\s\S]{0,500}if \(spokenSoFar\) sendMessage\(spokenSoFar\);/.test(
     app,
   ),
 );
@@ -130,18 +130,18 @@ check(
 // Reconnect sends and cancellation across chats execute in test_voice_app_session.js.
 check(
   'chỗ thứ 5 nằm TRONG sendMessage và chỉ chạy sau Promise.all của file đang tải',
-  /Promise\.all\(dangTai\.map\(a => a\.xong[\s\S]{0,300}sendMessage\(text, opts\);/.test(app),
+  /Promise\.all\(stillUploading\.map\(\(item\) => item\.xong[\s\S]{0,300}sendMessage\(txt, options\);/.test(app),
 );
 check(
   'chỗ thứ 6 là tin hoãn, chỉ gửi sau khi lượt cũ đã dừng',
-  /function guiTinCho\(\) \{[\s\S]{0,550}if \(t\) sendMessage\(t,opts\);/.test(app) &&
-    /if \(isActive && _tinChoLuot\) guiTinCho\(\);/.test(app),
+  /function flushFiller\(\) \{[\s\S]{0,550}if \(run\) sendMessage\(run, options\);/.test(app) &&
+    /if \(isViewed && queuedFiller\) flushFiller\(\);/.test(app),
 );
 
 // ---- 4. Server không tự nhập liệu: việc nền luôn là tin của Naota ----
 check(
   'push_to_chat ghi vai assistant, không bao giờ là user',
-  /def push_to_chat[\s\S]{0,1900}append_message\(sid, "assistant", clean\)/.test(server),
+  /def push_to_chat[\s\S]{0,1900}append_message\(target, "assistant", body, \*\*extra\)/.test(server),
 );
 // Năm chỗ ghi vai "user": bốn đường nhập liệu và một thao tác duyệt quy trình.
 // Bốn đường nhập liệu là: WebSocket của dashboard,
@@ -200,7 +200,7 @@ check('voice.js đã bump ?v= (>= 16)', v('voice.js') >= 16, v('voice.js'));
 console.log();
 check(
   'slash only sends after opening the selected session',
-  /if \(\!opened\) return;[\s\S]{0,150}if \(_slash.message\) sendMessage\(_slash.message\)/.test(
+  /if \(\!didOpen\) return;[\s\S]{0,150}if \(slashInfo.message\) sendMessage\(slashInfo.message\)/.test(
     app,
   ),
 );

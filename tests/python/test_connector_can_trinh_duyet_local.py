@@ -57,7 +57,7 @@ for h, mong in [
 import main  # noqa: E402
 import inspect
 
-src = inspect.getsource(main.connect_add)
+src = inspect.getsource(main.connect_add) + inspect.getsource(main._local_browser_blocker)
 check('connect_add đọc cờ needs_local_browser từ catalog', 'needs_local_browser' in src)
 check(
     'chặn theo host NHƯ NGƯỜI DÙNG THẤY (external_base, sau reverse proxy)',
@@ -72,7 +72,10 @@ check('lời chặn chỉ đường thay thế (thẻ Lịch/Gmail riêng cho VP
 
 # ---- 4. Frontend gửi force + đổi nút thành xác nhận ----
 console = (ROOT / 'dashboard' / 'console.js').read_text(encoding='utf-8')
-check('console.js gửi force khi user xác nhận lần hai', 'force: !!m._forceAdd' in console)
+check(
+    'console.js gửi force khi user xác nhận lần hai',
+    'force: !!modal._forceAdd' in console and 'modal._forceAdd = true' in console,
+)
 # Chữ đã vào từ điển i18n: console.js gọi khoá, câu tiếng Việt nằm trong vi.json.
 # Nên kiểm CẢ HAI vế: giao diện gọi đúng khoá VÀ khoá đó mang đúng câu.
 VI = json.loads((ROOT / 'dashboard' / 'i18n' / 'vi.json').read_text(encoding='utf-8'))

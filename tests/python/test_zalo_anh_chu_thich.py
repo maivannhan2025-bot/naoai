@@ -175,16 +175,16 @@ check('(nền) không có bot thì báo no_bot trước', r.get('code') == 'no_b
 src = (SERVER / 'chatbot_runtime.py').read_text(encoding='utf-8')
 check(
     'lượt chủ nhờ bot: ảnh trơn bị coi là chưa có tin để trả lời, ảnh có chú thích thì lấy chú thích',
-    'conversations.chu_thich_anh(last.get("text")) if (last or {}).get("message_type") == "image"'
-    in src
-    and 'text = chu_khach' in src,
+    "if kind == 'image':\n        return conversations.chu_thich_anh(last.get('text'))" in src
+    and 'customer_said = _customer_text(last)' in src
+    and '(not last or not customer_said)' in src,
 )
 tp = (SERVER / 'channels' / 'zalo_personal.py').read_text(encoding='utf-8')
 check(
     "Transport nhận cả 'text' lẫn 'image', ảnh lấy chú thích, và đánh dấu co_anh vào meta",
-    'kieu not in ("text", "image", "file", "reaction", "video", "audio",' in tp
-    and 'conversations.chu_thich_anh(ev.get("text"))' in tp
-    and 'meta["co_anh"] = True' in tp,
+    "_TURN_KINDS = ('text', 'image', 'file', 'reaction', 'video', 'audio', 'sticker')" in tp
+    and "conversations.chu_thich_anh(ev.get('text'))" in tp
+    and "meta['co_anh'] = True" in tp,
 )
 
 check(

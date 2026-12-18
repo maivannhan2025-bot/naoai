@@ -407,7 +407,7 @@ _html = (ROOT / 'dashboard' / 'index.html').read_text(encoding='utf-8')
 check(
     'ui-actions.js và console.js cùng biết trang conversations',
     '"conversations"' in _js
-    and 'conversations: "messages-square"' in _console
+    and "conversations: 'messages-square'" in _console
     and 'renderConversations' in _console,
 )
 check(
@@ -423,12 +423,12 @@ check(
     all(
         x in _src
         for x in (
-            '"/conversations"',
-            '"/conversations/{conv_id}/messages"',
-            '"/conversations/{conv_id}/read"',
-            '"/conversations/{conv_id}/mode"',
-            '"/conversations/channels"',
-            '"/conversations/zalo/{conn_id}/watch"',
+            "'/conversations'",
+            "'/conversations/{conv_id}/messages'",
+            "'/conversations/{conv_id}/read'",
+            "'/conversations/{conv_id}/mode'",
+            "'/conversations/channels'",
+            "'/conversations/zalo/{conn_id}/watch'",
         )
     )
     and not hasattr(rc, 'main'),

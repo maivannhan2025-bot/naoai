@@ -153,10 +153,11 @@ mn = open(os.path.join(ROOT, 'server', 'main.py'), encoding='utf-8').read()
 check(
     'đăng ký bằng phiên cookie, giống trang Gói',
     re.search(
-        r'tools_routes\.register\(app, tools_routes\.ToolsDeps\(\s*\n\s*co_phien=lambda r: cfgmod\.valid_session',
+        r'tools_routes\.register\(app, tools_routes\.ToolsDeps\(\s*\n\s*co_phien=_has_browser_session',
         mn,
     )
-    is not None,
+    is not None
+    and 'return cfgmod.valid_session(request.cookies.get("naota_session", ""))' in mn,
 )
 
 # ---- 7. Task tải phải được GIỮ REF (bài học cũ) ----
@@ -186,10 +187,19 @@ cs = open(os.path.join(ROOT, 'dashboard', 'console.js'), encoding='utf-8').read(
 # 2026-11-20: the block became the "Software on this machine" view of the Plugins page.
 check(
     'trang Công cụ có mục phần mềm trên máy',
-    'k: "machine"' in cs and 'function drawMachine(host)' in cs,
+    re.search(r'\bk: [\'"]machine[\'"]', cs) is not None
+    and re.search(r'function drawMachine\(\w+\)', cs) is not None,
 )
 check('form đấu Playwright nhắc khi máy còn thiếu', 'nhacCongCuThieu' in cs and 'id="ctNhac"' in cs)
-check('nhắc cũng nhận biết theo LỆNH, khớp với phía server', 'dau.indexOf("playwright")' in cs)
+check(
+    'nhắc cũng nhận biết theo LỆNH, khớp với phía server',
+    re.search(
+        r"const (\w+) = \(\(\w+\.command \|\| ''\) \+ ' ' \+ \(\w+\.args \|\| \[\]\)\.join\(' '\)\)\.toLowerCase\(\);"
+        r"\s*if \(\1\.indexOf\('playwright'\) < 0\) return;",
+        cs,
+    )
+    is not None,
+)
 check(
     'chỉ hỏi lại tiến độ khi ĐANG tải, không quay vòng vô ích',
     re.search(r'if \(installing\) _ctTimer = setTimeout', cs) is not None,
@@ -289,7 +299,10 @@ check(
     'ENV NAOTA_BROWSER_DEPS=${WITH_BROWSER_DEPS}' in df,
 )
 pp = open(os.path.join(ROOT, 'tests', 'python', '_paths.py'), encoding='utf-8').read()
-check('tests never download a real browser', '_os.environ["NAOTA_SKIP_BROWSER"] = "1"' in pp)
+check(
+    'tests never download a real browser',
+    "'NAOTA_SKIP_BROWSER': '1'," in pp and '_os.environ.update(_NO_REAL_SERVICES)' in pp,
+)
 
 # ---- 10. Chữ hiện cho người dùng phải có dấu, và không có em dash ----
 import json  # noqa: E402

@@ -332,7 +332,8 @@ check(
 src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
 check(
     "a workflow step on an API model carries the assistant's level (was always 'off')",
-    '"reasoning": reasoning if reasoning in engine.REASONING_LEVELS else "off"})' in src,
+    '"reasoning": effort(reasoning)})' in src
+    and 'return reasoning if reasoning in engine.REASONING_LEVELS else "off"' in src,
 )
 
 # Dedicated bot: the Agent's level on the Agent's model, the stand-in card's on a fallback.
@@ -382,8 +383,8 @@ check(
 src_t = (ROOT / 'server' / 'tasks.py').read_text(encoding='utf-8')
 check(
     "only the work step takes the assistant's model; a 'light' job keeps the assistant's level",
-    'spec = self._agent_spec(task) if tag_suffix == "execute" else None' in src_t
-    and 'not getattr(cli, "naota_agent_spec", None)' in src_t,
+    "own_spec = self._agent_spec(task) if tag_suffix == 'execute' else None" in src_t
+    and "not getattr(cli, 'naota_agent_spec', None)" in src_t,
 )
 
 # An assistant's chat follows the assistant's CURRENT model unless the owner picked one in that window.

@@ -229,16 +229,16 @@ check(
 )
 check(
     'the switch is saved from the menu and read by the sidebar',
-    'if "auto_project" in patch:' in src and '"auto_project": project_match.auto_on()' in src,
+    'for switch in ("suggest_next", "plan_tool", "tool_trace", "auto_project"):' in src and '"auto_project": project_match.auto_on()' in src,
 )
 
 # 4. Dashboard.
 ui = (ROOT / 'dashboard/sessions-ui.js').read_text(encoding='utf-8')
 check(
     'the project menu has the switch',
-    'window.t("sess.auto_project")' in ui
-    and 'toggleAutoProject()' in ui
-    and 'JSON.stringify({ auto_project: want })' in ui,
+    "window.t('sess.auto_project')" in ui
+    and 'run: () => flipAutoFiling(),' in ui
+    and 'JSON.stringify({ auto_project: enable })' in ui,
 )
 doi = (ROOT / 'dashboard/chat-doi.js').read_text(encoding='utf-8')
 check(

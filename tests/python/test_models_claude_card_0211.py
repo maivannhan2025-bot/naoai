@@ -46,16 +46,17 @@ check(
 main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
 check(
     'provider label no longer says OAuth (Naota never reads that token)',
-    '"id": "anthropic-cli", "label": "Claude Code"' in main_src,
+    '_provider_card("anthropic-cli", "Claude Code", "cli"' in main_src,
 )
 check(
     'Claude and Codex cards learn whether this is the Docker build',
-    main_src.count('item["docker"] = deploy_info.deploy_mode() == "docker"') == 2,
+    '"docker": deploy_info.deploy_mode() == "docker"' in main_src
+    and main_src.count('item.update(_install_hint(find_') == 2,
 )
 check(
     'and which variable points at the binary',
-    'item["cli_env"] = "NAOTA_CLAUDE_BIN"' in main_src
-    and 'item["cli_env"] = "NAOTA_CODEX_BIN"' in main_src,
+    '/claude-code", "NAOTA_CLAUDE_BIN")' in main_src
+    and '/codex", "NAOTA_CODEX_BIN")' in main_src,
 )
 
 # ---- 2. The card ----
@@ -80,24 +81,30 @@ check(
     and box.count('<div id="cliTokMsg" class="prov-msg">') == 3,
 )
 check('buttons sit in their own row', (card + box).count('<div class="prov-action">') >= 4)
-check('the status line no longer prints the raw CLI error', '"○ " + esc(d.error)' not in card)
+check(
+    'the status line no longer prints the raw CLI error',
+    re.search(r"['\"]○ ['\"] \+ esc\(\w+\.error\)", card) is None,
+)
 check(
     'the update row hides when there is no CLI',
-    'box.style.display = d.cli_missing ? "none" : ""' in card,
+    "pane.style.display = data.cli_missing ? 'none' : ''" in card,
 )
-warn = js[js.index('const cliWarn = (ten) => {') : js.index('if (p.kind === "oauth") {')]
+warn = js[js.index('const cliWarn = (label) => {') : js.index("if (p.kind === 'oauth') {")]
 check(
     'install box: one path, Docker or manual',
     'p.docker' in warn and 'models.cliw_docker' in warn and 'models.cliw_manual' in warn,
 )
 check(
     "install box no longer claims 'sign-in is done' on the Claude card",
-    'cli_missing2' not in warn and 'on && p.kind === "oauth"' in warn,
+    'cli_missing2' not in warn and "on && p.kind === 'oauth'" in warn,
 )
 check(
     'the PATH and Windows detail is folded away', '<details' in warn and 'models.cliw_help' in warn
 )
-check('the Grok card shows one install hint, not two', 'cliWarn("grok")' not in js)
+check(
+    'the Grok card shows one install hint, not two',
+    re.search(r"cliWarn\(['\"]grok['\"]\)", js) is None,
+)
 # the shield became the provider's logo with a state dot; the dot stays grey.
 check(
     'the state dot is not green on a card whose CLI is missing',

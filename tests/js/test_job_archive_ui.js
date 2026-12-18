@@ -119,8 +119,8 @@ check(
 const tj = read('teams.js');
 check(
   'team Done / Delete use the same marks, Delete all asks first',
-  tj.includes('call("POST", "/jobs/marks", { brain: brain(), ids: ids, state: state })') &&
-    tj.includes('tw("teams.archive_clear_confirm"'),
+  /request\('POST', '\/jobs\/marks', \{\s*brain: currentBrain\(\),\s*ids: idList,\s*state: stateVal,?\s*\}\)/.test(tj) &&
+    tj.includes("tr('teams.archive_clear_confirm'"),
 );
 
 // ---- reasoning and private chat ----
@@ -128,14 +128,14 @@ const st = read('studio.js');
 // Every default level is high, assistants included (medium before).
 check(
   'the assistant editor has a reasoning select, high by default, saved with the form',
-  st.includes('const curReason = (a && a.reasoning) || "high";') &&
+  st.includes("const current = (agent && agent.reasoning) || 'high';") &&
     st.includes('<select id="agReasoning">') &&
-    st.includes('reasoning: (box.querySelector("#agReasoning") || {}).value || "high",'),
+    st.includes("const reasoning = (box.querySelector('#agReasoning') || {}).value || 'high';"),
 );
 check(
   'from a team the editor has Message privately',
-  st.includes('opts.chatButton && a && a.slug') &&
-    tj.includes('St.editAgent({ slug: slug }, { chatButton: true,') &&
+  st.includes('options.chatButton && agent && agent.slug') &&
+    /STUDIO\.editAgent\(\s*\{ slug: slugVal \},\s*\{\s*chatButton: true,/.test(tj) &&
     tj.includes('data-agent-chat="'),
 );
 const mp = read('model-picker.js');

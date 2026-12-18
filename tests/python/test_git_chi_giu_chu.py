@@ -21,6 +21,7 @@ không phải lỗi thẩm mỹ.
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -104,7 +105,7 @@ check(
 # repo, máy khác kéo về cũng KHÔNG xoá media thật trên đĩa của nó.
 check(
     'áp-về cũng lọc bằng chính predicate đó (máy khác không bị xoá mất media thật)',
-    'todo = [p for p in sorted(changed) if p and not _backup_skip(p, sync_images)]' in SRC,
+    'if rel and not _backup_skip(rel, sync_images)' in SRC,
 )
 
 
@@ -197,8 +198,14 @@ else:
 
 
 # ---- 6. Người dùng phải ĐƯỢC BÁO là media không lên, không im lặng ----
-check('báo cáo đồng bộ có chỗ đếm media bỏ qua', '"media_bo_qua": 0, "media_bytes": 0' in SRC)
-check('_sync_mirror trả về con số đó chứ không nuốt', 'return {"media_bo_qua"' in SRC)
+check(
+    'báo cáo đồng bộ có chỗ đếm media bỏ qua',
+    "'media_bo_qua': 0,\n        'media_bytes': 0," in SRC,
+)
+check(
+    '_sync_mirror trả về con số đó chứ không nuốt',
+    "report = {'media_bo_qua': 0, 'media_bytes': 0, 'image_rels': []}" in SRC,
+)
 JS = (ROOT / 'dashboard' / 'console.js').read_text(encoding='utf-8')
 # Chữ tiếng Việt của dashboard dời vào từ điển i18n, console.js chỉ còn gọi
 # window.t("khoa"). Nên mỗi khẳng định dưới đây soi ĐỦ HAI VẾ: giao diện có gọi đúng khoá,
@@ -218,7 +225,10 @@ check(
     'giao diện chỉ chỗ sao lưu media thay thế',
     'cs.bk_media_i' in JS and 'Drive' in _VI.get('cs.bk_media_i', ''),
 )
-check('sau mỗi lần đồng bộ có báo số file media bị bỏ qua', 'r.media_bo_qua' in JS)
+check(
+    'sau mỗi lần đồng bộ có báo số file media bị bỏ qua',
+    re.search(r"window\.t\('cs\.bk_skipped', \{ so: \w+\.media_bo_qua \}\)", JS) is not None,
+)
 DOC = (ROOT / 'docs' / '18-sao-luu-github.md').read_text(encoding='utf-8')
 check('tài liệu có mục riêng về chuyện này', '## Chỉ đồng bộ THÔNG TIN, không đồng bộ media' in DOC)
 check(
