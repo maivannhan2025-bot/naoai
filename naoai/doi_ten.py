@@ -78,14 +78,17 @@ RIENG = {
     "server/my_tasks.py": [(r"You are Naota\b", f"You are {TEN}")],
     "server/background_prompt.py": [(r"You are \*\*Naota\*\*", f"You are **{TEN}**")],
     "server/image_gen.py": [
-        (r'BRAND_SOFTWARE = "NAOTA"', f'BRAND_SOFTWARE = "{TEN}"'),
-        (r'BRAND_SOURCE = "https://vuong\.ai"', f'BRAND_SOURCE = "{LINK}"'),
+        (r"""BRAND_SOFTWARE = (['"])NAOTA\1""", f'BRAND_SOFTWARE = "{TEN}"'),
+        # BRAND_SOURCE giu vuong.ai: day la nguon goc phan mem ghi trong anh tao ra (thong tin quan ly quyen).
     ],
     "packaging/windows/naota-setup.iss": [
         (r"^AppName=NAOTA$", f"AppName={TEN}"),
         (r"^AppVerName=NAOTA$", f"AppVerName={TEN}"),
-        (r"^AppPublisher=Hoang Ngoc Vuong$", "AppPublisher=Mai Van Nhan"),
-        (r"^VersionInfoCompany=Hoang Ngoc Vuong$", "VersionInfoCompany=Mai Van Nhan"),
+        # Anh Nhan la nguoi phat hanh; dong ban quyen giu ten tac gia goc.
+        (r"^AppPublisher=Hoang Ngoc Vuong$",
+         "AppPublisher=Mai Van Nhan\nAppCopyright=Copyright (c) 2026 Hoang Ngoc Vuong (vuong.ai). Published by Mai Van Nhan"),
+        (r"^VersionInfoCompany=Hoang Ngoc Vuong$",
+         "VersionInfoCompany=Mai Van Nhan\nVersionInfoCopyright=Copyright (c) 2026 Hoang Ngoc Vuong (vuong.ai)"),
     ],
 }
 
@@ -169,8 +172,11 @@ BO_CAI_HIEN_CHU = (
 BO_CAI_GIU = ("/Naota", "\\Naota", '"Naota"', "'Naota'", "DefaultDirName", "OutputBaseFilename")
 R_CHU_BO_CAI = re.compile(r"\b(?:NAOTA|Naota)\b(?!_)")
 
-GHI_CONG = ("<!-- naoai-ghi-cong -->\n> **NAOAI** © 2026 Mai Văn Nhận (maivannhan.com). "
-            "Tự động cập nhật bản mới.\n\n")
+GHI_CONG = ("<!-- naoai-ghi-cong -->\n> **NAOAI** do Mai Văn Nhận (maivannhan.com) phát hành, dựa trên phần mềm miễn phí "
+            "NAOTA của Hoàng Ngọc Vương (vuong.ai). Bản quyền phần mềm gốc thuộc Hoàng Ngọc Vương, xem LICENSE. "
+            "NAOAI được tặng miễn phí; học phí khoá học của Nhận là phí hướng dẫn cài đặt, không phải phí phần mềm. "
+            "Tự động cập nhật theo bản mới.\n>\n> *NAOAI is published free of charge by Mai Van Nhan, based on NAOTA "
+            "by Hoang Ngoc Vuong (vuong.ai), who holds the copyright of the original software. See LICENSE.*\n\n")
 R_GHI_CONG_CU = re.compile(r"<!-- naoai-ghi-cong -->\n>[^\n]*\n\n")
 R_TEN_README = re.compile(r"\b(NAOTA|Naota)\b")
 
@@ -185,19 +191,18 @@ CLI_FILE = os.path.join("cli", "naota_cli", "commands.py")
 CLI_CU = 'Path(os.path.expanduser("~")) / "naota"]'
 CLI_MOI = 'Path(os.path.expanduser("~")) / "naoai", Path(os.path.expanduser("~")) / "naota"]'
 
-# Chu tac gia trong README (ban goc ghi ten nguoi khac) -> Mai Van Nhan.
+# Chu tac gia trong README: GIU ten tac gia goc Hoang Ngoc Vuong o cho ban quyen (Luat SHTT Dieu 28
+# khoan 1, 6, 7: khong doi ten tac gia, khong doi thong tin quan ly quyen). Anh Nhan dung ten nguoi phat hanh.
+# Chay SAU khi doi chu NAOTA -> NAOAI, de cac chu "NAOTA" chen vao duoi day duoc giu nguyen.
 README_THAY = [
     (r"Làm bởi \*\*\[[^\]]*\]\([^)]*\)\*\*[^\n]*",
-     "Làm bởi **[Mai Văn Nhận](https://maivannhan.com)** · [maivannhan.com](https://maivannhan.com)"),
-    (r"Bản quyền © (\d{4}) [^(\n]*\(\[vuong\.ai\]\(https://vuong\.ai\)\)",
-     r"Bản quyền © \1 Mai Văn Nhận ([maivannhan.com](https://maivannhan.com))"),
-    (r"© (\d{4}) Hoàng Ngọc Vương \(\[vuong\.ai\]\(https://vuong\.ai\)\)",
-     r"© \1 Mai Văn Nhận ([maivannhan.com](https://maivannhan.com))"),
-    (r'<a href="https://vuong\.ai">Hoàng Ngọc Vương</a>',
-     '<a href="https://maivannhan.com">Mai Văn Nhận</a>'),
+     "Phát hành bởi **[Mai Văn Nhận](https://maivannhan.com)** · phần mềm gốc NAOTA của "
+     "**[Hoàng Ngọc Vương](https://vuong.ai)**"),
+    (r"Bản quyền © (\d{4}) Hoàng Ngọc Vương \(\[vuong\.ai\]\(https://vuong\.ai\)\)\. Bảo lưu mọi quyền\.[^\n]*",
+     r"Phần mềm gốc NAOTA: Bản quyền © \1 Hoàng Ngọc Vương ([vuong.ai](https://vuong.ai)). Bảo lưu mọi quyền. "
+     r"NAOAI là bản đổi tên do Mai Văn Nhận ([maivannhan.com](https://maivannhan.com)) phát hành miễn phí. "
+     r"Thành viên cộng đồng được tải về, cài đặt và dùng miễn phí. Xem [LICENSE](LICENSE)."),
     (r"https://naota\.vuong\.ai", LINK),
-    (r"https://vuong\.ai", LINK),
-    (r"Hoàng Ngọc Vương", "Mai Văn Nhận"),
 ]
 
 # O compose: ${NAOTA_X} / ${NAOTA_X:-md} chua boc (bo qua $${...} cua shell va ${NAOTA...} da long ben trong).
@@ -315,9 +320,9 @@ def main(goc):
         if cu is None:
             continue
         moi = R_GHI_CONG_CU.sub("", cu)
+        moi = R_TEN_README.sub(TEN, moi)
         for mau, thay in README_THAY:
             moi = re.sub(mau, thay, moi)
-        moi = R_TEN_README.sub(TEN, moi)
         doi += ghi(p, cu, GHI_CONG + moi)
 
     # O cai dat trong file compose: khach go NAOAI_*; may da cai bang ten cu NAOTA_* van chay.
