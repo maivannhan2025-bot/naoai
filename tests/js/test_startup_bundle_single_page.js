@@ -127,8 +127,9 @@ const waits = (src, group, call) => {
   const at = src.search(new RegExp(call));
   if (at < 0) return false;
   const near = src.slice(Math.max(0, at - 900), at + 900);
-  // app.js and console.js write single quotes, notifications.js double quotes.
-  return new RegExp('(NaotaNapCham\\.(goi|cho)|_goiNhom)\\(([\'"])' + group + '\\3').test(near);
+  return new RegExp(
+    '(NaotaNapCham\\.(goi|cho)|_goiNhom|whenLoaded)\\(["\']' + group + '["\']',
+  ).test(near);
 };
 check(
   'a /agent or /workflow command in the main chat loads the partners page first',
@@ -152,19 +153,19 @@ check(
 const notif = read('dashboard/notifications.js');
 check(
   'a notice about a partner loads it first',
-  waits(notif, 'congviec', 'NaotaWorkspace\\.openCommand\\(cs\\.loai'),
+  waits(notif, 'congviec', 'NaotaWorkspace\\.openCommand\\(partner\\.kind'),
 );
 check(
   'asking Naota Core about a notice loads it first',
-  waits(notif, 'congviec', 'NaotaWorkspace\\.openCommand\\("agent", "naota-core"'),
+  waits(notif, 'congviec', "NaotaWorkspace\\.openCommand\\('agent', 'naota-core'"),
 );
 check(
   'the mascot menu loads it first',
-  waits(read('dashboard/pet.js'), 'congviec', 'NaotaWorkspace\\.openTab\\(id\\)'),
+  waits(read('dashboard/pet.js'), 'congviec', 'NaotaWorkspace\\.openTab\\(target\\)'),
 );
 check(
   'the Resonance settings link loads it first',
-  waits(read('dashboard/resonance-agent.js'), 'congviec', 'NaotaWorkspace\\.openTab\\("agent"\\)'),
+  waits(read('dashboard/resonance-agent.js'), 'congviec', "NaotaWorkspace\\.openTab\\('agent'\\)"),
 );
 check(
   'the Messenger hint on the Conversations page loads the card first',
@@ -175,9 +176,9 @@ check(
 const loader = read('dashboard/nap-cham.js');
 check(
   'goi() calls at once on a loaded group',
-  /if \(daXong\(ten\)\) \{ try \{ return Promise\.resolve\(fn\(\)\)/.test(loader),
+  /if \(!daXong\(ten\)\) return cho\(ten\)\.then\(\(\) => fn\(\)\);\s+try \{\s+return Promise\.resolve\(fn\(\)\)/.test(loader),
 );
-check('the partners group is first in the background load', /UU_TIEN = \["congviec"/.test(loader));
+check('the partners group is first in the background load', /UU_TIEN = \['congviec'/.test(loader));
 
 // 6. Start-up code may only shrink. Raise this number only with a measured reason; code that one page uses belongs in
 //    a lazy group (the block <script id="naota-lazy"> in index.html).

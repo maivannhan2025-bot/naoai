@@ -74,11 +74,11 @@ check(
 );
 check(
   'the Connect button opens the same dialog as the Connections page',
-  /NaotaGithubRepos\.connect\(\)/.test(js) && /connect: connect/.test(ghJs),
+  /NaotaGithubRepos\.connect\(\)/.test(js) && /connect: connectFromElsewhere/.test(ghJs),
 );
 check(
   'a sign-in anywhere tells the backup box',
-  (ghJs.match(/announceConnected\(\)/g) || []).length >= 3 &&
+  (ghJs.match(/tellConnected\(\);/g) || []).length >= 3 &&
     /naota:github-connected/.test(consoleJs),
 );
 check(
@@ -106,7 +106,8 @@ check(
 );
 
 // ---- words ----
-const keys = (js.match(/tw\("(bl\.[a-z_]+)"/g) || []).map((m) => m.slice(4, -1));
+// Every bl.* key the file names, whether passed to tw() directly or to a helper that calls it.
+const keys = (js.match(/["'](bl\.[a-z_]+)["']/g) || []).map((m) => m.slice(1, -1));
 keys.push('bl.info_fast');
 check(
   'every bl.* key used exists in vi and en',

@@ -9,12 +9,12 @@ const path = require('path');
 
 const D = path.join(__dirname, '..', '..', 'dashboard');
 const src = fs.readFileSync(path.join(D, 'notifications.js'), 'utf8');
-const helper = src.match(/ {2}function plainLinks\(s\) \{[\s\S]*?\n {2}\}\n/);
-assert.ok(helper, 'plainLinks() is in notifications.js');
-const line = src.match(/ {2}function dongPhu\(item\) \{[\s\S]*?\n {2}\}\n/);
-assert.ok(line, 'dongPhu() is in notifications.js');
+const helper = src.match(/\tfunction linkWords\(s\) \{[\s\S]*?\n\t\}\n/);
+assert.ok(helper, 'linkWords() is in notifications.js');
+const line = src.match(/\tfunction secondLine\(item\) \{[\s\S]*?\n\t\}\n/);
+assert.ok(line, 'secondLine() is in notifications.js');
 const fns = new Function(
-  helper[0] + line[0] + '; return { plainLinks: plainLinks, dongPhu: dongPhu };',
+  helper[0] + line[0] + '; return { plainLinks: linkWords, dongPhu: secondLine };',
 )();
 
 const RAW =
@@ -61,7 +61,7 @@ assert.strictEqual(
 // The title of an inbox notice goes through plainLinks before it is printed (bell-panel.js draws the list ).
 const panel = fs.readFileSync(path.join(D, 'bell-panel.js'), 'utf8');
 assert.ok(
-  /A\.plainLinks\(it\.title\)/.test(panel) && /esc\(title\)/.test(panel),
+  /api\.plainLinks\(it\.title\)/.test(panel) && /esc\(title\)/.test(panel),
   'an inbox notice prints its title without the raw link',
 );
 

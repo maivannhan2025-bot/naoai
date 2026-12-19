@@ -482,28 +482,28 @@ check(
   const pmSrc = read('dashboard/pet-menu.js');
   check(
     'phone: press and hold on a row picks it up, a quick swipe stays a scroll',
-    /var LONG_PRESS = 3\d\d/.test(pmSrc) &&
-      /"touchmove"[\s\S]{0,400}e\.preventDefault\(\)/.test(pmSrc) &&
+    /var HOLD_MS = 3\d\d/.test(pmSrc) &&
+      /'touchmove'[\s\S]{0,400}event\.preventDefault\(\)/.test(pmSrc) &&
       /\{ passive: false \}/.test(pmSrc) &&
-      /clearTimeout\(lp\.timer\); lp = null;/.test(pmSrc),
+      /clearTimeout\(press\.timer\);\s*press = null;/.test(pmSrc),
   );
   check(
     "a long press does not open the phone's copy menu",
-    /"contextmenu"/.test(pmSrc) && /-webkit-touch-callout: none/.test(read('dashboard/style.css')),
+    /'contextmenu'/.test(pmSrc) && /-webkit-touch-callout: none/.test(read('dashboard/style.css')),
   );
   check(
     'pet.js builds its menu from the saved list',
-    /PM\.menuEntries\(\{ mic: mic \}\)/.test(pet),
+    /\.menuEntries\(\{ mic: micOn \}\)/.test(pet),
   );
-  check('pet.js does not run a disabled row', /if \(!b \|\| b\.disabled\) return;/.test(pet));
+  check('pet.js does not run a disabled row', /if \(!button \|\| button\.disabled\) return;/.test(pet));
   check(
     'pet.js opens no box when the menu is empty, and no longer falls back to the six then',
-    /if \(mo && menu\.children\.length === 0\) mo = false;/.test(pet) &&
+    /const show = open && menuBox\.children\.length > 0;/.test(pet) &&
       !/if \(tuChon\.length\)/.test(pet),
   );
   check(
     'pet.js closes an open menu when the menu is saved',
-    /"naota:pet-menu"[\s\S]{0,120}moMenu\(false\)/.test(pet),
+    /'naota:pet-menu'[\s\S]{0,120}setMenuOpen\(false\)/.test(pet),
   );
   check(
     'Settings > Mascot shows the Mascot menu card',

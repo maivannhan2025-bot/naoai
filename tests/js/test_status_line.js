@@ -119,37 +119,39 @@ check(
 );
 check(
   'the pointer on a notice holds it',
-  /addEventListener\("mouseenter", pause\)/.test(sl) &&
-    /addEventListener\("mouseleave", resume\)/.test(sl),
+  /\['mouseenter', pause\]/.test(sl) &&
+    /\['mouseleave', resume\]/.test(sl) &&
+    /box\.addEventListener\(name, handler\)/.test(sl),
 );
 check(
   'the X hides it early, a press opens it',
-  /closest\("\[data-stl-x\]"\)\) \{ hide\(\); return; \}/.test(sl) &&
-    /inbox\.openItem\(p\.items\[0\]\.id\)/.test(sl),
+  /target\.closest\('\[data-stl-x\]'\)/.test(sl) &&
+    /\(onClose \? hide : openCurrent\)\(\)/.test(sl) &&
+    /inbox\?\.openItem\?\.\(shown\.items\[0\]\.id\)/.test(sl),
 );
 check(
   'a group opens the bell',
-  /if \(p\.kind === "group"\) \{ if \(inbox\.open\) inbox\.open\(\); return; \}/.test(sl),
+  /if \(inbox && shown\.kind === 'group'\) inbox\.open\?\.\(\);/.test(sl),
 );
 check(
   "the bell's count nods when a notice slides back",
-  /function bumpBell\(\)/.test(sl) && /classList\.add\("bump"\)/.test(sl),
+  /function bumpBell\(\)/.test(sl) && /classList\.add\('bump'\)/.test(sl),
 );
 check(
   'nothing slides down while the bell is open',
-  /window\.NaotaInbox\.isOpen\(\)\) return;/.test(sl),
+  /api\.isOpen && api\.isOpen\(\)/.test(sl) && /bellOpen\(\)\) return;/.test(sl),
 );
 check(
   'the countdown asks the server once a minute',
-  /fetch\("\/my-tasks\/next"/.test(sl) && /APPT_POLL_MS = 60000/.test(sl),
+  /fetch\('\/my-tasks\/next'/.test(sl) && /APPT_POLL_MS = 60000/.test(sl),
 );
 
 const noti = read('dashboard/notifications.js');
 check(
   'the inbox tells the status line what it loaded',
-  /new CustomEvent\("naota:inbox", \{ detail: \{ items: state\.thu \} \}\)/.test(noti),
+  /new CustomEvent\('naota:inbox', \{ detail: \{ items: state\.thu \} \}\)/.test(noti),
 );
-const ref = (noti.match(/var m = (\/\^\(\?:appt\|task\|habit\):[^;]+\/)\.exec/) || [])[1];
+const ref = (noti.match(/var match = (\/\^\(\?:appt\|task\|habit\):[^;]+\/)\.exec/) || [])[1];
 const re = ref ? new Function('return ' + ref)() : null;
 check(
   'a reminder from Mine names its task (#task=m:<id>)',
@@ -161,22 +163,24 @@ check(
 );
 check(
   'a reminder from Mine opens the Tasks page, not Naota Core',
-  /var my = myTaskRef\(item\);\s*if \(my\) \{/.test(noti) &&
-    noti.indexOf('var my = myTaskRef(item);') < noti.indexOf('hoiCore("inbox", item.id)'),
+  /var task = taskRefOf\(item\);\s*if \(task\) \{/.test(noti) &&
+    noti.indexOf('var task = taskRefOf(item);') < noti.indexOf("askCore('inbox', item.id)"),
 );
 check(
   'it opens the task once the lazy Tasks page has its data',
-  /nv\.ready\(\) && typeof nv\.openItem === "function"/.test(noti),
+  /tasks\.ready\(\);\s*if \(!ready \|\| typeof tasks\.openItem !== 'function'\) return false;/.test(
+    noti,
+  ),
 );
 
 const strip = read('dashboard/background-strip.js');
 check(
   'a stalled job shows a warning triangle instead of the dot',
-  /var mark = stall \? WARN_SVG/.test(strip),
+  /const mark = stalled \? WARN_SVG : DOT;/.test(strip),
 );
 check(
   'the pop-up has a one-press switch for self-driving',
-  /fetch\("\/kanban\/orchestration"/.test(strip) && /fd\.append\("mode", "auto"\)/.test(strip),
+  /fetch\('\/kanban\/orchestration'/.test(strip) && /form\.append\('mode', 'auto'\)/.test(strip),
 );
 check("the pill keeps a short form for the countdown's chip", /class="bg-pill-short"/.test(strip));
 
