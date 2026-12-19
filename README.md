@@ -1,5 +1,7 @@
 <!-- naoai-ghi-cong -->
-> **NAOAI** © 2026 Mai Văn Nhận (maivannhan.com). Tự động cập nhật bản mới.
+> **NAOAI** do Mai Văn Nhận (maivannhan.com) phát hành, dựa trên phần mềm miễn phí NAOTA của Hoàng Ngọc Vương (vuong.ai). Bản quyền phần mềm gốc thuộc Hoàng Ngọc Vương, xem LICENSE. NAOAI được tặng miễn phí; học phí khoá học của Nhận là phí hướng dẫn cài đặt, không phải phí phần mềm. Tự động cập nhật theo bản mới.
+>
+> *NAOAI is published free of charge by Mai Van Nhan, based on NAOTA by Hoang Ngoc Vuong (vuong.ai), who holds the copyright of the original software. See LICENSE.*
 
 <div align="center">
 
@@ -11,7 +13,7 @@
 
 Trợ lý AI chạy trên máy bạn hoặc VPS riêng, đổi được bộ não (Claude, ChatGPT, Grok, Gemini...) mà không mất công cụ nào, có giọng nói, và có Second Brain thông minh dần lên mỗi ngày.
 
-Làm bởi **[Mai Văn Nhận](https://maivannhan.com)** · [maivannhan.com](https://maivannhan.com)
+Phát hành bởi **[Mai Văn Nhận](https://maivannhan.com)** · phần mềm gốc NAOTA của **[Hoàng Ngọc Vương](https://vuong.ai)**
 
 [Hướng dẫn đầy đủ](docs/i18n/vi/README.md) · [Cài nhanh](QUICKSTART.md) · [Lên VPS](DEPLOY.md) · [Tài liệu](docs/README.md) · [English](README.en.md)
 
@@ -47,4 +49,4 @@ Lệnh cài Python, thư viện, các bộ não CLI, rồi mở NAOAI ở `http:
 
 ## Bản quyền
 
-Bản quyền © 2026 Mai Văn Nhận ([maivannhan.com](https://maivannhan.com)). Bảo lưu mọi quyền. Thành viên cộng đồng NAOAI được tải về, cài đặt và dùng miễn phí. Xem [LICENSE](LICENSE).
+Phần mềm gốc NAOTA: Bản quyền © 2026 Hoàng Ngọc Vương ([vuong.ai](https://vuong.ai)). Bảo lưu mọi quyền. NAOAI là bản đổi tên do Mai Văn Nhận ([maivannhan.com](https://maivannhan.com)) phát hành miễn phí. Thành viên cộng đồng được tải về, cài đặt và dùng miễn phí. Xem [LICENSE](LICENSE).

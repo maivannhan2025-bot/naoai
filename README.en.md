@@ -1,5 +1,7 @@
 <!-- naoai-ghi-cong -->
-> **NAOAI** © 2026 Mai Văn Nhận (maivannhan.com). Tự động cập nhật bản mới.
+> **NAOAI** do Mai Văn Nhận (maivannhan.com) phát hành, dựa trên phần mềm miễn phí NAOTA của Hoàng Ngọc Vương (vuong.ai). Bản quyền phần mềm gốc thuộc Hoàng Ngọc Vương, xem LICENSE. NAOAI được tặng miễn phí; học phí khoá học của Nhận là phí hướng dẫn cài đặt, không phải phí phần mềm. Tự động cập nhật theo bản mới.
+>
+> *NAOAI is published free of charge by Mai Van Nhan, based on NAOTA by Hoang Ngoc Vuong (vuong.ai), who holds the copyright of the original software. See LICENSE.*
 
 <div align="center">
 
@@ -474,10 +476,10 @@ If NAOAI is useful to you, a ⭐ on the repo helps other people find it.
 
 ## 📄 License
 
-© 2026 Mai Văn Nhận ([maivannhan.com](https://maivannhan.com)). All rights reserved. Members of the NAOAI community may download, install and use NAOAI free of charge. See [LICENSE](LICENSE).
+© 2026 Hoàng Ngọc Vương ([vuong.ai](https://vuong.ai)). All rights reserved. Members of the NAOAI community may download, install and use NAOAI free of charge. See [LICENSE](LICENSE).
 
 
 <div align="center">
 <br>
-Made with ☕ in Vietnam by <b><a href="https://maivannhan.com">Mai Văn Nhận</a></b>
+Made with ☕ in Vietnam by <b><a href="https://vuong.ai">Hoàng Ngọc Vương</a></b>
 </div>

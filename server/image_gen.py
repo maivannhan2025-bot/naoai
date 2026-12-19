@@ -316,7 +316,7 @@ def _attachments_dir(vault: Path) -> Path:
     return folder
 
 
-BRAND_SOFTWARE = 'NAOTA'
+BRAND_SOFTWARE = "NAOAI"
 BRAND_SOURCE = 'https://vuong.ai'
 
 
