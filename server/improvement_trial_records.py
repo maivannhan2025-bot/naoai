@@ -1,7 +1,7 @@
-"""Read the stored trial context and revoke its grant durably, with no dependency on live sources.
+"""Read back a stored trial context and revoke its grant for good, leaving live sources alone.
 
-Readers may go through ImprovementStore.read_existing. Neither operation migrates a schema, sets up an ordinary
-source, probes native authentication or runs queries against a source.
+Readers may go through ImprovementStore.read_existing. Neither operation migrates the schema,
+opens an ordinary source, checks native sign-in or runs a query against a source.
 """
 
 from __future__ import annotations
@@ -16,32 +16,44 @@ from improvement_blobs import MAX_ASSET_BYTES, AssetUnavailable
 from resonance_store import Principal
 
 MAX_BINDING_BYTES = 8 * MAX_ASSET_BYTES
-_MAX_CHUNKS = MAX_BINDING_BYTES // MAX_ASSET_BYTES
-_FIRST_SCHEMA_WITH_CONTEXTS = 3
+_CHUNK_LIMIT = MAX_BINDING_BYTES // MAX_ASSET_BYTES
+_CONTEXTS_SINCE_SCHEMA = 3
 _UNAVAILABLE = 'trial_context_unavailable'
 _REVOKE_EVENT = 'trial_context_revoke'
-_CONTEXT_SQL = 'SELECT * FROM improvement_trial_contexts WHERE brain_id=? AND experiment_id=?'
-_GRANT_SQL = 'SELECT * FROM improvement_trial_context_grants WHERE context_id=? AND brain_id=?'
-_REVOKE_SQL = (
-    "UPDATE improvement_trial_context_grants SET status='revoked',generation=generation+1,revoked_at=? "
-    'WHERE context_id=?'
+_SELECT_CONTEXT = 'SELECT * FROM improvement_trial_contexts WHERE brain_id=? AND experiment_id=?'
+_SELECT_GRANT = 'SELECT * FROM improvement_trial_context_grants WHERE context_id=? AND brain_id=?'
+_MARK_REVOKED = (
+    'UPDATE improvement_trial_context_grants'
+    " SET status='revoked',generation=generation+1,revoked_at=? WHERE context_id=?"
 )
-# each stored hash column and the binding part it must match
-_BINDING_CHECKS = (
-    ('context_hash', lambda binding: binding['capture']['baseline_context']),
-    ('engine_config_hash', lambda binding: binding['engine_config']),
-    ('grant_hash', lambda binding: binding['grant']),
-    ('scope_hash', lambda binding: binding['scope']),
+# Failures while decoding a binding, all reported as one unavailable context.
+_DECODE_FAILURES = (ValueError, TypeError, KeyError, UnicodeError)
+
+
+def _baseline(binding):
+    return binding['capture']['baseline_context']
+
+
+def _field(name):
+    return lambda binding: binding[name]
+
+
+# Every hash column of a context row, paired with the slice of the decoded binding it must match.
+_HASHED_PARTS = (
+    ('context_hash', _baseline),
+    ('engine_config_hash', _field('engine_config')),
+    ('grant_hash', _field('grant')),
+    ('scope_hash', _field('scope')),
 )
-# public field name and the context row column it comes from
-_ROW_FIELDS = (
-    ('context_id', 'id'),
-    ('experiment_id', 'experiment_id'),
-    ('baseline_context_hash', 'context_hash'),
-    ('scope_hash', 'scope_hash'),
-    ('grant_hash', 'grant_hash'),
-    ('engine_config_hash', 'engine_config_hash'),
-)
+# Public view field -> the context row column it is taken from.
+_VIEW_COLUMNS = {
+    'context_id': 'id',
+    'experiment_id': 'experiment_id',
+    'baseline_context_hash': 'context_hash',
+    'scope_hash': 'scope_hash',
+    'grant_hash': 'grant_hash',
+    'engine_config_hash': 'engine_config_hash',
+}
 
 
 def _brain(principal):
@@ -50,14 +62,16 @@ def _brain(principal):
     return IM._brain(principal)
 
 
-def _one_or_refuse(cursor):
-    found = cursor.fetchone()
-    if found is None:
+def _one(conn, sql, params):
+    row = conn.execute(sql, params).fetchone()
+    if row is None:
         raise PermissionError(_UNAVAILABLE)
-    return found
+    return row
 
 
 class HostContextRecords:
+    """The stored trial contexts of one ImprovementStore: decoded, shown and revoked here."""
+
     def __init__(self, assets):
         if type(assets) is not IM.ImprovementStore:
             raise TypeError('concrete_trial_records_required')
@@ -66,16 +80,16 @@ class HostContextRecords:
         self.blobs = assets.blobs
 
     @staticmethod
-    def _row(connection, brain, experiment):
-        return _one_or_refuse(connection.execute(_CONTEXT_SQL, (brain, experiment)))
+    def _row(conn, brain, experiment):
+        return _one(conn, _SELECT_CONTEXT, (brain, experiment))
 
     @staticmethod
-    def _grant(connection, row):
-        return _one_or_refuse(connection.execute(_GRANT_SQL, (row['id'], row['brain_id'])))
+    def _grant(conn, context):
+        return _one(conn, _SELECT_GRANT, (context['id'], context['brain_id']))
 
-    def _joined_bytes(self, row) -> bytes:
+    def _binding_bytes(self, row) -> bytes:
         chunks = json.loads(row['blob_hashes_json'])
-        if not isinstance(chunks, list) or not 1 <= len(chunks) <= _MAX_CHUNKS:
+        if not isinstance(chunks, list) or not 1 <= len(chunks) <= _CHUNK_LIMIT:
             raise AssetUnavailable('invalid_trial_context_chunks')
         joined = b''.join(self.blobs.read(row['brain_id'], chunk) for chunk in chunks)
         too_big = len(joined) > MAX_BINDING_BYTES
@@ -85,52 +99,54 @@ class HostContextRecords:
 
     def _decode(self, row):
         try:
-            binding = json.loads(self._joined_bytes(row))
-            for column, part_of in _BINDING_CHECKS:
-                if IM._hash(part_of(binding)) != row[column]:
-                    raise AssetUnavailable('trial_context_reference_mismatch')
-        except (ValueError, TypeError, KeyError, UnicodeError) as error:
-            raise AssetUnavailable(_UNAVAILABLE) from error
-        return binding
+            decoded = json.loads(self._binding_bytes(row))
+            drifted = any(IM._hash(part(decoded)) != row[col] for col, part in _HASHED_PARTS)
+        except _DECODE_FAILURES as exc:
+            raise AssetUnavailable(_UNAVAILABLE) from exc
+        if drifted:
+            raise AssetUnavailable('trial_context_reference_mismatch')
+        return decoded
 
-    def _public(self, connection, row):
-        grant = self._grant(connection, row)
-        binding = self._decode(row)
-        view = {name: row[column] for name, column in _ROW_FIELDS}
-        view['engine_config'] = binding['engine_config']
+    def _public(self, conn, row):
+        grant = self._grant(conn, row)
+        decoded = self._decode(row)
+        view = {}
+        for name, column in _VIEW_COLUMNS.items():
+            view[name] = row[column]
+        view['engine_config'] = decoded['engine_config']
         view['target_generations'] = json.loads(row['target_generations_json'])
         view['policy_version'] = row['policy_version']
         view['grant_status'] = grant['status']
         view['generation'] = grant['generation']
         return view
 
-    def _require_schema(self) -> None:
-        if IM._schema_version(self.store) < _FIRST_SCHEMA_WITH_CONTEXTS:
+    def _owner_brain(self, principal):
+        """The principal's brain, once the schema is known to hold trial contexts."""
+        brain = _brain(principal)
+        if IM._schema_version(self.store) < _CONTEXTS_SINCE_SCHEMA:
             raise PermissionError(_UNAVAILABLE)
+        return brain
 
     def get(self, principal, experiment_id):
-        brain = _brain(principal)
-        self._require_schema()
-        with closing(self.store._conn()) as connection:
-            row = self._row(connection, brain, experiment_id)
-            return self._public(connection, row)
+        brain = self._owner_brain(principal)
+        with closing(self.store._conn()) as conn:
+            return self._public(conn, self._row(conn, brain, experiment_id))
 
     def revoke(self, principal, experiment_id, *, expected_generation, event_key):
-        brain = _brain(principal)
-        self._require_schema()
+        brain = self._owner_brain(principal)
         request = {'experiment_id': experiment_id, 'expected_generation': expected_generation}
-        with self.store._Tx(self.store) as connection:
-            earlier = self.assets._replay(connection, brain, event_key, _REVOKE_EVENT, request)
+        with self.store._Tx(self.store) as tx:
+            earlier = self.assets._replay(tx, brain, event_key, _REVOKE_EVENT, request)
             if earlier is not None:
                 return earlier
-            row = self._row(connection, brain, experiment_id)
-            grant = self._grant(connection, row)
+            context = self._row(tx, brain, experiment_id)
+            grant = self._grant(tx, context)
             current = (
                 type(expected_generation) is int and grant['generation'] == expected_generation
             )
-            if not current or grant['status'] != 'active':
+            if grant['status'] != 'active' or not current:
                 raise IM.ConflictError('trial_context_grant_stale')
-            connection.execute(_REVOKE_SQL, (time.time(), row['id']))
-            outcome = self._public(connection, row)
-            self.assets._event(connection, principal, event_key, _REVOKE_EVENT, request, outcome)
+            tx.execute(_MARK_REVOKED, (time.time(), context['id']))
+            outcome = self._public(tx, context)
+            self.assets._event(tx, principal, event_key, _REVOKE_EVENT, request, outcome)
             return outcome

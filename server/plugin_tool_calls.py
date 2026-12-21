@@ -1,38 +1,42 @@
-"""``ctx.call_tool(name, args)``: lets a plugin call another tool that Naota lists.
+"""``ctx.call_tool(name, args)``: a plugin calling some other tool that Naota lists.
 
-A plugin tool or a webhook event handler can call, by name, any tool the hub lists (Naota's own tools, the tools of
-a connection, the tools of another enabled plugin). The call travels the same guarded road as a call made by an AI:
-permission guard, the connection's own limit, rate limit, audit and plugin hooks. A name missing from the hub list
-is refused; nothing is looked up anywhere else.
+From a plugin tool or a webhook event handler, a plugin may call any tool the hub lists by name:
+Naota's own tools, a connection's tools, or tools of another enabled plugin. The call goes down
+the same guarded path an AI's call takes (permission guard, the connection's limit, rate limit,
+audit, plugin hooks). Names the hub does not list are refused; there is no other lookup.
 
-Such a call runs at the run's own level, the weaker of two: the level the plugin runs at (the session's mode or the
-webhook's level) and the level the running tool or handler declared (``min_mode``, or the op's level). A plugin that
-declared ``readonly`` can never send a message through another tool, whichever session runs it, and a nested call
-never climbs above the call that wraps it. Outside a tool or handler call (an HTTP route, a thread the plugin
-started on its own) the level is read-only.
+The permission is the lower of two levels: the one the plugin is running at (the session mode,
+or the webhook's level) and the one the running tool or handler declared (``min_mode`` or the
+op's level). So a plugin that declared ``readonly`` can never send a message through another
+tool, no matter which session runs it, and a nested call never rises above its parent. Code
+running outside any tool or handler call (an HTTP route, a thread the plugin started itself)
+gets read-only.
 
-Inside a gated Team step (team_gate.py) a nested call keeps the step's ``gated`` hub level, so an outside action
-waits for the owner to approve that exact call, just like the step's own calls; a plugin that declared less than
-``full`` can only read there. The plugin gets the tool's real result, never the shortened view or the DELIVERY line
-meant for a model, and a nested send is not counted as the bot turn's own send (send_receipt).
+In a gated Team step (team_gate.py) nested calls keep the step's ``gated`` hub level, so every
+outside action waits for the owner's approval of that exact call, as the step's own calls do;
+a plugin that declared less than ``full`` may only read there. The plugin receives the tool's
+real result, not the trimmed view or the DELIVERY line meant for a model, and a nested send is
+not counted as the bot turn's own send (send_receipt).
 """
 
 from __future__ import annotations
 
 import asyncio
 import contextvars
-import re
-from typing import Any, Optional
+import string
+from typing import Any
 
-# a tool calling a tool calling a tool; any deeper is treated as a loop and stopped
+# A tool may call a tool that calls a tool; one level further is taken as a loop and stopped.
 DEPTH_MAX = 3
 TIMEOUT_S = 150.0
 _LEVEL_ORDER = ('readonly', 'safe', 'full')
 _HUB_MODE = {'readonly': 'suggest', 'safe': 'auto', 'full': 'full'}
-_TOOL_NAME = re.compile(r'^[A-Za-z][A-Za-z0-9_.-]{0,127}$')
-# the discovery tools themselves cannot be called this way
+# Tool names: an ASCII letter, then up to 127 letters, digits, '_', '.' or '-'.
+_NAME_FIRST = frozenset(string.ascii_letters)
+_NAME_REST = _NAME_FIRST | frozenset(string.digits + '_.-')
+# call_tool never reaches the discovery tools.
 _META_TOOLS = ('naota_run_tool', 'naota_search_tools')
-# turns Naota runs itself rather than someone writing to a bot; plugin calls there see the owner's tools
+# Turns Naota runs on its own (no person writing to a bot); the owner's tools stay visible there.
 _INTERNAL_TURNS = ('background', 'loop', 'team', 'scout')
 _OUTSIDE_RUN = {'perm': 'readonly', 'depth': 0}
 
@@ -44,40 +48,56 @@ def _rank(level: str) -> int:
 
 
 def _weaker(first: str, second: str) -> str:
-    return second if _rank(second) < _rank(first) else first
+    """Whichever level is lower; ``first`` is kept on a tie, two unknown levels included."""
+    if _rank(second) < _rank(first):
+        return second
+    return first
 
 
-def _current_loop():
+def _gated_mode() -> str:
+    import team_gate
+
+    return team_gate.HUB_MODE
+
+
+def _active_loop():
+    """The event loop running in this thread, or None when there is none."""
     try:
         return asyncio.get_running_loop()
     except RuntimeError:
         return None
 
 
-def bind(mode: str, declared: str) -> contextvars.Token:
-    """Mark the code that runs next as a plugin call made at ``mode`` (a hub mode or a webhook level) by code that
-    declared ``declared`` (readonly, safe or full). Pass the returned token to ``reset`` afterwards."""
-    import mcp_catalog
-    import team_gate
+def _plain_name(name: str) -> bool:
+    # The old check was a ``^...$`` pattern, and ``$`` also matched before one final newline.
+    if name.endswith('\n'):
+        name = name[:-1]
+    if not 0 < len(name) <= 128 or name[0] not in _NAME_FIRST:
+        return False
+    return all(char in _NAME_REST for char in name[1:])
 
-    ceiling = declared if declared in _LEVEL_ORDER else 'readonly'
+
+def bind(mode: str, declared: str) -> contextvars.Token:
+    """Mark what runs next as a plugin call at ``mode`` made by code that declared ``declared``.
+
+    ``mode`` is a hub mode or a webhook level; ``declared`` is readonly, safe or full. Pass the
+    returned token to ``reset`` once the call is over.
+    """
+    import mcp_catalog
+
+    ceiling = 'readonly' if declared not in _LEVEL_ORDER else declared
     perm = _weaker(mcp_catalog.effective_perm('full', mode), ceiling)
-    gated = str(mode or '').strip().lower() == team_gate.HUB_MODE
+    gated = str(mode or '').strip().lower() == _gated_mode()
     depth = 1
-    outer = _RUN.get()
-    if outer:
-        # a nested call can only narrow what the surrounding call allows
-        perm = _weaker(perm, outer['perm'])
-        ceiling = _weaker(ceiling, outer.get('ceiling') or 'readonly')
-        gated = gated or bool(outer.get('gated'))
-        depth += int(outer.get('depth') or 0)
-    frame = {
-        'perm': perm,
-        'ceiling': ceiling,
-        'gated': gated,
-        'depth': depth,
-        'loop': _current_loop(),
-    }
+    enclosing = _RUN.get()
+    if enclosing:
+        # A nested call can only narrow what its parent was allowed.
+        perm = _weaker(perm, enclosing['perm'])
+        ceiling = _weaker(ceiling, enclosing.get('ceiling') or 'readonly')
+        gated = gated or bool(enclosing.get('gated'))
+        depth += int(enclosing.get('depth') or 0)
+    frame = {'perm': perm, 'ceiling': ceiling, 'gated': gated, 'depth': depth}
+    frame['loop'] = _active_loop()
     return _RUN.set(frame)
 
 
@@ -85,34 +105,35 @@ def reset(token: contextvars.Token) -> None:
     _RUN.reset(token)
 
 
-def _hub_mode(run: dict) -> str:
-    """Hub level for a nested call. A gated Team step stays gated so its approval gate judges every outside action;
-    ``auto`` there would let through a write the step itself may only make once the owner approves it."""
-    if not run.get('gated'):
-        return _HUB_MODE[run['perm']]
-    import team_gate
+def _nested_hub_mode(frame: dict) -> str:
+    """The hub level a nested call runs at.
 
-    if run.get('ceiling') == 'full':
-        return team_gate.HUB_MODE
+    A gated Team step keeps ``gated`` so its approval gate sees each outside action; under
+    ``auto`` a write would slip through that the step may only make once the owner approves it.
+    """
+    if not frame.get('gated'):
+        return _HUB_MODE[frame['perm']]
+    if frame.get('ceiling') == 'full':
+        return _gated_mode()
     return _HUB_MODE['readonly']
 
 
 def _for_bot() -> bool:
-    """True when someone other than the owner steers this turn (a customer bot), so owner-only tools stay hidden."""
+    """True when a customer bot drives this turn rather than the owner; owner-only tools hide."""
     import turn_context
 
-    turn = turn_context.current()
-    if not turn or turn.get('la_chu'):
+    current = turn_context.current()
+    if not current or current.get('la_chu'):
         return False
-    return turn.get('kenh') not in _INTERNAL_TURNS
+    return current.get('kenh') not in _INTERNAL_TURNS
 
 
-def _refusal(name: str, args: Any, run: dict) -> Optional[str]:
-    if not _TOOL_NAME.match(name) or name in _META_TOOLS:
+def _refusal(name: str, args: Any, frame: dict) -> str | None:
+    if name in _META_TOOLS or not _plain_name(name):
         return f'ERROR: call_tool needs the name of a tool Naota lists, not {name!r}'
-    if args is not None and not isinstance(args, dict):
+    if not (args is None or isinstance(args, dict)):
         return 'ERROR: call_tool arguments must be a dict'
-    if int(run.get('depth') or 0) >= DEPTH_MAX:
+    if int(frame.get('depth') or 0) >= DEPTH_MAX:
         return f'ERROR: call_tool is nested more than {DEPTH_MAX} deep: stopped'
     return None
 
@@ -120,9 +141,9 @@ def _refusal(name: str, args: Any, run: dict) -> Optional[str]:
 async def call(
     name: Any,
     args: Any,
-    vault_root: Optional[str],
-    run: Optional[dict] = None,
-    for_bot: Optional[bool] = None,
+    vault_root: str | None,
+    run: dict | None = None,
+    for_bot: bool | None = None,
 ) -> str:
     """The tool's answer as text, or "ERROR: ..." when the call is refused or fails."""
     frame = run or _RUN.get() or _OUTSIDE_RUN
@@ -134,14 +155,10 @@ async def call(
     import mcp_hub
     import tool_result_shaper
 
-    mode = _hub_mode(frame)
+    mode = _nested_hub_mode(frame)
     bot_turn = _for_bot() if for_bot is None else for_bot
-    _tools, route = await mcp_hub.discover_all(
-        mode,
-        vault_root=vault_root,
-        include_plugins=True,
-        tool_allowlist=('*',),
-        for_bot=bot_turn,
+    _listed, route = await mcp_hub.discover_all(
+        mode, vault_root=vault_root, include_plugins=True, tool_allowlist=('*',), for_bot=bot_turn
     )
     if tool not in route:
         return f"ERROR: no tool '{tool}' is available at this permission level ({mode})"
@@ -150,16 +167,19 @@ async def call(
     return str(answer)
 
 
-def call_sync(name: Any, args: Any, vault_root: Optional[str], timeout: float = TIMEOUT_S) -> str:
-    """``call()`` for a plain synchronous handler running in a worker thread, such as a webhook event handler."""
+def call_sync(name: Any, args: Any, vault_root: str | None, timeout: float = TIMEOUT_S) -> str:
+    """``call()`` from a plain blocking handler on a worker thread, such as a webhook handler."""
     frame = _RUN.get()
-    home_loop = (frame or {}).get('loop')
-    if home_loop is None or home_loop.is_closed():
+    owner_loop = frame.get('loop') if frame else None
+    if owner_loop is None or owner_loop.is_closed():
         return 'ERROR: call_tool_sync works only inside a plugin tool or handler call'
-    if _current_loop() is home_loop:
-        return "ERROR: this handler runs on the server's event loop: make it async and use await ctx.call_tool(...)"
+    if _active_loop() is owner_loop:
+        return (
+            "ERROR: this handler runs on the server's event loop: "
+            'make it async and use await ctx.call_tool(...)'
+        )
     pending = asyncio.run_coroutine_threadsafe(
-        call(name, args, vault_root, frame, _for_bot()), home_loop
+        call(name, args, vault_root, frame, _for_bot()), owner_loop
     )
     try:
         return pending.result(timeout)

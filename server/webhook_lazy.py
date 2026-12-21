@@ -1,13 +1,14 @@
-"""Webhook routes registered at start-up without loading the webhook platform itself.
+"""Register the webhook routes at start-up while the webhook platform itself stays unloaded.
 
-``import main`` has to stay light (tests/python/test_khoi_dong_nhe.py). The webhook platform is seven modules and
-22 FastAPI routes, roughly 10 ms on every start, measured by a check that already runs near its limit. So each
-webhook route is registered here as a plain Starlette route whose endpoint imports ``webhook_triggers``, builds the
-feature once and passes the request to the real handler. The platform is built at the server's startup event (its
-worker starts there in any case), or by the first webhook request if that arrives sooner, so in practice nobody
-waits.
+``import main`` must stay cheap (tests/python/test_khoi_dong_nhe.py). The webhook platform is seven
+modules with 22 FastAPI routes, about 10 ms on every start, and the start-up check already runs
+close to its limit. So every webhook route is added here as a bare Starlette route; its endpoint
+imports ``webhook_triggers``, builds the feature once and hands the request to the real handler.
+The platform gets built on the server's startup event (its worker is started there anyway), or
+by the first webhook request if that comes earlier, so in practice nobody waits for it.
 
-ROUTES has to match the feature's own routes in order and name; ``test_webhook_spec_review`` compares the two.
+ROUTES must list the feature's own routes in the same order with the same names;
+``test_webhook_spec_review`` compares them.
 """
 
 from __future__ import annotations
@@ -43,112 +44,123 @@ ROUTES = (
 )
 
 
-class _Deps:
-    """Stand-in for ``feature.deps``. Values assigned before the platform loads (main sets ``incident_hook``) are
-    kept and copied onto the real deps once it exists; afterwards reads and writes go straight to the real deps."""
+class _HeldDeps:
+    """What ``feature.deps`` looks like before the platform is built.
 
-    def __init__(self, owner: 'LazyWebhooks'):
-        object.__setattr__(self, '_owner', owner)
-        object.__setattr__(self, '_pending', {})
+    Anything assigned this early (main sets ``incident_hook``) is kept aside and copied onto the
+    real deps at build time. After the build, reads and writes pass straight through to them.
+    """
 
-    def __setattr__(self, name: str, value: Any) -> None:
-        real = self._owner._feat
-        if real is None:
-            self._pending[name] = value
-            return
-        setattr(real.deps, name, value)
+    def __init__(self, owner: LazyWebhooks):
+        object.__setattr__(self, '_lazy', owner)
+        object.__setattr__(self, '_early', {})
 
     def __getattr__(self, name: str) -> Any:
-        real = self._owner._feat
+        real = self._lazy._feat
         if real is not None:
             return getattr(real.deps, name)
-        if name in self._pending:
-            return self._pending[name]
-        return self._owner._kwargs.get(name)
+        early = self._early
+        return early[name] if name in early else self._lazy._dep_values.get(name)
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        real = self._lazy._feat
+        if real is not None:
+            setattr(real.deps, name, value)
+        else:
+            self._early[name] = value
 
 
 class LazyWebhooks:
+    """Takes the place of WebhookFeature; the real feature is built the first time it is needed."""
+
     def __init__(self, kwargs: dict):
-        self._kwargs = dict(kwargs)
+        self._dep_values = dict(kwargs)
+        self._building = threading.Lock()
         self._feat = None
         self._endpoints: dict = {}
-        self._build_lock = threading.Lock()
-        self.deps = _Deps(self)
+        self.deps = _HeldDeps(self)
 
     def _build(self):
         import webhook_triggers
 
-        feature = webhook_triggers.WebhookFeature(webhook_triggers.WebhookDeps(**self._kwargs))
-        for name, value in self.deps._pending.items():
-            setattr(feature.deps, name, value)
-        self._endpoints = {route.name: route.endpoint for route in feature.router.routes}
-        return feature
+        real = webhook_triggers.WebhookFeature(webhook_triggers.WebhookDeps(**self._dep_values))
+        for name, value in self.deps._early.items():
+            setattr(real.deps, name, value)
+        self._endpoints = {route.name: route.endpoint for route in real.router.routes}
+        self._feat = real
+        return real
 
     def get(self):
-        """The real WebhookFeature, built exactly once even when a request and the startup event race for it."""
-        if self._feat is not None:
-            return self._feat
-        with self._build_lock:
-            if self._feat is None:
-                self._feat = self._build()
-        return self._feat
+        """The real WebhookFeature. A request racing the startup event still builds it only once."""
+        real = self._feat
+        if real is None:
+            with self._building:
+                real = self._feat if self._feat is not None else self._build()
+        return real
 
     def __getattr__(self, name: str) -> Any:
-        # everything else (store(), start(), ...) belongs to the real feature
+        # Whatever this class does not define (store(), start(), ...) belongs to the real feature.
         return getattr(self.get(), name)
 
     async def call(self, name: str, request):
         import inspect
 
-        from fastapi.encoders import jsonable_encoder
-        from starlette.responses import JSONResponse, Response
-
         self.get()
         handler = self._endpoints[name]
-        takes_request = bool(inspect.signature(handler).parameters)
-        result = await (handler(request) if takes_request else handler())
-        if isinstance(result, Response):
-            return result
-        return JSONResponse(jsonable_encoder(result))
+        args = (request,) if inspect.signature(handler).parameters else ()
+        return _as_response(await handler(*args))
 
 
-def _route_endpoint(lazy: LazyWebhooks, name: str, method: str):
+def _as_response(result):
+    from fastapi.encoders import jsonable_encoder
+    from starlette.responses import JSONResponse, Response
+
+    if isinstance(result, Response):
+        return result
+    return JSONResponse(jsonable_encoder(result))
+
+
+def _route_endpoint(stand_in: LazyWebhooks, name: str, method: str):
     async def endpoint(request):
-        # Starlette answers HEAD on GET routes by itself. The real routes never did, and a HEAD on a raw view or an
-        # export would write an audit row for nothing.
-        if request.method == method:
-            return await lazy.call(name, request)
-        from starlette.responses import Response
+        # A GET route in Starlette also answers HEAD on its own. The real routes never did, and a
+        # HEAD on an export or a raw view would only leave a useless audit row behind.
+        if request.method != method:
+            from starlette.responses import Response
 
-        return Response(status_code=405, headers={'allow': method})
+            return Response(status_code=405, headers={'allow': method})
+        return await stand_in.call(name, request)
 
     endpoint.__name__ = name
     return endpoint
 
 
 def register(app, deps_kwargs: dict) -> LazyWebhooks:
-    """Add the plain routes now and build the platform at startup. ``deps_kwargs`` are WebhookDeps' fields."""
+    """Add the bare routes right away and build the platform at startup.
+
+    ``deps_kwargs`` are the WebhookDeps arguments.
+    """
     from starlette.routing import Route
 
-    lazy = LazyWebhooks(deps_kwargs)
+    stand_in = LazyWebhooks(deps_kwargs)
     for path, method, name in ROUTES:
-        route = Route(
-            path,
-            _route_endpoint(lazy, name, method),
-            methods=[method],
-            name=name,
-            include_in_schema=False,
+        app.router.routes.append(
+            Route(
+                path,
+                _route_endpoint(stand_in, name, method),
+                methods=[method],
+                name=name,
+                include_in_schema=False,
+            )
         )
-        app.router.routes.append(route)
 
     @app.on_event('startup')
-    async def _webhooks_start():
-        lazy.get().start()
+    async def _build_and_start_webhooks():
+        stand_in.get().start()
 
     @app.on_event('shutdown')
-    async def _webhooks_stop():
-        real = lazy._feat
+    async def _stop_webhook_sweeper():
+        real = stand_in._feat
         if real is not None and real._sweeper:
             real._sweeper.cancel()
 
-    return lazy
+    return stand_in

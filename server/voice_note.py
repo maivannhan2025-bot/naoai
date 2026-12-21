@@ -1,318 +1,326 @@
-"""Voice notes: Naota speaks a short message and attaches the recording to its answer.
+"""Voice notes: a short message read aloud by Naota and attached to its reply as a recording.
 
-Borrowed from OpenMausBot's voice notes. Some answers are better heard than read: a morning
-summary to play while driving, a reminder read out to someone at home. The tool
-`naota_voice_note` (bundled plugin `voice-note`) turns a short text into an mp3 under the brain's
-`attachments/voice/` and the answer embeds it. The dashboard draws an audio player
-(chat-render.js); Telegram and the other channels send the file. The text itself stays as the
-visible caption, so the chat can still be read and searched without playing anything.
+Borrowed from OpenMausBot. Some answers are better heard than read: a morning summary for the
+drive, a reminder played for somebody at home. The bundled `voice-note` plugin offers the tool
+`naota_voice_note`; it renders a short text as an mp3 under the brain's `attachments/voice/` and
+the reply embeds that file. On the dashboard it becomes an audio player (chat-render.js); Telegram
+and the other channels receive the file itself. The text remains as the caption, so the chat can
+still be read and searched without pressing play.
 
-Speech comes from Edge TTS (free, the app's default voice engine), with the voice chosen from the
-language of the text unless one is named. Notes are capped at MAX_CHARS characters, the same
-limit OpenMausBot uses.
+Speech comes from Edge TTS, which is free and the app's default voice engine. Unless a voice is
+named, the voice matches the language of the text. A note is capped at MAX_CHARS characters,
+OpenMausBot's limit too.
 
-When ElevenLabs is the selected voice (Settings > Voice) it speaks the note too, so Naota sounds
-the same in a note as in chat. If ElevenLabs fails (quota, revoked key) the note falls back to
-Edge instead of not being made at all.
+When Settings > Voice has ElevenLabs picked, notes are read by ElevenLabs as well, so Naota's
+voice is the same in notes and in chat. If ElevenLabs fails (quota gone, key revoked), Edge takes
+over and the note is still made.
 """
-
-from __future__ import annotations
 
 import os
 import re
-import time
+import sys
+from contextlib import suppress
+from datetime import datetime
 from pathlib import Path
 
 MAX_CHARS = 1000
 VI_VOICE = 'vi-VN-HoaiMyNeural'
 DEFAULT_VOICE = 'en-US-EmmaMultilingualNeural'
 DEFAULT_RATE = '+0%'
-_VIETNAMESE_LETTERS = re.compile(r'[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]', re.I)
-_EDGE_VOICE_NAME = re.compile(r'^[a-z]{2,3}-[A-Z]{2}-[A-Za-z]+Neural$')
-_EDGE_RATE = re.compile(r'^[+-]\d{1,3}%$')
-# Markdown removed before speaking, applied in this order: (pattern, replacement, flags).
-_UNSPOKEN = (
-    (r'```.*?```', ' ', re.S),
-    (r'!\[[^\]]*\]\([^)]*\)', ' ', 0),
-    (r'\[([^\]]+)\]\([^)]*\)', r'\1', 0),
-    (r'[*_`#>|]+', ' ', 0),
-    (r'https?://\S+', ' ', 0),
+_VI_CHARS = re.compile(r'[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]', re.I)
+_VOICE_NAME = re.compile(r'^[a-z]{2,3}-[A-Z]{2}-[A-Za-z]+Neural$')
+_RATE_FORM = re.compile(r'^[+-]\d{1,3}%$')
+# Markdown removed before the note is spoken, applied top to bottom.
+_MARKUP_RULES = (
+    (re.compile(r'```.*?```', re.S), ' '),
+    (re.compile(r'!\[[^\]]*\]\([^)]*\)'), ' '),
+    (re.compile(r'\[([^\]]+)\]\([^)]*\)'), r'\1'),
+    (re.compile(r'[*_`#>|]+'), ' '),
+    (re.compile(r'https?://\S+'), ' '),
 )
+_VOICE_DIR = ('attachments', 'voice')
+
+
+def _clean(value) -> str:
+    return str(value or '').strip()
 
 
 def valid_edge_voice(voice) -> bool:
-    """An Edge voice name, or "auto" (follow the language of the text)."""
-    name = str(voice or '').strip()
-    return name == 'auto' or _EDGE_VOICE_NAME.match(name) is not None
+    """True for an Edge voice name or for "auto" (meaning: match the text's language)."""
+    name = _clean(voice)
+    return name == 'auto' or bool(_VOICE_NAME.match(name))
 
 
-def _english(text: str) -> bool:
-    """An English note that mentions a Vietnamese page or person is still English."""
-    try:
-        import phien_am
+def _reads_as_english(text: str) -> bool:
+    """A note in English stays English even when it names a Vietnamese page or person."""
+    verdict = False
+    with suppress(Exception):
+        from phien_am import is_english_text
 
-        return phien_am.is_english_text(text)
-    except Exception:
-        return False
+        verdict = is_english_text(text)
+    return verdict
 
 
 def pick_voice(text: str, voice: str = '', chosen: str = '') -> str:
-    """The voice the tool named; else the owner's Edge voice from Settings fitted to the note's
-    language (Vietnamese read by a Vietnamese voice, English by an English-speaking voice of the
-    same gender as the one picked, see phien_am.speech_plan). Nothing picked, or "auto": the
-    default for the language."""
-    named = str(voice or '').strip()
-    if named and _EDGE_VOICE_NAME.match(named):
-        return named
-    preferred = str(chosen or '').strip()
-    if preferred != 'auto' and _EDGE_VOICE_NAME.match(preferred):
-        try:
-            import phien_am
+    """Which voice reads the note.
 
-            return phien_am.speech_plan(text, preferred)[1]
-        except Exception:
-            return preferred
-    if _VIETNAMESE_LETTERS.search(text or '') and not _english(text):
-        return VI_VOICE
-    return os.getenv('TTS_VOICE', '') or DEFAULT_VOICE
+    A voice named by the tool wins. Otherwise the owner's Edge voice from Settings is adapted to
+    the note's language (a Vietnamese voice for Vietnamese, an English speaker of the same gender
+    for English; see phien_am.speech_plan). With nothing set, or "auto", the language default.
+    """
+    named = _clean(voice)
+    if _VOICE_NAME.match(named):
+        return named
+    from_settings = _clean(chosen)
+    if from_settings != 'auto' and _VOICE_NAME.match(from_settings):
+        with suppress(Exception):
+            from phien_am import speech_plan
+
+            return speech_plan(text, from_settings)[1]
+        return from_settings
+    vietnamese = bool(_VI_CHARS.search(text or '')) and not _reads_as_english(text)
+    return VI_VOICE if vietnamese else (os.getenv('TTS_VOICE', '') or DEFAULT_VOICE)
 
 
 def spoken(text: str) -> str:
-    """What the voice reads: markdown syntax and links removed, the words kept."""
-    cleaned = str(text or '')
-    for pattern, replacement, flags in _UNSPOKEN:
-        cleaned = re.sub(pattern, replacement, cleaned, flags=flags)
-    return ' '.join(cleaned.split())
+    """The words the voice reads: markdown syntax and links gone, the wording kept."""
+    words = str(text or '')
+    for rule, substitute in _MARKUP_RULES:
+        words = rule.sub(substitute, words)
+    return ' '.join(words.split())
 
 
 def _store_audio(vault_root: str, audio: bytes) -> str:
-    """Write the recording atomically into attachments/voice/ and return its file name."""
-    folder = Path(vault_root) / 'attachments' / 'voice'
-    folder.mkdir(parents=True, exist_ok=True)
-    file_name = f'{time.strftime("voice-%Y%m%d-%H%M%S")}-{os.getpid() % 1000:03d}.mp3'
-    final = folder / file_name
+    """Write the recording to attachments/voice/ atomically and return its file name."""
+    folder = Path(vault_root, *_VOICE_DIR)
+    os.makedirs(folder, exist_ok=True)
+    name = datetime.now().strftime('voice-%Y%m%d-%H%M%S') + f'-{os.getpid() % 1000:03d}.mp3'
+    final = folder / name
     staging = final.with_suffix('.tmp')
     staging.write_bytes(audio)
     os.replace(staging, final)
-    try:
+    with suppress(OSError):
         final.chmod(0o600)
-    except OSError:
-        pass
-    return file_name
+    return name
 
 
 def _failure(message: str) -> dict:
     return {'ok': False, 'error': message}
 
 
+def _refusal(vault_root: str, script: str) -> str:
+    """Why no note can be made from `script`, or "" when it can."""
+    checks = (
+        (not vault_root, 'no brain for this turn'),
+        (not script, 'empty text'),
+        (len(script) > MAX_CHARS, f'text longer than {MAX_CHARS} characters; shorten it'),
+    )
+    return next((message for failed, message in checks if failed), '')
+
+
 async def make(vault_root: str, text: str, voice: str = '', synth=None) -> dict:
-    """{ok, rel_path, voice, chars} or {ok: False, error}. `synth(text, voice) -> bytes` can be
-    injected by tests; by default the selected engine (Edge unless ElevenLabs) speaks."""
-    if not vault_root:
-        return _failure('no brain for this turn')
-    words = spoken(text)
-    if not words:
-        return _failure('empty text')
-    if len(words) > MAX_CHARS:
-        return _failure(f'text longer than {MAX_CHARS} characters; shorten it')
-    speaker = pick_voice(words, voice, _chosen_edge_voice())
+    """Returns {ok, rel_path, voice, chars}, or {ok: False, error}.
+
+    Tests may pass `synth(text, voice) -> bytes`; otherwise the selected engine reads the note
+    (Edge, unless ElevenLabs is picked).
+    """
+    script = spoken(text)
+    reason = _refusal(vault_root, script)
+    if reason:
+        return _failure(reason)
+    speaker = pick_voice(script, voice, _chosen_edge_voice())
     engine = _chosen_synth() if synth is None else synth
     try:
-        audio = await engine(words, speaker)
+        audio = await engine(script, speaker)
     except Exception as error:  # noqa: BLE001
         return _failure(f'{type(error).__name__}: {error}')
-    if not audio:
-        return _failure('the voice engine returned no audio')
-    file_name = _store_audio(vault_root, audio)
-    return {
-        'ok': True,
-        'rel_path': f'attachments/voice/{file_name}',
-        'voice': speaker,
-        'chars': len(words),
-    }
+    if audio:
+        file_name = _store_audio(vault_root, audio)
+        return {
+            'ok': True,
+            'rel_path': '/'.join(_VOICE_DIR + (file_name,)),
+            'voice': speaker,
+            'chars': len(script),
+        }
+    return _failure('the voice engine returned no audio')
 
 
 # ---- Telegram voice messages ----
-# Telegram shows a file as a voice message (waveform, playback speed, "Voice message" in the
-# notification) only when it comes through sendVoice as Ogg Opus. An mp3 sent through sendAudio
-# showed up as a music track with a file name, so a note read aloud looked like a downloaded song
+# Telegram only shows a file as a voice message (waveform, speed control, "Voice message" in the
+# notification) when it comes through sendVoice as Ogg Opus. Sent as an mp3 through sendAudio it
+# appeared as a music track with a file name, so a note read aloud looked like a downloaded song
 # instead of a message from Naota.
 
-OPUS_RATE = 48000  # Ogg Opus granule positions always count 48 kHz samples, whatever the input
+OPUS_RATE = 48000  # Ogg Opus granule positions always count 48 kHz samples, whatever the source
 OPUS_TIMEOUT_S = 60
+_OPUS_OPTIONS = (
+    ('-ac', '1'),
+    ('-ar', str(OPUS_RATE)),
+    ('-c:a', 'libopus'),
+    ('-b:a', '32k'),
+    ('-application', 'voip'),
+)
 
 
 def is_voice_note(path) -> bool:
-    """Whether `path` is a note written by `make`: an mp3 in a brain's attachments/voice/. Any other
-    audio (a song, a podcast the owner asked for) still goes out as a music file."""
-    candidate = Path(str(path or ''))
-    parent = candidate.parent
-    return (
-        candidate.suffix.lower() == '.mp3'
-        and parent.name == 'voice'
-        and parent.parent.name == 'attachments'
-    )
+    """True when `path` is a note from `make`, an mp3 inside a brain's attachments/voice/.
 
-
-def _ffmpeg_opus_args(source: str, target: str) -> list:
-    return [
-        'ffmpeg',
-        '-nostdin',
-        '-v',
-        'error',
-        '-y',
-        '-i',
-        source,
-        '-vn',
-        '-map_metadata',
-        '-1',
-        '-ac',
-        '1',
-        '-ar',
-        str(OPUS_RATE),
-        '-c:a',
-        'libopus',
-        '-b:a',
-        '32k',
-        '-application',
-        'voip',
-        target,
-    ]
-
-
-def _encode_opus(src: str) -> bytes:
-    """Blocking: `src` re-encoded by ffmpeg as mono Ogg Opus; b"" when ffmpeg is missing, has no
-    libopus, or fails.
-
-    It never raises: the temp folder may be full, read-only or (Windows) locked by an antivirus
-    during cleanup, and each of those must still let the caller send the mp3 instead of losing
-    the note.
+    Any other audio (a song, a podcast the owner asked for) still goes out as a music file.
     """
-    import shutil
+    candidate = Path(str(path or ''))
+    if candidate.suffix.lower() != '.mp3':
+        return False
+    return (candidate.parent.parent.name, candidate.parent.name) == _VOICE_DIR
+
+
+def _ffmpeg_command(source: str, target: str) -> list:
+    command = ['ffmpeg', '-nostdin', '-v', 'error', '-y', '-i', source, '-vn']
+    command += ['-map_metadata', '-1']
+    for pair in _OPUS_OPTIONS:
+        command.extend(pair)
+    command.append(target)
+    return command
+
+
+def _log(message: str) -> None:
+    print(f'[voice note] {message}', file=sys.stderr)
+
+
+def _ogg_from_ffmpeg(source: str, folder: str) -> bytes:
     import subprocess
-    import tempfile
 
     import winproc
+
+    target = os.path.join(folder, 'voice.ogg')
+    finished = subprocess.run(
+        _ffmpeg_command(source, target),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        timeout=OPUS_TIMEOUT_S,
+        creationflags=winproc.no_window(),
+    )
+    if finished.returncode != 0 or not os.path.exists(target):
+        return b''
+    return Path(target).read_bytes()
+
+
+def _encode_opus(mp3_path: str) -> bytes:
+    """Blocking. `mp3_path` turned by ffmpeg into mono Ogg Opus; b"" when ffmpeg is missing, has
+    no libopus, or fails.
+
+    Nothing escapes from here. The temp folder may be full, read-only or (on Windows) locked by an
+    antivirus at cleanup, and in every one of those cases the caller still has to be able to send
+    the mp3 instead of losing the note.
+    """
+    import shutil
+    import tempfile
 
     if not shutil.which('ffmpeg'):
         return b''
     try:
         with tempfile.TemporaryDirectory(
             prefix='naota-voice-', ignore_cleanup_errors=True
-        ) as workdir:
-            encoded = os.path.join(workdir, 'voice.ogg')
-            finished = subprocess.run(
-                _ffmpeg_opus_args(src, encoded),
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=OPUS_TIMEOUT_S,
-                creationflags=winproc.no_window(),
-            )
-            if finished.returncode == 0 and os.path.exists(encoded):
-                with open(encoded, 'rb') as handle:
-                    return handle.read()
-            return b''
-    except Exception as error:  # noqa: BLE001 - the caller falls back to the mp3
-        import sys
-
-        print(
-            f'[voice note] Opus encoding failed: {type(error).__name__}: {error}', file=sys.stderr
-        )
+        ) as folder:
+            return _ogg_from_ffmpeg(mp3_path, folder)
+    except Exception as error:  # noqa: BLE001 - the mp3 is sent instead
+        _log(f'Opus encoding failed: {type(error).__name__}: {error}')
         return b''
 
 
 async def as_opus(path) -> bytes:
-    """The voice note at `path` as Ogg Opus, b"" when that cannot be made. ffmpeg runs in a worker
-    thread so the event loop (every page, chat and bot) never waits for it."""
+    """The note at `path` as Ogg Opus, b"" when it cannot be converted.
+
+    ffmpeg works on a worker thread, so the event loop (every page, chat and bot) is never held up.
+    """
     import asyncio
 
-    return await asyncio.to_thread(_encode_opus, str(path))
+    mp3_path = str(path)
+    return await asyncio.to_thread(_encode_opus, mp3_path)
 
 
 def opus_seconds(data: bytes) -> int:
-    """Whole seconds of an Ogg Opus stream: granule position of the last page minus the OpusHead
-    pre-skip, at 48 kHz, rounded up. 0 when the bytes are not Ogg Opus (the caller then leaves the
-    duration out)."""
-    header_at = data.find(b'OpusHead')
-    last_page_at = data.rfind(b'OggS')
-    if min(header_at, last_page_at) < 0:
+    """Length of an Ogg Opus stream in whole seconds, rounded up.
+
+    Computed as the granule position of the last page minus the OpusHead pre-skip, at 48 kHz.
+    Bytes that are not Ogg Opus give 0, and the caller then leaves the duration out.
+    """
+    head, tail = data.find(b'OpusHead'), data.rfind(b'OggS')
+    readable = head >= 0 and tail >= 0 and len(data) >= max(head + 12, tail + 14)
+    if not readable:
         return 0
-    if len(data) < header_at + 12 or len(data) < last_page_at + 14:
-        return 0
-    granule_bytes = data[last_page_at + 6 : last_page_at + 14]
-    pre_skip = int.from_bytes(data[header_at + 10 : header_at + 12], 'little')
-    samples = int.from_bytes(granule_bytes, 'little', signed=True) - pre_skip
-    if samples <= 0:
-        return 0
-    whole, remainder = divmod(samples, OPUS_RATE)
-    return whole + (1 if remainder else 0)
+    granule = int.from_bytes(data[tail + 6 : tail + 14], 'little', signed=True)
+    pre_skip = int.from_bytes(data[head + 10 : head + 12], 'little')
+    samples = granule - pre_skip
+    # Round up; a stream without audible samples lasts zero seconds.
+    return max(0, (samples + OPUS_RATE - 1) // OPUS_RATE)
 
 
-def _voice_settings() -> dict:
-    """The `voice` block of Settings (raises when Settings cannot be read)."""
-    import config as cfgmod
+_UNREADABLE = object()
 
-    return (cfgmod.read_settings() or {}).get('voice') or {}
+
+def _voice_value(key: str):
+    """One field of the `voice` section of Settings, or _UNREADABLE when Settings fail to load."""
+    with suppress(Exception):
+        import config
+
+        section = (config.read_settings() or {}).get('voice') or {}
+        return section.get(key)
+    return _UNREADABLE
 
 
 def _chosen_edge_voice() -> str:
-    """The Edge voice picked in Settings > Voice, "" when none or unreadable."""
-    try:
-        return str(_voice_settings().get('edge_voice') or '')
-    except Exception:  # noqa: BLE001
+    """The Edge voice set in Settings > Voice, or "" when there is none or it is unreadable."""
+    value = _voice_value('edge_voice')
+    if value is _UNREADABLE:
         return ''
+    return str(value or '')
 
 
 def chosen_rate() -> str:
-    """The Edge speaking rate in settings `voice.rate` ("+50%"); DEFAULT_RATE when unset or not in
-    Edge's "+N%" / "-N%" form, since a bad value would make Edge refuse the note."""
-    try:
-        rate = str(_voice_settings().get('rate') or '').strip()
-    except Exception:  # noqa: BLE001
-        return DEFAULT_RATE
-    return rate if _EDGE_RATE.match(rate) else DEFAULT_RATE
+    """The Edge speed from settings `voice.rate` (like "+50%").
+
+    DEFAULT_RATE when it is missing or not in Edge's "+N%" / "-N%" form, because Edge rejects a
+    note with a malformed rate.
+    """
+    value = _voice_value('rate')
+    rate = '' if value is _UNREADABLE else _clean(value)
+    return rate if _RATE_FORM.match(rate) else DEFAULT_RATE
+
+
+def _eleven_then_edge(tts_eleven, settings):
+    async def speak(words: str, voice_name: str) -> bytes:
+        try:
+            return await tts_eleven.synth(words, settings)
+        except Exception as error:  # noqa: BLE001
+            _log(f'ElevenLabs failed ({type(error).__name__}), using Edge')
+        return await _edge(words, voice_name)
+
+    return speak
 
 
 def _chosen_synth():
-    """ElevenLabs when it is the selected voice and has a key, otherwise Edge."""
-    try:
-        import config as cfgmod
+    """ElevenLabs if it is the picked voice and has a key; Edge otherwise."""
+    with suppress(Exception):
+        import config
         import tts_eleven
 
-        settings = cfgmod.read_settings()
-        use_eleven = tts_eleven.chosen(settings)
-    except Exception:  # noqa: BLE001
-        return _edge
-    if not use_eleven:
-        return _edge
-
-    async def eleven_with_edge_fallback(text: str, voice: str) -> bytes:
-        try:
-            return await tts_eleven.synth(text, settings)
-        except Exception as error:  # noqa: BLE001
-            import sys
-
-            print(
-                f'[voice note] ElevenLabs failed ({type(error).__name__}), using Edge',
-                file=sys.stderr,
-            )
-            return await _edge(text, voice)
-
-    return eleven_with_edge_fallback
+        settings = config.read_settings()
+        if tts_eleven.chosen(settings):
+            return _eleven_then_edge(tts_eleven, settings)
+    return _edge
 
 
-async def _edge(text: str, voice: str) -> bytes:
-    import edge_tts  # lazy: optional feature, kept off the startup path (see test_khoi_dong_nhe)
+async def _edge(words: str, voice_name: str) -> bytes:
+    import edge_tts  # imported late: an optional feature kept off startup (test_khoi_dong_nhe)
 
-    try:
-        import phien_am
+    with suppress(Exception):
+        from phien_am import speech_plan
 
-        text, voice = phien_am.speech_plan(text, voice)
-    except Exception:
-        pass
-    pieces = []
-    async for chunk in edge_tts.Communicate(text, voice, rate=chosen_rate()).stream():
+        words, voice_name = speech_plan(words, voice_name)
+    chunks = edge_tts.Communicate(words, voice_name, rate=chosen_rate()).stream()
+    audio = bytearray()
+    async for chunk in chunks:
         if chunk.get('type') == 'audio':
-            pieces.append(chunk.get('data') or b'')
-    return b''.join(pieces)
+            audio.extend(chunk.get('data') or b'')
+    return bytes(audio)

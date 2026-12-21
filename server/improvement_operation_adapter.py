@@ -1,4 +1,4 @@
-"""Adapter that runs real operation identities on the selected native engine."""
+"""Execute a real operation identity on the native engine that the pin chose."""
 
 from __future__ import annotations
 
@@ -12,45 +12,44 @@ from improvement_claude import ClaudeTrialAdapter, _verify_owned
 from improvement_operation_workspace import OperationWorkspace
 from improvement_store import _hash
 
-_REQUEST_FIELDS = frozenset(
-    (
-        'version',
-        'operation_id',
-        'attempt',
-        'role',
-        'purpose',
-        'deadline_at',
-        'engine_config_hash',
-        'capability_hash',
-    )
-)
-# request fields the workspace receipt has to repeat exactly
-_RECEIPT_FIELDS = ('operation_id', 'attempt', 'role', 'purpose')
 _HASH_FIELDS = ('engine_config_hash', 'capability_hash')
+# Request fields the workspace receipt has to repeat with exactly the same values.
+_RECEIPT_FIELDS = ('operation_id', 'attempt', 'role', 'purpose')
+_REQUEST_FIELDS = frozenset(('version', 'deadline_at', *_RECEIPT_FIELDS, *_HASH_FIELDS))
+_SUPPORTED_VERSIONS = (1,)
+_SUPPORTED_ATTEMPTS = (1, 2)
 
 
-def _is_int(value, allowed) -> bool:
-    return type(value) is int and value in allowed
+def _exact_int_in(value, choices) -> bool:
+    return type(value) is int and value in choices
+
+
+def _deadline_open(deadline) -> bool:
+    usable = type(deadline) in (int, float) and math.isfinite(deadline)
+    return usable and deadline > time.time()
 
 
 def _check_request(request) -> None:
-    """Refuse a request that has the wrong shape, an unknown version or attempt, or a deadline already past."""
+    """Refuse a malformed request, a version or attempt we do not know, or a passed deadline."""
     _fields(request, set(_REQUEST_FIELDS))
-    if not _is_int(request['version'], (1,)) or not _is_int(request['attempt'], (1, 2)):
+    if not _exact_int_in(request['version'], _SUPPORTED_VERSIONS):
         raise ValueError('invalid_operation_execution_request')
-    deadline = request['deadline_at']
-    usable = type(deadline) in (int, float) and math.isfinite(deadline)
-    if not usable or deadline <= time.time():
+    if not _exact_int_in(request['attempt'], _SUPPORTED_ATTEMPTS):
+        raise ValueError('invalid_operation_execution_request')
+    if not _deadline_open(request['deadline_at']):
         raise ValueError('operation_deadline_expired')
-    for field in _HASH_FIELDS:
-        _digest(request[field])
+    for name in _HASH_FIELDS:
+        _digest(request[name])
 
 
 class ClaudeOperationAdapter:
+    """Operation runs layered on the trial adapter, reusing its pin checks and native boundary."""
+
     def __init__(self, config_pin, *, workspace=None, before_engine_start=None):
-        # the selected runtime's own verification is reused; no Trial is created here
-        self._native = ClaudeTrialAdapter(config_pin)
-        self.pin = self._native.pin
+        # The selected runtime's trial adapter does the verifying; no Trial is opened by this.
+        native = ClaudeTrialAdapter(config_pin)
+        self._native = native
+        self.pin = native.pin
         if workspace is not None and type(workspace) is not OperationWorkspace:
             raise TypeError('concrete_operation_workspace_required')
         self.workspace = workspace
@@ -67,18 +66,18 @@ class ClaudeOperationAdapter:
     async def verify_async(self):
         return await self._native.verify_async()
 
-    def _drifted(self, request, receipt, manifest) -> bool:
-        if any(request[field] != receipt[field] for field in _RECEIPT_FIELDS):
+    def _config_moved(self, request, receipt, manifest) -> bool:
+        if any(request[name] != receipt[name] for name in _RECEIPT_FIELDS):
             return True
         wanted = request['engine_config_hash']
         return wanted != manifest['engine_config_hash'] or wanted != _hash(self.pin)
 
-    def _native_packets(self, request, receipt, manifest, on_closing_observations):
+    def _from_native_parent(self, request, receipt, manifest, on_closing_observations):
         """Packets from the native parent boundary (manifest version 2)."""
         boundary = self._native._native_boundary
         if boundary is None:
             raise ValueError('operation_native_parent_unbound')
-        from improvement_operation_profile import operation_system_prompt
+        import improvement_operation_profile as profile
 
         return boundary.execute(
             'operation',
@@ -88,24 +87,25 @@ class ClaudeOperationAdapter:
             workspace_root=self.workspace.root,
             brain_id=manifest['brain_id'],
             before_engine_start=self.before_engine_start,
-            system_prompt=operation_system_prompt(manifest),
+            system_prompt=profile.operation_system_prompt(manifest),
             tool_policy='fixture_only',
             on_closing_observations=on_closing_observations,
         )
 
-    async def _worker_packets(self, request, receipt, manifest):
-        """Packets from the legacy worker transport, after the capability still matches the request."""
-        if self._native._native_boundary is not None:
+    async def _from_legacy_worker(self, request, receipt, manifest):
+        """Packets from the older worker transport, provided the capability still matches."""
+        boundary = self._native._native_boundary
+        if boundary is not None:
             raise ValueError('operation_native_parent_legacy_input')
-        checked = await _verify_owned(self)
+        report = await _verify_owned(self)
         if (
-            not checked.get('supported')
-            or checked.get('capability_hash') != request['capability_hash']
+            not report.get('supported')
+            or report.get('capability_hash') != request['capability_hash']
         ):
             raise ValueError('operation_capability_drift')
-        from improvement_native_transport import execute_worker
+        import improvement_native_transport as transport
 
-        return execute_worker(
+        return transport.execute_worker(
             'operation',
             request,
             receipt,
@@ -116,18 +116,21 @@ class ClaudeOperationAdapter:
         )
 
     async def execute(self, request, workspace, *, on_closing_observations=None):
-        if self.workspace is None or not callable(self.before_engine_start):
+        bound = self.workspace is not None and callable(self.before_engine_start)
+        if not bound:
             raise ValueError('operation_start_boundary_unbound')
-        request = _frozen(request)
+        frozen_request = _frozen(request)
         receipt = _frozen(workspace)
-        _check_request(request)
+        _check_request(frozen_request)
         manifest = await asyncio.to_thread(self.workspace.validate, receipt)
-        if self._drifted(request, receipt, manifest):
+        if self._config_moved(frozen_request, receipt, manifest):
             raise ValueError('operation_configuration_drift')
         if manifest['version'] == 2:
-            source = self._native_packets(request, receipt, manifest, on_closing_observations)
+            stream = self._from_native_parent(
+                frozen_request, receipt, manifest, on_closing_observations
+            )
         else:
-            source = await self._worker_packets(request, receipt, manifest)
-        async with aclosing(source) as packets:
+            stream = await self._from_legacy_worker(frozen_request, receipt, manifest)
+        async with aclosing(stream) as packets:
             async for packet in packets:
                 yield packet
