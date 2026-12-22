@@ -21,19 +21,7 @@ buys an extra turn past the caps.
 
 from __future__ import annotations
 
-import asyncio
-import collections
-import contextlib
-import functools
-import hashlib
-import json
-import logging
-import math
-import os
-import re
-import threading
-import time
-import unicodedata
+import asyncio, collections, contextlib, functools, hashlib, json, logging, math, os, re, threading, time, unicodedata  # noqa: E401
 from typing import Any, Awaitable, Callable
 
 import localefmt  # two-language strings (chu)
@@ -223,18 +211,17 @@ def env_int(name: str, default: int, lo: int = 1, hi: int = 64) -> int:  # clamp
 # Prompt budgets and fixed prompt text
 # ---------------------------------------------------------------------------------------------------------
 
-NEW_MSG_LIMIT = 20  # history window of the team block (spec 11.2)
-NEW_MSG_CHARS = 8000  # character budget of that window
-INPUT_CHARS = 4000  # per input of a step
-DECISION_LIMIT = 20  # decision log (spec 11.2)
-DECISION_CHARS = 500  # characters kept of each decision
-REMIND_AFTER_S = 86400  # remind about a job blocked for a day (spec 8.4)
-SUMMARY_JOBS = 8  # older-part summary: how many recently finished jobs
-SUMMARY_RESULT_CHARS = 160  # characters of each job result in it
-SUMMARY_CHARS = 2000  # total budget of that summary
-FEEDBACK_LIMIT = 5  # feedback block of the next turn (spec 14.4)
-FEEDBACK_DAYS = 30  # how far back it looks
-FEEDBACK_EXCERPT = 160  # characters quoted of the message
+# Team block (spec 11.2): how many recent messages, their shared character budget, and the
+# budget of each input a step receives.
+NEW_MSG_LIMIT, NEW_MSG_CHARS, INPUT_CHARS = 20, 8000, 4000
+# Decision log (spec 11.2): entries shown, characters kept of each.
+DECISION_LIMIT, DECISION_CHARS = 20, 500
+# A job blocked for a whole day earns a reminder (spec 8.4).
+REMIND_AFTER_S = 24 * 60 * 60
+# Summary of the older part: finished jobs it covers, characters per result, total characters.
+SUMMARY_JOBS, SUMMARY_RESULT_CHARS, SUMMARY_CHARS = 8, 160, 2000
+# Feedback block of the next turn (spec 14.4): entries, look-back in days, characters quoted.
+FEEDBACK_LIMIT, FEEDBACK_DAYS, FEEDBACK_EXCERPT = 5, 30, 160
 
 # Fixed wording that goes with the feedback block (spec 14.4 item 3); keep it word for word.
 FEEDBACK_NOTE = (
@@ -2766,8 +2753,7 @@ class TeamRunner:
         on) and `editable` (a ceiling exists for that cap). No row ever says "every limit lifted": server and
         provider rows always apply.
         """
-        import agent_budget
-        import agent_pulse
+        import agent_budget, agent_pulse  # noqa: E401
 
         caps = (team or self._team(team_id))['caps']
         grant = self.teams.active_authority(team_id) if auth is _UNPINNED else auth
@@ -2862,17 +2848,19 @@ class TeamRunner:
             ('autonomous_reserve', 20, 'percent'),
         ]
 
-    # Admin directives the leader may use under full authority (shown in its prompt).
-    _ADMIN_SYNTAX = (
-        '{"op": "open_job", "title": "...", "brief": "...", "agent": "<thành viên, tuỳ chọn>"}',
-        '{"op": "reprioritize", "task_id": "...", "on": true}',
-        '{"op": "add_member", "slug": "<slug trợ lý có sẵn>"}',
-        '{"op": "remove_member", "agent": "<thành viên>"}',
-        '{"op": "create_agent", "name": "...", "role": "...", "prompt": "..."}',
-        '{"op": "set_cap", "cap": "<task_turns|task_steps|help_depth>", "value": 10}',
-        '{"op": "edit_agent", "agent": "<trợ lý do nhóm quản lý>", "prompt": "..."}',
-        '{"op": "set_resonance", "agent": "<trợ lý do nhóm quản lý>", "on": true}',
-    )
+    # Admin directives the leader may use under full authority (shown in its prompt). Each entry is
+    # serialised with json.dumps defaults, so the leader sees the same `"key": value, ...` spacing it
+    # must echo back in a NAOTA_TEAM block; key order inside a dict is the order written here.
+    _ADMIN_SYNTAX = tuple(json.dumps(spec, ensure_ascii=False) for spec in (
+        {'op': 'open_job', 'title': '...', 'brief': '...', 'agent': '<thành viên, tuỳ chọn>'},
+        {'op': 'reprioritize', 'task_id': '...', 'on': True},
+        {'op': 'add_member', 'slug': '<slug trợ lý có sẵn>'},
+        {'op': 'remove_member', 'agent': '<thành viên>'},
+        {'op': 'create_agent', 'name': '...', 'role': '...', 'prompt': '...'},
+        {'op': 'set_cap', 'cap': '<task_turns|task_steps|help_depth>', 'value': 10},
+        {'op': 'edit_agent', 'agent': '<trợ lý do nhóm quản lý>', 'prompt': '...'},
+        {'op': 'set_resonance', 'agent': '<trợ lý do nhóm quản lý>', 'on': True},
+    ))
 
     def _authority_lines(self, team: TeamRow, auth: dict, agent_key: AgentKey) -> list:
         """The "Toàn quyền" block of the leader's prompt: caps in force, usable admin ops (exact NAOTA_TEAM
@@ -3004,7 +2992,7 @@ class TeamRunner:
         live = self.teams.active_authority(team_id)
         name = op.get('op')
         if not live or live['leader_key'] != leader_key:
-            return _skip_op(notes, f"Lệnh '{name}' cần Toàn quyền, đã bỏ")
+            return _skip_op(notes, f"Lệnh '{name}' cần quyền tự quyết, đã bỏ")
         if authority_pin is not _UNPINNED and live['id'] != authority_pin:
             return _skip_op(
                 notes,
@@ -3181,7 +3169,7 @@ class TeamRunner:
         if not self._within(value, (ctx['grant'].get('ceilings') or {}).get(cap)):
             raise TeamError(f'trần {cap} vượt trần trần chủ đặt')
         if not self.teams.update_authority_caps(ctx['auth']['id'], {cap: value}, ctx['by']):
-            raise TeamError('Toàn quyền vừa bị thu hồi')
+            raise TeamError('Quyền tự quyết vừa bị thu hồi')
         label = 'Không giới hạn' if isinstance(value, dict) else str(value)
         self._system(
             ctx['team'],
@@ -5654,11 +5642,13 @@ class TeamRunner:
     def _recover_acceptance_decisions(
         self, task_id: JobId | None = None, team_id: TeamId | None = None
     ) -> None:
-        if self.acceptance is None:
+        store = self.acceptance
+        if store is None:
             return
         with self.accept_lock:
-            for intent in self.acceptance.pending_decisions(task_id):
-                if team_id in (None, intent['body']['team_id']):
+            for intent in store.pending_decisions(task_id):
+                wanted = team_id is None or intent['body']['team_id'] == team_id
+                if wanted:
                     self._resume_acceptance_decision(intent=intent)
 
     def _save_decision(self, intent: dict, outcome: dict) -> dict:
@@ -7245,14 +7235,15 @@ class TeamRunner:
             self._refresh_card(team, ap=self.approvals.get(aid))
         if job.get('status') != 'team_blocked' or job.get('block_kind') not in self._REOPEN_ON_EDIT:
             return
-        if self._recoordinate(team, job, {'agent_key': ''}, 'yêu cầu đã sửa') is None:
+        replanned = self._recoordinate(team, job, {'agent_key': ''}, 'yêu cầu đã sửa')
+        if replanned is None:
             self.tasks.team_unblock(task_id)
 
     def expire_approvals(self) -> int:  # how many cards expired
         """Requests past their deadline (tick): closed as `expired`; the job stays stopped with that reason."""
-        if self.approvals is None:
-            return 0
         count = 0
+        if self.approvals is None:
+            return count
         with self.accept_lock:
             for card in self.approvals.expire_due():
                 count += 1
@@ -7412,7 +7403,9 @@ class TeamRunner:
 
     def _pool_release(self, task_id: JobId, job: Any) -> None:
         with self._pool_lock:
-            if self._jobs.get(task_id) in (None, job):
+            current = self._jobs.get(task_id)
+            # A newer task for the same job id owns the slot now; only free it for our own task.
+            if current is None or current is job:
                 self._pool.pop(task_id, None)
 
     async def wait_jobs(self) -> None:  # tests: until no job task is left

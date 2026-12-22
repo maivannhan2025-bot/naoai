@@ -14,16 +14,11 @@ What is pinned here:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path (see tests/python/_paths.py)
-import asyncio
-import json
-import re
-import subprocess
-import tempfile
+import asyncio, json, re, subprocess, tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-import my_tasks  # noqa: E402
-import notice_text  # noqa: E402
+import my_tasks, notice_text  # noqa: E402
 
 failed_labels = []
 DASHBOARD = Path(ROOT) / 'dashboard'
@@ -224,16 +219,26 @@ save_tasks(
 mine.check('brain', 'm_run', CARD_DAY)
 mine.check('brain', 'm_pay', CARD_DAY)
 stored_tasks = mine.load('brain')['tasks']
+# (task id, card day) pairs asked of the card script's done(); None stands for a task that is gone.
+DONE_ASKED = [
+    ('m_run', '2026-12-04'),
+    ('m_run', '2026-12-05'),
+    ('m_pay', '2026-12-09'),
+    ('m_open', '2026-12-04'),
+    (None, '2026-12-04'),
+]
 DONE_PROBE = r"""
-const R = require(process.argv[1]);
-const ts = JSON.parse(process.argv[2]);
-const by = {}; ts.forEach(t => { by[t.id] = t; });
-const f = R.done || (() => null);
-process.stdout.write(JSON.stringify([f(by.m_run, "2026-12-04"), f(by.m_run, "2026-12-05"), f(by.m_pay, "2026-12-09"),
-  f(by.m_open, "2026-12-04"), f(undefined, "2026-12-04")]));
+const cards = require(process.argv[1]);
+const byId = new Map(JSON.parse(process.argv[2]).map((task) => [task.id, task]));
+const done = cards.done || (() => null);
+const answers = JSON.parse(process.argv[3]).map(([id, day]) => done(id === null ? undefined : byId.get(id), day));
+process.stdout.write(JSON.stringify(answers));
 """
 try:
-    states = json.loads(run_node(DONE_PROBE, str(cards_path), json.dumps(stored_tasks)) or 'null')
+    probe_out = run_node(
+        DONE_PROBE, str(cards_path), json.dumps(stored_tasks), json.dumps(DONE_ASKED)
+    )
+    states = json.loads(probe_out or 'null')
 except Exception as error:  # no node: the source check above has still run
     states = None
     print('skip node probe:', error)

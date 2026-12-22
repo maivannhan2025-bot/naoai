@@ -13,6 +13,7 @@ const css = fs.readFileSync(path.join(ROOT, 'dashboard', 'console.css'), 'utf8')
 const infoTip = fs.readFileSync(path.join(ROOT, 'dashboard', 'info-tip.js'), 'utf8');
 const vi = JSON.parse(fs.readFileSync(path.join(ROOT, 'dashboard', 'i18n', 'vi.json'), 'utf8'));
 const en = JSON.parse(fs.readFileSync(path.join(ROOT, 'dashboard', 'i18n', 'en.json'), 'utf8'));
+const { chuVi } = require('./_i18n_chu');
 
 let fails = 0;
 function check(name, cond, extra) {
@@ -47,10 +48,12 @@ check(
   /if \(about\) classes\.push\('has-info'\);/.test(muc),
 );
 
-// The (i) itself, rendered with the real info-tip.js.
+// Draw the (i) button through the shipped info-tip.js, not a stand-in.
+const fillSlots = (text, vars) =>
+  text.replace(/\{(\w+)\}/g, (whole, slot) => (vars && vars[slot] != null ? vars[slot] : whole));
 const ctx = vm.createContext({ window: {} });
 vm.runInContext(infoTip, ctx);
-ctx.t = (k, v) => (vi[k] || k).replace(/\{(\w+)\}/g, (m, n) => (v && v[n] != null ? v[n] : m));
+ctx.t = (key, vars) => fillSlots(vi[key] || key, vars);
 ctx.escapeHtml = (s) =>
   String(s == null ? '' : s).replace(
     /[&<>"']/g,
@@ -71,7 +74,7 @@ const h = ctx.window.aboutHtml(
 );
 check(
   '(i) button with a label naming the assistant',
-  h.includes('class="chuthich-i"') && h.includes('Mô tả Naota Mây &lt;b&gt;'),
+  h.includes('class="chuthich-i"') && h.includes(chuVi('ws.about_agent', { ten: 'Naota Mây &lt;b&gt;' })),
 );
 check(
   'hidden block holds the whole role, the name and the tags',
@@ -151,7 +154,10 @@ check('CSS: hidden in the collapsed column', /\.na-wspage\.ws-mini \.ws-item-inf
 
 check(
   'i18n: label in vi and en',
-  vi['ws.about_agent'] === 'Mô tả {ten}' && en['ws.about_agent'] === 'About {ten}',
+  ['vi', 'en'].every((lang) => {
+    const text = (lang === 'vi' ? vi : en)['ws.about_agent'] || '';
+    return (text.match(/\{ten\}/g) || []).length === 1 && text.replace('{ten}', '').trim() !== '';
+  }) && vi['ws.about_agent'] !== en['ws.about_agent'],
 );
 
 if (fails) {

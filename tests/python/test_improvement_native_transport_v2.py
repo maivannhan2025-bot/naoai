@@ -11,25 +11,11 @@ methods only use instance attributes and the module-level helpers below.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import asyncio
-import copy
-import hashlib
-import importlib
-import inspect
-import json
-import math
-import os
-from pathlib import Path
-import shutil
-import tempfile
-import unittest
-import time
-import traceback
-import threading
-import socket
+import asyncio, copy, hashlib, importlib, inspect, json, math, os, shutil, socket, tempfile, threading, time, traceback, unittest
 from collections import deque
-from types import SimpleNamespace
 from unittest.mock import patch
+from pathlib import Path
+from types import SimpleNamespace
 
 PACKET_FIELDS = {
     'version',
@@ -824,12 +810,13 @@ class HostGuardianWindowsTests(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(self.cleanup)
 
     async def persist(self, joined):
-        self.joins.append(copy.deepcopy(joined))
-        self.assertEqual(joined['dispatch']['basis'], 'engineering_actual_create_arguments')
-        # What the session recorded is a copy, so editing the argument changes nothing.
-        joined['native_pid'] = 1
-        joined['dispatch']['basis'] = 'caller_mutation'
-        return {'decision': 'allow', 'durable_evidence_hash': 'd' * 64}
+        snapshot = copy.deepcopy(joined)
+        self.joins.append(snapshot)
+        self.assertEqual(snapshot['dispatch']['basis'], 'engineering_actual_create_arguments')
+        # Scribble on the argument: the session keeps its own copy, so none of this may leak back.
+        joined.update(native_pid=1)
+        joined['dispatch'].update(basis='caller_mutation')
+        return dict(decision='allow', durable_evidence_hash='d' * 64)
 
     def owner(self, **changes):
         session = self.mod.GuardianSessionV2(

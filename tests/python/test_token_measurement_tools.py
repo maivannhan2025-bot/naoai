@@ -12,15 +12,12 @@ saving. A meter that breaks quietly reports a saving that does not exist, so:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import importlib.util
-import json
-import tempfile
-import threading
+import importlib.util, json, tempfile, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs
 
-fails = []
+fails: list[str] = []
 DASH = '\u2014'
 
 

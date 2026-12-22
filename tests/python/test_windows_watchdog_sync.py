@@ -11,6 +11,7 @@ task; the server hooks up the switch and a catch-up one minute after start.
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
+import fnmatch
 import os
 import sys
 import tempfile
@@ -139,8 +140,8 @@ expect(
     'the script: uninstall writes the opt-out marker, install deletes it, remove leaves it',
     '$OffMarker = Join-Path $StateDir "watchdog-off"' in script
     and '"remove" {' in script
-    and 'Set-Content -Path $OffMarker' in script
-    and 'Remove-Item $OffMarker' in script,
+    and 'Set-Content -LiteralPath $OffMarker' in script
+    and 'Remove-Item -LiteralPath $OffMarker' in script,
 )
 expect('the script is pure ASCII', all(byte < 128 for byte in script_path.read_bytes()))
 expect(
@@ -166,8 +167,12 @@ expect(
     and 'windows_watchdog.sync, True' in server_main,
 )
 expect(
-    'the marker file is listed in .gitignore',
-    'server/watchdog-off' in (ROOT / '.gitignore').read_text(encoding='utf-8'),
+    'the marker file is covered by .gitignore',
+    any(
+        fnmatch.fnmatchcase('server/watchdog-off', line.strip())
+        for line in (ROOT / '.gitignore').read_text(encoding='utf-8').splitlines()
+        if line.strip() and not line.lstrip().startswith(('#', '!'))
+    ),
 )
 expect('this test file has no em dash', chr(0x2014) not in open(__file__, encoding='utf-8').read())
 

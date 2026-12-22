@@ -2,8 +2,8 @@
 //
 //     node tests/js/test_team_create_docs_ui.js
 //
-// Owner: "làm phần này khi tạo team luôn, thêm file và thêm link tài liệu". A customer had to upload the same files
-// again for every new team although they were already in the brain.
+// The owner wanted files and document links handled right in the create-team step. Before, a customer uploaded
+// the very same files once more for each new team even though the brain already held them.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -88,7 +88,8 @@ st = Object.assign({}, st, {
 const res = P.docResultsHtml(st);
 check(
   'a result already picked says so and cannot be added again',
-  /data-doc-add="0" disabled>Đã thêm</.test(res) && /data-doc-add="1">Thêm</.test(res),
+  res.includes('data-doc-add="0" disabled>' + vi['teams.pick.doc_added'] + '<') &&
+    res.includes('data-doc-add="1">' + vi['teams.pick.doc_add'] + '<'),
   res,
 );
 check(

@@ -25,6 +25,17 @@ function check(label, passed) {
 }
 
 const Goals = require('../../dashboard/chat-goal.js');
+// Wording lives in vi.json: a check builds its pattern from the key, with {name} filled in.
+const VI = require('../../dashboard/i18n/vi.json');
+const { chuVi } = require('./_i18n_chu');
+const escapeRe = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function wording(key, vars) {
+  let pattern = escapeRe(VI[key]);
+  for (const [name, value] of Object.entries(vars || {})) {
+    pattern = pattern.split(escapeRe('{' + name + '}')).join(escapeRe(String(value)));
+  }
+  return new RegExp(pattern.replace(/\\\{\w+\\\}/g, '.*?'));
+}
 
 // ===== Phần 1: hàm thuần =====
 function partPureFunctions() {
@@ -106,7 +117,7 @@ function partBarHtml({ goalA, goalB }) {
   );
   check(
     'một mục tiêu có nhãn đang theo đuổi và đồng hồ',
-    single.includes('Đang theo đuổi mục tiêu') && single.includes('data-gt="' + goalA.id + '"'),
+    single.includes(VI['gb.pursuing']) && single.includes('data-gt="' + goalA.id + '"'),
   );
   const pair = Goals.barHtml([goalA, goalB], 'a', 100, { xo: true });
   const listRows = pair.match(/class="gb-item /g) || [];
@@ -130,7 +141,7 @@ function partBarHtml({ goalA, goalB }) {
   const detail = Goals.barHtml([goalA], 'zz', 100, { mo: true });
   check(
     'phần chi tiết có chữ đầy đủ, số vòng và lời mời mở chat khi đang chờ',
-    detail.includes('gb-detail') && detail.includes('Vòng 1/5') && detail.includes('gb-open'),
+    detail.includes('gb-detail') && detail.includes(chuVi('gb.round', { v: 1, n: 5 })) && detail.includes('gb-open'),
   );
   const risky = Goals.taoMucTieu({ sid: 'x', dk: '<img src=x onerror=1>' });
   check('chữ mục tiêu được escape', !Goals.barHtml([risky], 'x', 1, { mo: true }).includes('<img'));
@@ -282,7 +293,7 @@ async function partLifecycle() {
   finishRound('s1', { done: true });
   check(
     'đang tạm dừng mà vòng báo đạt: báo luôn và gỡ mục tiêu',
-    Goals.theoSid('s1') === null && /Đã đạt mục tiêu sau 5 vòng/.test(latestNote()),
+    Goals.theoSid('s1') === null && wording('lenh.goal_done', { v: 5 }).test(latestNote()),
   );
 
   // Dừng từ thanh giữa vòng (không cắt lượt), vòng báo chưa đạt: chờ người bấm chạy tiếp.
@@ -311,7 +322,7 @@ async function partLifecycle() {
   Lenh.goalAct('del', Goals.theoSid('s9').id);
   check(
     'xoá trên thanh: còn lại một, chat đang mở có câu báo',
-    Goals.ds().length === 1 && /Đã xoá mục tiêu/.test(latestNote()),
+    Goals.ds().length === 1 && wording('lenh.goal_deleted').test(latestNote()),
   );
 
   // Chạy tiếp mục tiêu của chat khác: mở chat đó rồi gửi vòng kế vào đó.
@@ -338,7 +349,7 @@ async function partLifecycle() {
   );
 
   await Lenh.chay('goal', 'clear');
-  check('/goal clear khi không có mục tiêu nào', /Hiện không có mục tiêu/.test(latestNote()));
+  check('/goal clear khi không có mục tiêu nào', wording('lenh.goal_none').test(latestNote()));
 }
 
 // Từ 2026-11-16: chủ gõ trong lúc một vòng đang chạy, app.js gửi tin đó vào vòng như lời lái.
@@ -374,7 +385,7 @@ async function partSteering() {
   finishRound('s5', { done: true });
   check(
     'đã đọc lời bổ sung rồi báo đạt thì mục tiêu xong',
-    Goals.theoSid('s5') === null && /Đã đạt mục tiêu/.test(latestNote()),
+    Goals.theoSid('s5') === null && wording('lenh.goal_done').test(latestNote()),
   );
 
   const freshNote = { vong: 2, toiDa: 5, left: 'a', moi: true };

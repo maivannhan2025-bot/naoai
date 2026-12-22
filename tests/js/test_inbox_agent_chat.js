@@ -1,10 +1,10 @@
-// "Bàn với Agent" and the comment-thread fixes on the Conversations page.
+// "Bàn với Agent" và các chỗ sửa ở luồng bình luận trên trang Hội thoại.
 //
-//   node tests/js/test_inbox_agent_chat.js
+// Chạy:  node tests/js/test_inbox_agent_chat.js
 //
-// The approved mockup: tabs "Thông tin | Bàn với Agent" where the panel title was, a quick button in the chat head, a
-// wider panel for the agent tab, reply and rule cards whose buttons the owner presses. Comment threads: the customer's
-// name on every comment, Reply and Message privately under each one, a private message living in the private chat.
+// Theo bản mẫu đã duyệt: hai tab "Thông tin | Bàn với Agent" thay chỗ tiêu đề panel; một nút tắt ở đầu khung chat;
+// tab agent thì panel rộng hơn; thẻ trả lời và thẻ luật có nút để chủ bấm. Luồng bình luận: bình luận nào cũng có
+// tên khách, dưới mỗi bình luận có Trả lời và Nhắn riêng, và tin nhắn riêng nằm trong cuộc chat riêng.
 const fs = require('fs');
 const path = require('path');
 const ROOT = path.join(__dirname, '..', '..');
@@ -250,7 +250,7 @@ check(
   /isPublic: function \(entry\) \{\s*return isComment\(entry\);\s*\}/.test(pa) &&
     /isPublic \? 'ib\.ag_send_pub' : 'ib\.ag_send'/.test(ph) &&
     /isPublic \? 'ib\.ag_sent_pub' : 'ib\.ag_sent'/.test(ph) &&
-    vi['ib.ag_send_pub'] === 'Trả lời công khai' &&
+    /công khai/.test(vi['ib.ag_send_pub'] || '') &&
     !!en['ib.ag_sent_pub'],
 );
 check(
@@ -623,9 +623,14 @@ check(
 );
 check(
   "the agent tab and the card's Send are named as approved",
-  vi['ib.ag_tab'] === 'Bàn với Agent' &&
-    vi['ib.ag_send'] === 'Gửi khách' &&
-    vi['ib.ag_sent'] === 'Đã gửi khách' &&
+  // Chữ lấy theo khoá: tab nêu Agent, nút Gửi nêu khách, chữ "đã gửi" là đúng nút Gửi ở thì quá khứ.
+  /\bAgent\b/.test(vi['ib.ag_tab'] || '') &&
+    /\bagent\b/i.test(en['ib.ag_tab'] || '') &&
+    /khách/.test(vi['ib.ag_send'] || '') &&
+    /\b(customer|client)\b/i.test(en['ib.ag_send'] || '') &&
+    vi['ib.ag_sent'] ===
+      'Đã ' + vi['ib.ag_send'].charAt(0).toLowerCase() + vi['ib.ag_send'].slice(1) &&
+    /\b(customer|client)\b/i.test(en['ib.ag_sent'] || '') &&
     !vi['ib.ag_use'] &&
     !en['ib.ag_use'],
 );

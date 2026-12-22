@@ -32,16 +32,16 @@ FIX_HINT = (
     '  New blocking work inside an async function. Hand it to a thread or make the route a '
     'plain def:\n'
 )
-# Four calls: the two made directly have to be counted, the two given to a thread (directly or
-# via a nested def) must not be.
+# Four blocking calls: the two made right in the coroutine have to be counted; the one passed to
+# to_thread and the one inside a nested def handed to an executor must not be.
 SAMPLE_HANDLER = """
-async def handler(store, p):
-    store.append_message(1)
-    p.read_text()
-    await asyncio.to_thread(store.get_messages, 1)
-    def inner():
-        return p.read_text()
-    return await asyncio.to_thread(inner)
+async def save_note(store, note):
+    store.save_draft(note.stem)
+    note.write_text('draft')
+    rows = await asyncio.to_thread(store.list_drafts, note.stem)
+    def archive():
+        return note.read_bytes()
+    return rows, await asyncio.get_running_loop().run_in_executor(None, archive)
 """
 LONG_DASHES = (chr(0x2014), chr(0x2013))
 DASH_FREE_FILES = ('tools/loop_audit.py', 'tests/python/test_loop_blocking_budget.py')
@@ -57,8 +57,19 @@ def check(label, passed, detail=''):
 
 
 def write_budget(counts):
-    """Store `counts` as the new budget and say how much was recorded."""
-    BUDGET_FILE.write_text(json.dumps(counts, indent=1, sort_keys=True) + '\n', encoding='utf-8')
+    """Store `counts` as the new budget and say how much was recorded.
+
+    The file groups modules by how many blocking calls they may keep, heaviest first, so the
+    worst offenders are the first line anyone reads.
+    """
+    groups = {}
+    for module, count in counts.items():
+        groups.setdefault(count, []).append(module)
+    rows = [
+        f'"{count}": ' + json.dumps(sorted(groups[count]), separators=(', ', ': '))
+        for count in sorted(groups, reverse=True)
+    ]
+    BUDGET_FILE.write_text('{\n' + ',\n'.join(rows) + '\n}\n', encoding='utf-8', newline='\n')
     print(
         f'recorded {sum(counts.values())} call sites in {len(counts)} modules -> {BUDGET_FILE.name}'
     )
@@ -100,7 +111,7 @@ def check_audit_rules():
     counted = [call for _line, call in loop_audit.blocking_calls(handler)]
     check(
         'the audit counts direct blocking calls and nothing handed to a thread',
-        counted == ['store.append_message', 'p.read_text'],
+        counted == ['store.save_draft', 'note.write_text'],
         counted,
     )
 
@@ -112,7 +123,13 @@ if '--update' in sys.argv:
     write_budget(counts)
     raise SystemExit(0)
 
-budget = json.loads(BUDGET_FILE.read_text(encoding='utf-8'))
+def read_budget():
+    """The budget as {module: allowed calls}, undoing the grouping write_budget() applies."""
+    grouped = json.loads(BUDGET_FILE.read_text(encoding='utf-8'))
+    return {module: int(count) for count, modules in grouped.items() for module in modules}
+
+
+budget = read_budget()
 check_each_module(sites, counts, budget)
 report_unlocked_gains(counts, budget)
 check(

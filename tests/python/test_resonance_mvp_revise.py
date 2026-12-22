@@ -2,42 +2,40 @@
 
     python tests/run.py resonance_mvp_revise -v
 
-P1: hạn chót, chỉ tiêu và ràng buộc người dùng nêu ở tin trước là chỉ dẫn đang có hiệu lực; M2 không đổi hay
-bỏ chúng qua bản cập nhật (vòng 3: câu trích có mặt trong tin không chứng minh người dùng muốn đổi), chỉ thêm
-chỉ dẫn mới. Phần chưa áp dụng được báo lại. P2-2: tiêu chí mô tả rỗng không qua cổng M.
+Ca P1: những gì người dùng đã dặn ở tin trước (hạn chót, chỉ tiêu, ràng buộc) vẫn còn hiệu lực. Bản cập nhật
+của M2 chỉ được thêm chỉ dẫn mới, không được sửa hay xoá mấy điều đó; theo vòng review 3, việc tin nhắn có chứa
+câu trích cũng chưa đủ để coi là người dùng muốn đổi. Phần nào chưa áp dụng thì host báo lại cho bộ não.
+Ca P2-2: một tiêu chí có mô tả rỗng thì bị cổng M chặn.
 Đi qua kho SQLite thật và plugin naota_goal thật (plugins_host); không gọi model.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import sys
-import tempfile
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import asyncio, os, sys, tempfile
 from pathlib import Path
 
 _STATE = tempfile.mkdtemp(prefix='naota-resonance-m2r-')
 os.environ['NAOTA_STATE_DIR'] = _STATE
 
-import luot_dang_chay  # noqa: E402
-import plugins_host  # noqa: E402
-import resonance as R  # noqa: E402
-import resonance_store as RS  # noqa: E402
+import luot_dang_chay, plugins_host, resonance as R, resonance_store as RS  # noqa: E402
 
-_fails = []
+failed_checks = []
 
 
 def check(name, cond):
-    print(('ok   ' if cond else 'FAIL ') + name)
-    if not cond:
-        _fails.append(name)
+    if cond:
+        print('ok   ' + name)
+    else:
+        print('FAIL ' + name)
+        failed_checks.append(name)
 
 
 def raises(exc, fn):
+    """True when fn() raises `exc`; any other exception propagates."""
     try:
         fn()
+        return False
     except exc:
         return True
-    return False
 
 
 BRAIN = str(Path(tempfile.mkdtemp(prefix='brain-r-')).resolve())
@@ -164,11 +162,11 @@ check(
 )
 
 
-# Review vòng 2-3 (P1): hạn chót và chỉ tiêu người dùng đã nêu là chỉ dẫn đang có hiệu lực. M2 KHÔNG đổi hay
-# bỏ chúng qua bản cập nhật, dù câu trích có mặt trong tin hay không: host giữ nguyên và báo phần chưa áp dụng.
+# Ca P1 (review vòng 2 và 3): dù tin có câu trích hay không, hạn chót và chỉ tiêu người dùng đặt ra vẫn đứng yên
+# sau bản cập nhật của M2; host không ghi đè mà trả về danh sách phần chưa áp dụng.
 def _frozen(label, mid, text, upd):
-    before = store.get(P, g1.id)
-    g, rel, kept = R.revise_goal(store, P, g1.id, before.revision, upd, ctx(mid, text))
+    prior = store.get(P, g1.id)
+    g, rel, kept = R.revise_goal(store, P, g1.id, prior.revision, upd, ctx(mid, text))
     check(
         f'{label}: hạn chót người dùng còn nguyên cả giá trị lẫn nguồn (tin 1)',
         g.horizon == g1.horizon,
@@ -183,7 +181,7 @@ def _frozen(label, mid, text, upd):
     )
     check(
         f'{label}: phần bị chặn không kéo mode hay stage đổi theo',
-        g.mode == before.mode and g.stage == before.stage,
+        g.mode == prior.mode and g.stage == prior.stage,
     )
     return g, rel, kept
 
@@ -660,7 +658,7 @@ check(
     and 'Chỉ tiêu người dùng nêu: 10 hồ sơ' in out,
 )
 
-if _fails:
-    print(f'\n{len(_fails)} FAIL:', _fails)
+if failed_checks:
+    print(f'\n{len(failed_checks)} FAIL:', failed_checks)
     sys.exit(1)
 print('\nOK')

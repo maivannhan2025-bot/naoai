@@ -11,13 +11,7 @@ per SHA with `set_checks`."""
 
 from __future__ import annotations
 
-import base64
-import json
-import os
-import re
-import subprocess
-import tempfile
-import threading
+import base64, json, os, re, subprocess, tempfile, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -39,21 +33,17 @@ def git(args, cwd, check=True):
 class FakeGitHub:
     def __init__(self, scopes='repo, workflow', login='tester'):
         self.root = Path(tempfile.mkdtemp(prefix='fake-gh-'))
-        self.repos = {}
-        self.pulls = {}
-        self.checks = {}
-        self.statuses = {}
-        self.required = {}
-        self.logs = {}
-        self.reruns = []
-        self.log_status = {}
-        self.rerun_status = None
-        self.ready_status = None
-        self.calls = []
-        self.comments = []
-        self.scopes = scopes
-        self.login = login
-        self.token = GOOD_TOKEN
+        # What the API serves: repos and pull requests by full name, check runs and commit statuses
+        # by sha, required checks by (repo, branch), job logs and their HTTP codes by job id.
+        self.repos, self.pulls, self.required = {}, {}, {}
+        self.checks, self.statuses = {}, {}
+        self.logs, self.log_status = {}, {}
+        # Forced answers for "rerun a job" and "mark ready"; None keeps the success code.
+        self.rerun_status = self.ready_status = None
+        # What the fake was asked: every (method, path), job reruns, posted comments.
+        self.calls, self.reruns, self.comments = [], [], []
+        # The account behind GOOD_TOKEN.
+        self.token, self.login, self.scopes = GOOD_TOKEN, login, scopes
 
         self.device = {
             # Device-flow sign-in: the first poll answers authorization_pending, and `slow_down` follows when
@@ -200,7 +190,8 @@ class FakeGitHub:
                 self.end_headers()
                 self.wfile.write(payload)
 
-            do_GET = do_POST = _serve
+            do_POST = _serve
+            do_GET = _serve
 
         return GitHandler
 

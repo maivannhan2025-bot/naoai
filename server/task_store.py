@@ -6,9 +6,7 @@ The file sits in NAOTA_STATE_DIR because it is runtime state, never inside a bra
 
 from __future__ import annotations
 
-import contextlib
-import re
-import sqlite3
+import contextlib, re, sqlite3  # noqa: E401
 from heapq import merge as merge_sorted
 from itertools import islice
 from operator import itemgetter
@@ -1149,10 +1147,7 @@ class TaskStore:
             return True
 
     def _finish(
-        self,
-        task_id: str,
-        worker_id: str,
-        status: str,
+        self, task_id: str, worker_id: str, status: str,
         result: str = '',
         error: str = '',
         block_kind: str = '',
@@ -1197,9 +1192,7 @@ class TaskStore:
         return self.get_task(task_id)
 
     def complete(
-        self,
-        task_id: str,
-        worker_id: str,
+        self, task_id: str, worker_id: str,
         result: str,
         needs_approval: bool = False,
         metadata: Extra = None,
@@ -1210,9 +1203,7 @@ class TaskStore:
         return self._finish(task_id, worker_id, final, event_type='completed', **payload)
 
     def prepared(
-        self,
-        task_id: str,
-        worker_id: str,
+        self, task_id: str, worker_id: str,
         intent: str,
         capability: str,
         execution_mode: str,
@@ -1240,9 +1231,7 @@ class TaskStore:
         return self.get_task(task_id)
 
     def block(
-        self,
-        task_id: str,
-        worker_id: str,
+        self, task_id: str, worker_id: str,
         kind: str,
         reason: str,
         result: str = '',
@@ -1646,10 +1635,7 @@ class TaskStore:
         return self._one("SELECT * FROM tasks WHERE id=? AND lane='team'", task_id)
 
     def enqueue_team(
-        self,
-        brain_root: str,
-        team_id: str,
-        title: str,
+        self, brain_root: str, team_id: str, title: str,
         intent: str,
         source_ref: str,
         assignee_key: str = '',
@@ -1668,10 +1654,7 @@ class TaskStore:
         return made
 
     def _insert_team_job(
-        self,
-        brain_root: str,
-        team_id: str,
-        title: str,
+        self, brain_root: str, team_id: str, title: str,
         intent: str,
         source_ref: str,
         assignee_key: str = '',

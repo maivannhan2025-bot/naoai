@@ -2,19 +2,19 @@
  *
  *     node tests/js/test_tien_trinh_buoc.js
  *
- * Vì sao có file này: lượt chat lâu
- * thì không biết Naota đang làm gì. Dashboard vốn CÓ nhận sự kiện tool_call, nhưng
- * showActivity() chỉ có một dòng duy nhất: bước mới ghi đè bước cũ, hết lượt thì xoá sạch.
+ * Lý do: trong một lượt chat dài, người dùng không thấy Naota đang làm gì. Dashboard đã nhận
+ * sự kiện tool_call từ trước, có điều showActivity() chỉ giữ một dòng: bước sau đè lên bước
+ * trước, và hết lượt là mất hết.
  *
- * Hai thứ đáng khoá bằng test, vì đó đúng là hai chỗ đã hỏng:
- *   1. ĐẾM và GIỮ đủ bước (kể cả khi lượt gọi hàng chục công cụ) chứ không phải chỉ bước cuối.
- *   2. Lượt không gọi công cụ nào thì KHÔNG mọc khối rỗng "Đã chạy 0 bước" giữa khung chat.
+ * Test này giữ chặt hai chỗ từng hỏng thật:
+ *   1. Mọi bước đều được đếm và giữ lại, kể cả lượt gọi cả chục công cụ, không chỉ bước sau cùng.
+ *   2. Lượt không dùng công cụ nào thì không được hiện một khối trống "Đã chạy 0 bước" trong chat.
  *
- * Không có jsdom trong repo nên DOM giả dưới đây chỉ ghi nhớ chuỗi gán vào innerHTML và trả
- * thẻ stub cho mỗi bộ chọn - đủ để kiểm phần đáng kiểm: vẽ ra bao nhiêu dòng, có escape
- * không, lúc nào thì gấp lại. Cùng kiểu với test_hop_chon_thu_muc.js. */
+ * Repo không có jsdom, nên DOM giả ở dưới chỉ nhớ chuỗi được gán vào innerHTML và đưa ra một
+ * thẻ giả cho mỗi bộ chọn. Vậy là đủ để kiểm số dòng được vẽ, chữ có được escape hay không, và
+ * khi nào khối gấp lại. Cách làm giống test_hop_chon_thu_muc.js. */
 
-// ---- DOM giả ----------------------------------------------------------------------------
+// ---- DOM giả (chỉ nhớ, không vẽ) --------------------------------------------------------
 function theMoi(ten) {
   const el = {
     tagName: ten,
@@ -69,6 +69,16 @@ function theMoi(ten) {
 global.document = { createElement: (t) => theMoi(t) };
 
 const S = require('../../dashboard/chat-steps.js');
+
+// Expected words come from the dictionary by key (the same vi.json chat-steps.js reads under node),
+// so a rewording in vi.json does not break the test while the key and the element stay checked.
+const VI = JSON.parse(
+  require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'dashboard', 'i18n', 'vi.json'), 'utf8'),
+);
+function T(key, vars) {
+  if (!(key in VI)) throw new Error('vi.json thiếu khoá ' + key);
+  return String(VI[key]).replace(/\{(\w+)\}/g, (w, n) => (vars && vars[n] != null ? String(vars[n]) : w));
+}
 
 let fails = [];
 function check(name, cond, them) {
@@ -227,20 +237,20 @@ const goiCt = (ten, ct) => ({
 const nh = (ev) => S.nhan(null, ev).ds[0].label;
 check(
   "Bash + detail -> 'Chạy lệnh: <lệnh>'",
-  nh(goiCt('Bash', 'git status')) === 'Chạy lệnh: git status',
+  nh(goiCt('Bash', 'git status')) === T('app.step_v_run') + ': git status',
   nh(goiCt('Bash', 'git status')),
 );
 check(
   "Read + detail -> 'Đọc file: <đường>'",
-  nh(goiCt('Read', 'wiki/a.md')) === 'Đọc file: wiki/a.md',
+  nh(goiCt('Read', 'wiki/a.md')) === T('app.step_v_read') + ': wiki/a.md',
 );
 check(
   'Codex command_execution cũng là chạy lệnh',
-  nh(goiCt('command_execution', 'ls')) === 'Chạy lệnh: ls',
+  nh(goiCt('command_execution', 'ls')) === T('app.step_v_run') + ': ls',
 );
 check(
   'WebFetch -> mở trang web',
-  nh(goiCt('WebFetch', 'https://x.vn')).indexOf('Mở trang web: ') === 0,
+  nh(goiCt('WebFetch', 'https://x.vn')).indexOf(T('app.step_v_web') + ': ') === 0,
 );
 check(
   'công cụ MCP: bỏ tiền tố mcp__<máy chủ>__',
@@ -253,12 +263,12 @@ check(
 );
 check(
   "Bash KHÔNG có detail: vẫn ra động từ, không còn 'Đang gọi: Bash'",
-  nh(goi('Bash', '⚙ Đang gọi: Bash')) === 'Chạy lệnh',
+  nh(goi('Bash', '⚙ Đang gọi: Bash')) === T('app.step_v_run'),
 );
-check('detail nhiều dòng gộp thành một dòng', nh(goiCt('Bash', 'a\n  b')) === 'Chạy lệnh: a b');
+check('detail nhiều dòng gộp thành một dòng', nh(goiCt('Bash', 'a\n  b')) === T('app.step_v_run') + ': a b');
 check(
   'chip hoạt động dùng chung nhãn (nhanDong)',
-  S.nhanDong(goiCt('Read', 'a.md')) === 'Đọc file: a.md',
+  S.nhanDong(goiCt('Read', 'a.md')) === T('app.step_v_read') + ': a.md',
 );
 const doc2 = S.ve(null, S.nhan(null, goiCt('Bash', 'echo "<b>"')), false).querySelector(
   '.steps-list',
@@ -310,7 +320,7 @@ check(
 );
 check(
   'plan: chip line says where the turn is',
-  S.planLine(ps) === 'Kế hoạch 2/3: Run the tests',
+  S.planLine(ps) === T('app.plan_progress', { done: 2, n: 3 }) + ': Run the tests',
   S.planLine(ps),
 );
 check('plan: no plan, no chip line', S.planLine(S.nhan(null, goi('Bash', 'x'))) === '');
@@ -386,7 +396,7 @@ check(
 );
 check(
   'plan card: header counts',
-  pbox.innerHTML.indexOf('Kế hoạch 1/2') !== -1,
+  pbox.innerHTML.indexOf(T('app.plan_progress', { done: 1, n: 2 })) !== -1,
   pbox.innerHTML.slice(0, 200),
 );
 S.ve(pel, S.nhan(null, todo([{ text: 'y', status: 'active' }])), false);
@@ -444,13 +454,13 @@ check(
 check('thinking: the block shows for a thinking-only turn', S.tomTat(nghi1).hien === true);
 check(
   'thinking: a thinking-only turn reads as thought, not as zero steps',
-  S.tomTat(nghi1).nhan === 'Đã suy nghĩ',
+  S.tomTat(nghi1).nhan === T('app.steps_thought'),
   S.tomTat(nghi1).nhan,
 );
 const chip = S.nhanDong({ type: 'thinking', content: THOUGHT });
 check(
   "thinking: a bold title is the chip's line",
-  chip === 'Suy nghĩ: Weighing weekly tracking',
+  chip === T('app.step_v_think') + ': Weighing weekly tracking',
   chip,
 );
 const prose = S.nhanDong({
@@ -459,13 +469,13 @@ const prose = S.nhanDong({
 });
 check(
   'thinking: else the first sentence',
-  prose === 'Suy nghĩ: Weekly revenue tracking gives a faster signal.',
+  prose === T('app.step_v_think') + ': Weekly revenue tracking gives a faster signal.',
   prose,
 );
 const long = S.nhanDong({ type: 'thinking', content: 'word '.repeat(80) });
 check(
   'thinking: the chip stays short',
-  long.length <= 'Suy nghĩ: '.length + 120 && /…$/.test(long),
+  long.length <= (T('app.step_v_think') + ': ').length + 120 && /…$/.test(long),
   long.length,
 );
 // Thinking, then a tool, then its result: the result marks the tool, never the thought.
@@ -478,14 +488,14 @@ check(
 );
 check(
   'thinking + tool: summary counts tools only',
-  S.tomTat(mix).nhan === 'Đã chạy 1 bước',
+  S.tomTat(mix).nhan === require('../../dashboard/i18n/vi.json')['app.steps_done'].replace('{n}', '1'),
   S.tomTat(mix).nhan,
 );
 // Drawing: running with only thinking says so; the thought wraps in the opened list.
 const nel = S.ve(null, nghi1, true);
 check(
   'thinking: running line says thinking',
-  nel.querySelector('.cacbuoc-tong-chu').textContent === 'Đang suy nghĩ',
+  nel.querySelector('.cacbuoc-tong-chu').textContent === T('app.steps_thinking'),
   nel.querySelector('.cacbuoc-tong-chu').textContent,
 );
 const nowTxt = nel.querySelector('.cacbuoc-tong-nay').textContent;
@@ -502,7 +512,7 @@ const mel = S.ve(null, S.nhan(mix, { type: 'thinking', content: 'Now reading the
 check(
   'thinking after a tool: line counts the tool and names the thought',
   mel.querySelector('.cacbuoc-tong-chu').textContent.indexOf('1') !== -1 &&
-    mel.querySelector('.cacbuoc-tong-nay').textContent === 'Suy nghĩ: Now reading the file.',
+    mel.querySelector('.cacbuoc-tong-nay').textContent === T('app.step_v_think') + ': Now reading the file.',
   mel.querySelector('.cacbuoc-tong-nay').textContent,
 );
 check(

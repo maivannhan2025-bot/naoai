@@ -27,26 +27,13 @@ What is held here:
 """
 
 from _paths import ROOT, main_family_source  # noqa: F401
-import asyncio
-import contextlib
-import json
-import os
-import stat
-import tempfile
+import asyncio, contextlib, json, os, stat, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-plan-ban-')
 
-import config as cfgmod  # noqa: E402
-import model_routing  # noqa: E402
-import plan_accounts  # noqa: E402
-import plan_ban  # noqa: E402
-import aux_engine  # noqa: E402
-import bot_oauth_rotation  # noqa: E402
-import inbox  # noqa: E402
-import main  # noqa: E402
-import openai_oauth  # noqa: E402
-import turn_context  # noqa: E402
+import config as cfgmod, model_routing, plan_accounts, plan_ban, aux_engine  # noqa: E402
+import bot_oauth_rotation, inbox, main, openai_oauth, turn_context  # noqa: E402
 
 failures = []
 AGY = 'antigravity-cli'
@@ -251,14 +238,16 @@ class FakeLink:
         else:
             self.provider = provider
         self.model = 'm'
-        self.events = events or []
+        self.events = list(events or ())
         self.ran = 0
 
+    available = True
+
     def is_available(self):
-        return True
+        return self.available
 
     def reset_session(self):
-        pass
+        return None  # nothing is kept between runs
 
     async def query(self, prompt):
         self.ran += 1
@@ -527,19 +516,14 @@ check(
     and 'refusal = content or True' in source
     and 't.limit_frame(_ModelText(t.answer), "claude-code",' in source,
 )
-reset()
 
 
 # ---- 6. ChatGPT paths that knock on the plan's HTTP door themselves ---------------------------
-import signin_loss  # noqa: E402
-import stt  # noqa: E402
-import image_gen  # noqa: E402
-import image_vision  # noqa: E402
-import codex_realtime  # noqa: E402
-import voice_live  # noqa: E402
+import signin_loss, stt, image_gen, image_vision, codex_realtime, voice_live  # noqa: E402
 
 GPT_LOCK = 'ChatGPT 401: Your OpenAI account has been deactivated, please check your email for more information.'
 GPT_LOCK_BODY = GPT_LOCK.split(': ', 1)[1]
+reset()  # section 6 starts with no ban, notice or cooldown left over from section 5
 
 
 async def owner_turn(factory):

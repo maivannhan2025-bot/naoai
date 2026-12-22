@@ -12,25 +12,20 @@ nothing is written to the store.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import hashlib
-import importlib.util
-import io
-import json
-import sqlite3
-import tempfile
-import threading
+import hashlib, importlib.util, io, json, sqlite3, tempfile, threading
 from contextlib import redirect_stdout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-fails = []
-
-
 def check(name, cond, extra=''):
-    shown = f'  {str(extra)[:500]}' if extra and not cond else ''
-    print(('ok   ' if cond else 'FAIL ') + name + shown)
-    if not cond:
-        fails.append(name)
+    if cond:
+        print('ok   ' + name)
+        return
+    fails.append(name)
+    print('FAIL ' + name + (f'  {str(extra)[:500]}' if extra else ''))
+
+
+fails = []
 
 
 def load_measure_script():

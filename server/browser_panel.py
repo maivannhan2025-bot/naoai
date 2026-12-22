@@ -22,32 +22,13 @@ HTTP and the WebSocket live in routes/browser.py; this module has no idea about 
 
 from __future__ import annotations
 
-import asyncio
-import base64
-import collections
-import contextlib
-import json
-import os
-import platform
-import re
-import secrets
-import shutil
-import signal
-import struct
-import subprocess
-import sys
-import time
+import asyncio, base64, collections, contextlib, json, os, platform, re, secrets, shutil, signal, struct, subprocess, sys, time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 from urllib.parse import quote_plus, urlparse
 
-import browser_downloads
-import cdp_client
-import lang_registry
-import localefmt
-import login_vault
-import winproc
+import browser_downloads, cdp_client, lang_registry, localefmt, login_vault, winproc
 from cdp_client import CdpError
 
 _IDLE_MIN_DEFAULT = 10
@@ -77,8 +58,8 @@ class PanelError(Exception):
     """A refusal written for the owner, plus a code the dashboard can react to."""
 
     def __init__(self, code: str, message: str):
+        self.code = code  # what the dashboard keys its reaction on
         super().__init__(message)
-        self.code = code
 
 
 def _not_running() -> PanelError:
@@ -454,7 +435,7 @@ class Tab:
     loading: bool = False
     crashed: bool = False
     sleeping: bool = False
-    can_back: bool = False
+    can_back: bool = False  # the two history arrows of the toolbar
     can_forward: bool = False
     mode: str = ''  # user-agent mode last applied: "desktop" or "mobile"
     metrics: tuple = ()
@@ -485,20 +466,22 @@ class Viewer:
     gone: bool = field(init=False, default=False)
     input_task: asyncio.Task | None = field(init=False, default=None)
 
+    def close(self) -> None:
+        """End the viewer once: the None packet tells the route to close the socket."""
+        if self.gone:
+            return
+        self.gone = True
+        self.outbox.put_nowait(None)
+
     def send(self, obj) -> None:
         """Queue one packet. A backlog past the cap means nobody drains the socket any more, so
         the viewer is closed rather than left to grow without end."""
         if self.gone:
             return
-        if self.outbox.qsize() > _VIEWER_BACKLOG:
-            self.close()
-        else:
+        if self.outbox.qsize() <= _VIEWER_BACKLOG:
             self.outbox.put_nowait(obj)
-
-    def close(self) -> None:
-        if not self.gone:
-            self.gone = True
-            self.outbox.put_nowait(None)
+            return
+        self.close()
 
 
 @dataclass
@@ -530,10 +513,10 @@ class _Run:
     proc: subprocess.Popen
     conn: cdp_client.CdpConnection
     context: str
-    profile: Path
+    profile: Path  # user data folder the browser was started with
     download_dir: Path
     kind: str
-    agents: dict
+    agents: dict  # 'desktop' / 'mobile' -> (user agent, client hints)
     started_at: float = field(default_factory=time.time)
     extra_ports: tuple = ()
     # Windows: the Job object that takes the browser down with Naota (winproc.job_kill_on_close)
@@ -628,16 +611,14 @@ class BrowserPanel:
         self._parked_counter = 0
         self._waking_now = 0  # sleeping tabs being loaded; their slot is already counted
         self._opening_now = 0  # Naota's own Target.createTarget calls not answered yet
-        self._nav_tasks: set = set()  # Page.navigate calls still running (_page_navigate)
+        self._nav_tasks: set[asyncio.Task] = set()  # Page.navigate calls still running (_page_navigate)
 
     # ---- status ----
 
     @property
     def running(self) -> bool:
+        """A browser process is up (its _Run record exists)."""
         return self._run is not None
-
-    def tab_count(self) -> int:
-        return len(self._tabs)
 
     def status(self) -> dict:
         on = enabled()
@@ -661,6 +642,10 @@ class BrowserPanel:
         elif kind == 'missing':
             report['reason'] = missing_reason()
         return report
+
+    def tab_count(self) -> int:
+        """Tabs in the strip, sleeping ones included."""
+        return len(self._tabs)
 
     # ---- viewers ----
 
@@ -2325,9 +2310,10 @@ def _can_encrypt() -> bool:
     try:
         import secrets_store
 
-        return bool(secrets_store.encryption_available())
-    except Exception:  # noqa: BLE001
-        return False
+        available = secrets_store.encryption_available()
+    except Exception:  # noqa: BLE001 - no key store means no saving of passwords
+        available = False
+    return bool(available)
 
 
 def _clamp_int(value, low: int, high: int) -> int:

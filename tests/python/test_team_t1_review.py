@@ -13,15 +13,7 @@ The check labels stay word for word: test_team_acceptance_matrix.py looks them u
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import contextlib
-import gc
-import os
-import sqlite3
-import tempfile
-import threading
-import time
-import types
+import asyncio, contextlib, gc, os, sqlite3, tempfile, threading, time, types
 from pathlib import Path
 from typing import NamedTuple
 from unittest.mock import patch
@@ -29,11 +21,7 @@ from unittest.mock import patch
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-review-')
 SCRATCH = Path(tempfile.mkdtemp(prefix='naota-team-review-w-'))
 
-import main  # noqa: E402
-import sessions  # noqa: E402
-import task_store  # noqa: E402
-import team_runner as TR  # noqa: E402
-import team_store  # noqa: E402
+import main, sessions, task_store, team_runner as TR, team_store  # noqa: E402
 
 failures = []
 
@@ -81,9 +69,10 @@ class FakeEngine:
         return self.available
 
     async def query(self, prompt):
+        hook = self.on_query
         self.prompts.append(prompt)
-        if self.on_query:
-            self.on_query()
+        if hook:
+            hook()
         for event in self.events:
             yield event
 
@@ -966,10 +955,8 @@ def section_r5():
         task = asyncio.ensure_future(world.runner.run_replies(submitted))
         await asyncio.sleep(0.1)
         task.cancel()
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass
+        # Wait for the cancelled turn to unwind; its CancelledError is expected and swallowed.
+        await asyncio.gather(task, return_exceptions=True)
 
     with patch.object(
         world.teams, 'acquire_busy', side_effect=delayed(world.teams.acquire_busy, 0.3)

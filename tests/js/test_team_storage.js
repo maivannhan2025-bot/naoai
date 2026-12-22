@@ -1,6 +1,6 @@
-// 19/11/2026: the Info tab of a team shows the newest few pictures, files and links with "See all"; "See all" opens the
-// storage view (Kho lưu trữ) in the same panel: three tabs, a search box, rows grouped by day, a pager. Owner: "phần file
-// với link trong nhóm cần phân trang ... zalo nó làm xem tất cả này xong ấn vào thì nó vào kho lưu trữ".
+// 19/11/2026: a team's Info tab lists only the latest pictures, files and links, each with "See all". That button
+// opens the storage view (Kho lưu trữ) inside the same panel, with three tabs, search, rows grouped per day and a
+// pager. The owner asked for paging here and pointed at how Zalo moves from "see all" into its storage screen.
 //
 //     node tests/js/test_team_storage.js
 'use strict';
@@ -10,6 +10,23 @@ const root = path.join(__dirname, '..', '..');
 const read = (f) => fs.readFileSync(path.join(root, 'dashboard', f), 'utf8');
 const vi = JSON.parse(read('i18n/vi.json'));
 const en = JSON.parse(read('i18n/en.json'));
+// A dictionary template as a regex: {d}/{m} are 1-2 digits, {y} a year, the rest literal. Lets the date
+// checks follow vi.json by key instead of pinning today's wording.
+const tplRe = (key, anchor) =>
+  new RegExp(
+    (anchor || '') +
+      String(vi[key])
+        .split(/(\{[dmy]\})/)
+        .map((part) =>
+          part === '{y}'
+            ? '20\\d\\d'
+            : /^\{[dm]\}$/.test(part)
+              ? '\\d{1,2}'
+              : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+        )
+        .join('') +
+      (anchor ? '$' : ''),
+  );
 const T = require(path.join(root, 'dashboard', 'teams.js'));
 const src = read('teams.js');
 const css = read('console.css');
@@ -134,10 +151,9 @@ check(
 );
 
 // ---- the storage view ----
-// Counted back from noon today, local time: from `now`, 0.1 and 1.2 days back crossed midnight whenever the run started
-// before 04:48 (CI 20/11/2026 at 04:10 UTC grouped "1.2 days ago" under the day before yesterday).
-const noon = new Date();
-noon.setHours(12, 0, 0, 0);
+// Ages are measured from today's local noon. Measuring from `now` broke for runs before 04:48: 0.1 and 1.2 days
+// back then fell across midnight (a CI run at 04:10 UTC on 20/11/2026 put "1.2 days ago" two days back).
+const noon = new Date(new Date().setHours(12, 0, 0, 0));
 const files = [0, 0.1, 1, 1.2, 9].map((d, i) => ({
   name: 'f' + i + '.md',
   path: 'f' + i + '.md',
@@ -178,7 +194,7 @@ check(
   groups.length === 3 &&
     groups[0].label === vi['teams.storage_today'] &&
     groups[1].label === vi['teams.storage_yesterday'] &&
-    /^Ngày \d{1,2} tháng \d{1,2}/.test(groups[2].label),
+    tplRe('teams.storage_day', '^').test(groups[2].label),
   JSON.stringify(groups.map((g) => g.label)),
 );
 const body = T.assetsBodyHtml(A);
@@ -201,8 +217,8 @@ check(
 );
 check(
   'an old year is written out',
-  /Tháng \d{1,2}, 20\d\d/.test(T.monthLabel(now - 400 * DAY)) &&
-    /, 20\d\d$/.test(T.dayLabel(now - 400 * DAY)),
+  tplRe('teams.storage_month_year', '^').test(T.monthLabel(now - 400 * DAY)) &&
+    tplRe('teams.storage_day_year', '^').test(T.dayLabel(now - 400 * DAY)),
 );
 check(
   'empty kind: its own empty line; a search with nothing: says nothing matches',

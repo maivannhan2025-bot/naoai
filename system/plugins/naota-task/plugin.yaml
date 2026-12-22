@@ -1,11 +1,18 @@
-name: Giao việc Kanban
-name_en: "Kanban tasks"
 slug: naota-task
+name: Giao việc Kanban
+name_en: Kanban tasks
 version: 1.2.0
-description: "Đưa một việc chạy nền vào hàng chờ Kanban và xem các việc đang chạy đã tới đâu, ngay trong chat. Hồi chưa có tool này, chỉ engine gõ được lệnh máy (Claude Code, Codex) mới giao việc được, vì cách duy nhất là gọi curl POST /kanban/task; năm engine API không làm được."
-description_en: "Puts a background task in the Kanban queue and shows how far the running ones have come, all from chat. Before this tool only engines that can type shell commands (Claude Code, Codex) could hand out work, since the only way was calling curl POST /kanban/task; the five API engines could not."
 author: Naota (bundled)
-enabled: true
 min_mode: safe
-tools: [naota_task]
+enabled: true
+tools:
+  - naota_task
 hooks: []
+description: >-
+  Từ khung chat, với bất kỳ bộ não nào, đưa một việc chạy nền lên bảng Kanban và hỏi các việc đang
+  chạy đã tới đâu. Trước kia chỉ có cách gõ curl POST /kanban/task, nên chỉ engine có lệnh máy
+  (Claude Code, Codex) giao được việc, còn năm engine API thì không.
+description_en: >-
+  From chat, on any brain, put a background job on the Kanban board and ask how far running jobs
+  have got. It used to take typing curl POST /kanban/task, so only engines with a shell (Claude
+  Code, Codex) could hand out work and the five API engines were left out.

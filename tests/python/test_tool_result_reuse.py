@@ -22,12 +22,8 @@ Pinned here:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import copy
-import json
-import os
-import tempfile
-import threading
+import asyncio, copy, json, os, tempfile, threading
+from contextlib import AbstractAsyncContextManager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 
@@ -38,9 +34,7 @@ SWITCH = 'NAOTA_RESULT_REPEAT_REFS'
 for leftover in (SWITCH, 'NAOTA_TOOL_RESULT_SHAPING', 'NAOTA_TOOL_LOOP_BUDGET_CHARS'):
     os.environ.pop(leftover, None)
 
-import engine  # noqa: E402
-import mcp_client  # noqa: E402
-import tool_result_reuse as reuse_mod  # noqa: E402
+import engine, mcp_client, tool_result_reuse as reuse_mod  # noqa: E402
 from tool_result_reuse import REFERENCE_MARK, RepeatResults, compact_json  # noqa: E402
 
 failed = []
@@ -405,36 +399,35 @@ def response_completed(output):
     return {'type': 'response.completed', 'response': {'output': output}}
 
 
-class SseStream:
+class _OwnContext(AbstractAsyncContextManager):
+    """`async with x` yields x itself and lets every error through."""
+
+    async def __aexit__(self, exc_type, exc, tb):
+        return None
+
+
+class SseStream(_OwnContext):
     status_code = 200
 
     def __init__(self, events):
         self.events = events
 
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *a):
-        pass
-
     async def aiter_lines(self):
-        for event in self.events:
-            yield 'data: ' + json.dumps(event)
+        lines = ['data: ' + json.dumps(event) for event in self.events]
+        for line in lines:
+            yield line
 
 
-class ResponsesClient:
+class ResponsesClient(_OwnContext):
+    """Serves one scripted round per stream() call and keeps a copy of each request input."""
+
     def __init__(self, rounds):
-        self.rounds = iter(rounds)
         self.inputs = []
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *a):
-        pass
+        self.rounds = iter(rounds)
 
     def stream(self, *a, **kw):
-        self.inputs.append(copy.deepcopy(kw['json']['input']))
+        sent = kw['json']['input']
+        self.inputs.append(copy.deepcopy(sent))
         return SseStream(next(self.rounds))
 
 
@@ -499,10 +492,7 @@ check(
 )
 
 # === 6. CLI engines (Claude Code, Codex) via the hub
-import sys  # noqa: E402
-import time  # noqa: E402
-import turn_context as tc  # noqa: E402
-import turn_lane  # noqa: E402
+import sys, time, turn_context as tc, turn_lane  # noqa: E402
 from tool_result_reuse import (  # noqa: E402
     CliRepeatResults,
     cli_text_for,
@@ -670,9 +660,7 @@ with patch.object(reuse_mod, '_shaping_on', return_value=True):
 
 # Claude Code: a wrapper (never claude_sdk_engine.py itself, which stays the qualified source byte
 # for byte) adds a PreCompact hook to the SDK options, and that hook drops the turn's record.
-import claude_sdk_engine  # noqa: E402
-import claude_result_reuse  # noqa: E402
-import claude_secret_hook  # noqa: E402
+import claude_sdk_engine, claude_result_reuse, claude_secret_hook  # noqa: E402
 
 SDK = claude_sdk_engine.ClaudeSDK
 if not SDK.pre_tool_hooks_supported():

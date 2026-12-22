@@ -25,26 +25,16 @@ that chat counts as a follow-up. Checked here:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import sqlite3
-import sys
-import tempfile
-import time
+import contextlib, asyncio, os, sqlite3, sys, tempfile, time
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-openq-')
 os.environ.pop('NAOTA_REPLY_POLICY_SHADOW', None)
-try:
+with contextlib.suppress(Exception):  # stdout may be a stream without reconfigure()
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
-import chatbot_reply_policy as rp  # noqa: E402
-import chatbot_reply_policy_store as st  # noqa: E402
-import chatbot_runtime  # noqa: E402
-import chatbot_store  # noqa: E402
-import conversations  # noqa: E402
+import chatbot_reply_policy as rp, chatbot_reply_policy_store as st, chatbot_runtime  # noqa: E402
+import chatbot_store, conversations  # noqa: E402
 
 failures = []
 
@@ -400,8 +390,7 @@ check(
     reply,
 )
 
-import types  # noqa: E402
-import zalo_personal_channel as zc  # noqa: E402
+import types, zalo_personal_channel as zc  # noqa: E402
 
 zc._BOTS['zl-9'] = types.SimpleNamespace(policy=hooks)
 zc._note_staff_question(

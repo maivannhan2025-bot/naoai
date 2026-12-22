@@ -7,31 +7,36 @@ and stores are never read or written while it lasts.
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import secrets
 import sys
 import tempfile
 import time
 from contextlib import ExitStack, closing, contextmanager
 from dataclasses import asdict, dataclass
+import hashlib
 from pathlib import Path
 
 from cryptography.fernet import Fernet
 
 import improvement_store as IM
+from resonance_store import GoalStore, Principal
 from improvement_blobs import AssetUnavailable, RevisionBlobs, check_ancestry
+from improvement_native_protocol import _canonical, _digest, _fields, _parse
+
+# The native engine: its pinned release, runtime identity and profile format.
 from improvement_claude import _runtime_identity
 from improvement_native_formats import NATIVE_PROFILE_VERSION
-from improvement_native_protocol import _canonical, _digest, _fields, _parse
 from improvement_native_release import _pin, observe_release
+
+# The throwaway environment a run is confined to.
 from improvement_qualification_environment import _endpoint, dummy_environment
 from improvement_sandbox import _private_directory, worker_environment
-from resonance_store import GoalStore, Principal
+
+# A field typed this way holds a lowercase sha256 hex digest.
+_Digest = str
 
 # Private capabilities: only this module can build a session, a preflight result or a binding.
-_TOKEN = object()
-_RESULT_TOKEN = object()
-_BINDING_TOKEN = object()
+_TOKEN, _RESULT_TOKEN, _BINDING_TOKEN = (object() for _ in range(3))
 
 _SESSION_EVENT = 'native_qualification_session'
 _KEY_FILE = 'fixture-encryption.key'
@@ -134,20 +139,23 @@ def _runtime_matches(runtime, pin):
 
 @dataclass(frozen=True, slots=True, init=False)
 class QualificationQueryBinding:
+    """Ties one retained attempt to the run and preflight it is allowed to query under."""
+
     version: int
     domain: str
+    # Never claimed by a qualification; both stay False.
     supported: bool
     account_ready: bool
-    run_hash: str
-    preflight_hash: str
+    run_hash: _Digest
+    preflight_hash: _Digest
     kind: str
     subject_id: str
     attempt: int
-    request_hash: str
-    workspace_hash: str
-    materialization_hash: str
-    engine_config_hash: str
-    authority_hash: str
+    request_hash: _Digest
+    workspace_hash: _Digest
+    materialization_hash: _Digest
+    engine_config_hash: _Digest
+    authority_hash: _Digest
 
     def __init__(self, token, values):
         _require_token(token, _BINDING_TOKEN, 'retained_qualification_attempt_required')
@@ -156,19 +164,22 @@ class QualificationQueryBinding:
 
 @dataclass(frozen=True, slots=True, init=False)
 class QualificationPreflight:
+    """The finished preflight of a run, read back from its native parent once it is closed."""
+
     version: int
     domain: str
+    # Business claims stay False; only technical readiness is ever proven here.
     supported: bool
     account_ready: bool
     technical_ready: bool
-    run_hash: str
-    pin_hash: str
-    release_fingerprint: str
-    review_hash: str
-    launch_nonce: str
-    environment_hash: str
-    observation_hash: str
-    trace_hash: str
+    run_hash: _Digest
+    pin_hash: _Digest
+    release_fingerprint: _Digest
+    review_hash: _Digest
+    launch_nonce: _Digest
+    environment_hash: _Digest
+    observation_hash: _Digest
+    trace_hash: _Digest
     decision_hashes: tuple
     cleanup: str
 
@@ -340,11 +351,10 @@ class QualificationSession:
         if self._closed or self._cleaned:
             raise PermissionError(_CLOSED)
 
-    @property
-    def root(self):
-        return self._root
+    root = property(lambda self: self._root, doc='The disposable folder this run owns.')
 
     def scope(self):
+        """A fresh copy of the run scope; callers can never touch the session's own dict."""
         return _parse(_canonical(self._scope))
 
     def read_scope(self):
@@ -372,12 +382,12 @@ class QualificationSession:
     @staticmethod
     def open_forensic(root, *, expected_run_hash):
         """Reopen an archived run read only, anchored on its hash: no migration, launch or auth."""
-        from improvement_qualification_records import read_run
-
         _digest(expected_run_hash)
         requested = Path(root)
         if '..' in requested.parts or not requested.is_absolute():
             raise PermissionError('qualification_archive_root_invalid')
+        from improvement_qualification_records import read_run
+
         archive = requested.absolute()
         check_ancestry(archive)
         key_file = archive / _KEY_FILE
@@ -880,7 +890,8 @@ class QualificationSession:
             return report
 
     async def aclose_queries(self):
-        from improvement_trial_runner import _drain
+        from improvement_qualification_results import QualificationQueryResults
+        from improvement_trial_runner import _drain, _settled_call
 
         self.close()
         me = asyncio.current_task()
@@ -895,18 +906,17 @@ class QualificationSession:
         # known cleanup is retried; admission, settlement and queries never are.
         for attempt_key, held in tuple(self._attempt_resources.items()):
             await held['runner']._cleanup_qualification_attempt(attempt_key)
-        from improvement_trial_runner import _settled_call
-        from improvement_qualification_results import QualificationQueryResults
-
-        for pending in tuple(self._pending_proofs.values()):
-            results = QualificationQueryResults(self)
-            await _settled_call(results._save_cleanup_diagnostic, pending)
+        # Each leftover proof gets its own results facade, exactly as a live query would.
+        leftovers = list(self._pending_proofs.values())
+        while leftovers:
+            diagnostic = QualificationQueryResults(self)._save_cleanup_diagnostic
+            await _settled_call(diagnostic, leftovers.pop(0))
 
     def _attach_native(self, guardian, boundary):
-        from improvement_native_transport import GuardianSessionV2
-        from improvement_native_parent import NativeParentBoundary
-
         self._assert_native_current()
+        from improvement_native_parent import NativeParentBoundary
+        from improvement_native_transport import GuardianSessionV2
+
         kinds_ok = type(guardian) is GuardianSessionV2 and type(boundary) is NativeParentBoundary
         fresh_pair = kinds_ok and (
             boundary._qualification is self

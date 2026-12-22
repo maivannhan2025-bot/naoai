@@ -13,26 +13,16 @@ của người bên kia, nên kho phải tự nhớ số và hỏi Zalo khi chư
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import sqlite3
-import sys
-import tempfile
-import time
+import asyncio, contextlib, os, sqlite3, sys, tempfile, time
 from pathlib import Path
 
 STATE_DIR = tempfile.mkdtemp(prefix='naota-htsdt-')
 os.environ['NAOTA_STATE_DIR'] = STATE_DIR
 os.environ['NAOTA_ALLOWED_HOSTS'] = 'testserver'
-try:
+with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
-import conversations  # noqa: E402
-import zalo_cli  # noqa: E402
-import zalo_personal_channel as zc  # noqa: E402
-import zalo_phone_lookup as zpl  # noqa: E402
+import conversations, zalo_cli, zalo_personal_channel as zc, zalo_phone_lookup as zpl  # noqa: E402
 
 failed = []
 

@@ -15,19 +15,8 @@ the guard against an in-memory Docker that answers the same API calls.
 """
 
 from _paths import ROOT  # noqa: E402,F401  (also points tempfile at a per-run folder)
-import ast
-import copy
-import http.server
-import importlib.util
-import io
-import json
-import os
-import socketserver
-import subprocess
-import sys
-import tempfile
-import threading
-import tokenize
+import ast, copy, http.server, importlib.util, io, json, os, socketserver, subprocess, sys
+import tempfile, threading, tokenize
 
 import yaml
 
@@ -157,11 +146,12 @@ class FakeDocker:
     """In-memory stand-in for the few Engine API calls the guard makes."""
 
     def __init__(self):
+        # Every image id resolves to itself; the tag starts out on the new image.
+        self.images = {image: image for image in (OLD_IMAGE, NEW_IMAGE)}
+        self.images[REF] = NEW_IMAGE
         self.containers = {}  # name -> inspect output
-        self.images = {REF: NEW_IMAGE, OLD_IMAGE: OLD_IMAGE, NEW_IMAGE: NEW_IMAGE}
-        self.calls = []
+        self.calls, self.created = [], 0
         self.create_status = None  # when set, the next POST /containers/create answers this
-        self.created = 0
 
     def find(self, ref):
         for name, container in self.containers.items():
@@ -245,17 +235,21 @@ class FakeDocker:
 
 
 class FakeClock:
-    def __init__(self):
-        self.t = 1000.0
+    """Time stands still until a test moves `t` forward."""
+
+    def __init__(self, start=1000.0):
+        self.t = start
 
     def __call__(self):
         return self.t
 
 
 def new_guard(docker):
-    guard.api = docker
+    """Point the guard module at `docker` and build a Guard on a fresh frozen clock."""
     clock = FakeClock()
-    return guard.Guard(now=clock), clock
+    guard.api = docker
+    built = guard.Guard(now=clock)
+    return built, clock
 
 
 def reset_store():
@@ -569,8 +563,10 @@ class EngineHandler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
 
 
-class UnixServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
-    daemon_threads = True
+# Docker answers on a unix socket, so the fake engine is a threaded unix stream server.
+UnixServer = type(
+    'UnixServer', (socketserver.ThreadingMixIn, socketserver.UnixStreamServer), {'daemon_threads': True}
+)
 
 
 engine = UnixServer(socket_path, EngineHandler)

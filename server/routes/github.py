@@ -45,9 +45,7 @@ to the browser as they are. The handler names are pinned by tests/python/route_t
 
 from __future__ import annotations
 
-import contextlib
-import importlib
-import inspect
+import contextlib, importlib, inspect  # noqa: E401
 from dataclasses import dataclass
 from collections.abc import Callable
 
@@ -55,7 +53,7 @@ from fastapi import APIRouter, Form, Query, Request
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
-import github_repos
+import github_repos  # clone, pull and remove; its RepoError text is already translated
 
 
 @dataclass

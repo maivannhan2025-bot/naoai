@@ -8,24 +8,21 @@ builders, the session -> partner lookup in main.py, and (by reading the code) th
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
-import os
-import tempfile
+import os, tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-vpersona-')
 os.environ['BRAINS_DIR'] = tempfile.mkdtemp(prefix='naota-vpersona-brains-')
 
-import main  # noqa: E402
-import voice_brain  # noqa: E402
-import voice_live  # noqa: E402
-import voice_persona  # noqa: E402
-
-fails = []
+import main, voice_brain, voice_live, voice_persona  # noqa: E402
 
 
 def check(name, cond):
-    print(('ok   ' if cond else 'FAIL ') + name)
     if not cond:
         fails.append(name)
+    print(('ok   ' if cond else 'FAIL ') + name)
+
+
+fails = []
 
 
 # --- the pure builders ---

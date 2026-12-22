@@ -3,22 +3,24 @@
 python tests/run.py resonance_e2e_guard -v
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import json
-import sys
-import tempfile
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import json, sys, tempfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent))
+_HERE = str(Path(__file__).parent)
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
 import _e2e_pilot_guard as G  # noqa: E402
-
-_fails = []
 
 
 def check(name, cond):
-    print(('ok   ' if cond else 'FAIL ') + name)
-    if not cond:
+    verdict = 'ok   ' if cond else 'FAIL '
+    print(verdict + name)
+    if verdict.startswith('FAIL'):
         _fails.append(name)
+
+
+_fails = []
 
 
 env = {

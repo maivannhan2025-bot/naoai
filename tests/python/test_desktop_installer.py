@@ -2,23 +2,19 @@
 
     python tests/run.py desktop_installer
 
-The .exe and .dmg are only built on Windows and macOS runners (desktop-installers.yml, which
-also does a real install on Windows). This Linux test guards the invariants whose breakage
-installs fine and fails later, where nobody looks:
-- the shortcut must open Naota WITHOUT restarting it (start-naota.vbs always kills first);
-- the code must be a git clone in a folder the app and the uninstaller agree on, or the
-  Update button stops working and the uninstaller loses track of the brain;
-- Windows script files must stay ASCII (PowerShell 5.1 and wscript read them as ANSI), and the
-  Inno script must keep its BOM (it holds Vietnamese text).
+Only the Windows and macOS runners of desktop-installers.yml build the two files (the Windows
+one also installs for real). This check runs on Linux and pins the rules that, when broken,
+still give a clean install and only bite later:
+- the shortcut opens Naota as it is and never restarts it (start-naota.vbs kills first, so it
+  is not the one to call);
+- the app and the uninstaller agree on one folder holding a git clone of the code; otherwise
+  the Update button dies and the uninstaller can no longer find the brain;
+- the Windows scripts are pure ASCII, because PowerShell 5.1 and wscript read them in the ANSI
+  code page, while the Inno script keeps its BOM for the Vietnamese text inside.
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402
-import os
-import plistlib
-import re
-import shutil
-import subprocess
-import sys
+import os, plistlib, re, shutil, subprocess, sys  # noqa: E401
 
 _fails = []
 
@@ -357,12 +353,14 @@ import struct  # noqa: E402
 
 
 def bmp_info(path):
-    """(width, height, bits per pixel) from the BMP header; no Pillow on CI."""
-    b = path.read_bytes()[:30]
-    if b[:2] != b'BM':
+    """Width, height and colour depth read straight off a .bmp file's header (CI has no Pillow)."""
+    header = path.read_bytes()[:30]
+    if not header.startswith(b'BM'):
         return None
-    w, h = struct.unpack('<ii', b[18:26])
-    return w, abs(h), struct.unpack('<H', b[28:30])[0]
+    # BITMAPINFOHEADER: signed width and height at byte 18, a 2-byte bit count at byte 28.
+    width, height = struct.unpack_from('<ii', header, 18)
+    (depth,) = struct.unpack_from('<H', header, 28)
+    return width, abs(height), depth
 
 
 for pct in (100, 125, 150, 175, 200, 225, 250):
@@ -496,9 +494,9 @@ check(
     and "FORCE: ${{ github.event_name == 'workflow_dispatch' }}" in wf,
 )
 
-# ---- the unsigned .exe keeps its file hash until something inside it changes (2026-11-12) ----
-# Customers: the browser and the antivirus blocked the download. Unsigned, the file is known by
-# its hash alone, and the workflow replaced it on every install.sh / install.ps1 change.
+# ---- an unsigned .exe must keep the same hash while its packed files stay the same (2026-11-12) ----
+# Browsers and antivirus judge an unsigned download only by its hash, so a rebuild on every
+# install.sh / install.ps1 edit made customers' downloads look new and get blocked.
 iss_sources = set(re.findall(r'^Source: "([^"]+)"', iss, re.M))
 check(
     'the fingerprint covers every file the installer packs',
@@ -524,17 +522,31 @@ if shutil.which('bash') and os.name != 'nt' and in_git:
         fake_gh = os.path.join(bindir, 'gh')
         with open(fake_gh, 'w') as fh:
             fh.write(r"""#!/usr/bin/env bash
-echo "$*" >> "$GH_STATE/calls.log"
-case "$1 $2" in
-  "release view")
-    [ -e "$GH_STATE/exists" ] || exit 1
-    case "$*" in *"--json assets"*) ls "$GH_STATE" | grep -v -e '^exists$' -e '^calls.log$' || true ;; esac ;;
-  "release download") cat "$GH_STATE/Naota-Setup.inputs" 2>/dev/null || exit 1 ;;
-  "release create") touch "$GH_STATE/exists" ;;
-  "release edit") ;;
-  "release upload") cp "$4" "$GH_STATE/" ;;
-  *) exit 2 ;;
-esac
+# The release is the folder $GH_STATE; the file "exists" in it means it was created.
+rel="$GH_STATE"
+printf '%s\n' "$*" >> "$rel/calls.log"
+verb="$1 $2"
+if [ "$verb" = "release view" ]; then
+  test -e "$rel/exists" || exit 1
+  if [[ "$*" == *"--json assets"* ]]; then
+    # Printed in ONE write: the script reads this through `grep -q` under pipefail, and a line
+    # per echo would hit a closed pipe (SIGPIPE) once grep has its match and quits.
+    names=()
+    for asset in "$rel"/*; do
+      name=$(basename "$asset")
+      [ "$name" = exists ] || [ "$name" = calls.log ] || names+=("$name")
+    done
+    [ "${#names[@]}" -eq 0 ] || printf '%s\n' "${names[@]}"
+  fi
+elif [ "$verb" = "release download" ]; then
+  cat "$rel/Naota-Setup.inputs" 2>/dev/null || exit 1
+elif [ "$verb" = "release create" ]; then
+  touch "$rel/exists"
+elif [ "$verb" = "release upload" ]; then
+  cp "$4" "$rel/"
+elif [ "$verb" != "release edit" ]; then
+  exit 2
+fi
 """)
         os.chmod(fake_gh, 0o755)
 

@@ -5,23 +5,15 @@
 Engines are scripted; no model is called.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import tempfile
-import time
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import asyncio, collections, os, tempfile, time
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-retry-')
 os.environ.pop('NAOTA_TEAM_AUTO_RETRIES', None)
 STATE = Path(os.environ['NAOTA_STATE_DIR'])
 
-import sessions  # noqa: E402
-import task_store  # noqa: E402
-import team_dispatch  # noqa: E402
-import team_retry  # noqa: E402
-import team_runner as TR  # noqa: E402
-import team_store  # noqa: E402
+import sessions, task_store, team_dispatch, team_retry, team_runner as TR, team_store  # noqa: E402
 
 failures = []
 
@@ -156,17 +148,21 @@ class ScriptedEngines:
     """Queued answers per (agent, role); a queued exception is raised instead of answered."""
 
     def __init__(self):
-        self.script = {}
-        self.calls = []
+        self.queued = collections.defaultdict(collections.deque)  # (agent, role) -> answers
+        self.calls = []  # every request any engine was given, in order
 
     def say(self, agent, role, *answers):
-        self.script.setdefault((agent, role), []).extend(answers)
+        self.queued[agent, role].extend(answers)
+
+    def next_answer(self, agent_key, role):
+        # Nothing queued for this pair: the agent simply reports the step done.
+        pending = self.queued.get((agent_key, role))
+        return pending.popleft() if pending else f'{agent_key} {role} xong'
 
     def engine_for(self, team, agent_key, role):
         async def answer_turn(req):
             self.calls.append(req)
-            waiting = self.script.get((agent_key, role)) or []
-            answer = waiting.pop(0) if waiting else f'{agent_key} {role} xong'
+            answer = self.next_answer(agent_key, role)
             if isinstance(answer, Exception):
                 raise answer
             return {'text': answer, 'tokens_in': 1, 'tokens_out': 1}
@@ -293,8 +289,7 @@ check(
 )
 
 # Part 3: the report a member files at the end of its step (team_step_report).
-import json  # noqa: E402
-import team_step_report as SR  # noqa: E402
+import json, team_step_report as SR  # noqa: E402
 
 
 def team_directive(**op):

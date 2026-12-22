@@ -23,15 +23,10 @@ The file watches the three places where this is easy to get wrong:
 """
 
 from _paths import ROOT, SERVER, DASHBOARD, main_family_source  # noqa: E402,F401
-import json
-import re
-import sys
-import tempfile
+import json, re, sys, tempfile
 from pathlib import Path
 
-import core_off
-import mcp_catalog
-import mcp_store
+import core_off, mcp_catalog, mcp_store
 
 failures = []
 
@@ -350,7 +345,9 @@ check(
     "the empty state names the tab to open instead of 'Kho bên dưới'",
     bool(empty_state_joined)
     and 'mở tab' in vietnamese.get('cs.cn_empty_a', '')
-    and 'Kết nối sẵn có' in vietnamese.get('cs.cn_tab_sanco', '')
+    # The bold name is the SAME key the tab itself is labelled with, so the two cannot drift.
+    and bool(vietnamese.get('cs.cn_tab_sanco', '').strip())
+    and "nhan: window.t('cs.cn_tab_sanco')" in console_source
     and 'Kho bên dưới' not in empty_state_text
     and 'trong Kho bên dưới' not in console_source,
 )

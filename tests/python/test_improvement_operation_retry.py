@@ -1,30 +1,30 @@
 """A single true infrastructure retry is allowed; model output is never retried for a nicer answer."""
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import asyncio
-import importlib.util
-import sqlite3
-import unittest
+import asyncio, importlib.util, sqlite3, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
-import improvement_store as improvement_store_mod
-from improvement_operation_runner import OperationRunner
 from improvement_operation_adapter import ClaudeOperationAdapter
 import test_improvement_operation_execution as fixtures_mod
+import improvement_store as improvement_store_mod
+from improvement_operation_runner import OperationRunner
 import test_improvement_operation_results as profile_mod
 
 
 class OperationRetryTests(unittest.TestCase):
     def setUp(self):
-        self.f = fixtures_mod.OperationExecutionTests()
-        self.f.setUp()
-        self.addCleanup(self.f.doCleanups)
-        self.execution, self.owner = self.f.execution(), self.f.owner
-        self.row = self.f.reserve(self.execution)
+        # Borrow the execution fixture whole: its setUp builds the store, its cleanups tear it down.
+        fixture = fixtures_mod.OperationExecutionTests()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        self.f = fixture
+        self.execution = fixture.execution()
+        self.owner = fixture.owner
+        self.row = fixture.reserve(self.execution)
 
     def capacity_failure(self):
-        held = self.execution.workspace.brain_barrier.acquire_brain_execution(self.owner.brain_id)
+        barrier = self.execution.workspace.brain_barrier
+        held = barrier.acquire_brain_execution(self.owner.brain_id)
         try:
             outcome = asyncio.run(
                 OperationRunner(self.execution).run(self.owner, self.row['operation_id'])

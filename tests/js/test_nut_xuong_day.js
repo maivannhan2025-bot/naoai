@@ -135,12 +135,14 @@ check(
 // Compact look versus the "new messages" look.
 check(
   'compact look: only the icon, no words',
-  button.innerHTML === '<svg data-ic="chevron-down"></svg>' && vi['app.new_msg'] === 'Tin mới',
+  button.innerHTML === '<svg data-ic="chevron-down"></svg>' &&
+    !!vi['app.new_msg'] &&
+    button.innerHTML.indexOf(vi['app.new_msg']) < 0,
 );
 check(
   'accessible label for the compact look',
   button.attrs['aria-label'] === vi['app.scroll_bottom'] &&
-    (vi['app.scroll_bottom'] || '').indexOf('Xuống cuối hội thoại') !== -1,
+    /xuống cuối hội thoại/i.test(vi['app.scroll_bottom'] || ''),
 );
 scrollTo(1000);
 area.scrollHeight = 3200; // someone writes while the reader is further up

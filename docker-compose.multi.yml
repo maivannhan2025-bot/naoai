@@ -1,10 +1,9 @@
-# NAOAI: extra file for running SEVERAL copies on one VPS, each with its own domain.
+# Lớp thêm cho từng bản NAOAI khi một VPS chạy NHIỀU bản, mỗi bản một tên miền.
 #
-# Use it TOGETHER with docker-compose.yml, after the shared proxy is running
-# (docker-compose.proxy.yml, set up once per machine).
+# File này không chạy một mình: luôn đi KÈM docker-compose.yml, và proxy chung
+# (docker-compose.proxy.yml, dựng một lần cho cả máy) phải đang chạy.
 #
-# How to use it, one FOLDER per copy:
-#
+# Mỗi bản nằm trong một THƯ MỤC riêng. Dựng bản đầu tiên:
 #   mkdir -p ~/naoai-shop && cd ~/naoai-shop
 #   curl -fsSLO https://raw.githubusercontent.com/maivannhan2025-bot/naoai/main/docker-compose.yml
 #   curl -fsSLO https://raw.githubusercontent.com/maivannhan2025-bot/naoai/main/docker-compose.multi.yml
@@ -20,35 +19,33 @@
 #   docker compose -f docker-compose.yml -f docker-compose.multi.yml run --rm naota claude auth login --claudeai
 #   docker compose -f docker-compose.yml -f docker-compose.multi.yml up -d
 #
-# A second copy is the same steps in another folder, with ALL THREE of these values changed:
+# Bản thứ hai: làm y vậy trong thư mục khác và đổi CẢ BA giá trị, ví dụ
 #   NAOAI_NAME=naoai-ca-nhan   NAOAI_HOST_PORT=7778   DOMAIN_NAME=canhan.tencuaban.com
+# Quên đổi thì: NAOAI_NAME trùng làm Docker báo tên container đã có, NAOAI_HOST_PORT trùng làm
+# cổng bị chiếm, DOMAIN_NAME trùng làm hai bản cùng đòi một tên miền và proxy chỉ đưa về được một.
 #
-# Those three must differ between copies. The same NAOAI_NAME: Docker says the container name is
-# taken. The same NAOAI_HOST_PORT: the port is already in use. The same DOMAIN_NAME: two copies
-# claim one domain and the proxy can send it to only one of them.
+# Hai thư mục là hai tên project và hai bộ volume, nên mỗi bản là một NAOAI tách hẳn: trạng thái,
+# brain, tài khoản admin, đăng nhập Claude và ChatGPT đều riêng. Muốn hai bản dùng chung một đăng
+# nhập Claude thì trỏ cả hai vào cùng volume claude-auth (việc nâng cao, tự chịu rủi ro).
 #
-# Every copy is a fully separate NAOAI: another folder means another project name and other
-# volumes, so state, brain, admin account and Claude/ChatGPT sign-ins are all its own. To share one
-# Claude sign-in between two copies, point both at the same claude-auth volume (advanced, at your
-# own care).
-#
-# How it differs from docker-compose.https.yml: that file runs Caddy INSIDE NAOAI's project, which
-# fits a machine with ONE copy (domain typed in the app, on-demand TLS). With several copies Caddy
-# must stand outside, so the domain moves into .env, exactly as the Hostinger setup does.
+# So với docker-compose.https.yml: file đó nhét Caddy VÀO project của NAOAI, hợp với máy chỉ có
+# một bản (tên miền gõ trong app, chứng chỉ xin lúc cần). Có nhiều bản thì Caddy phải đứng ngoài,
+# nên tên miền chuyển vào .env, giống hệt cách cài trên Hostinger.
 services:
   naota:
-    # No `ports` here, on purpose. Compose ADDS port lists from each -f file instead of replacing
-    # them, so listing it again gives two bindings of one port and Docker says "port is already
-    # allocated". Keeping the port on loopback is done with NAOAI_BIND=127.0.0.1 in .env (see above).
-    networks:
-      - default        # listed again: networks on a service REPLACE the list, they do not add to it
-      - naota-web
+    # Nhãn cho proxy chung đọc để dựng site và xin chứng chỉ. Thiếu DOMAIN_NAME thì compose dừng
+    # với lời báo thay vì dựng một site rỗng.
     labels:
-      # The shared proxy reads these two labels, builds the site and gets the certificate.
       caddy: ${DOMAIN_NAME:?DOMAIN_NAME chưa đặt - thêm DOMAIN_NAME=ten-mien-cua-ban vào .env}
       caddy.reverse_proxy: "{{upstreams 7777}}"
+    # `networks` khai ở service THAY HẲN danh sách của file gốc chứ không cộng thêm, nên phải ghi
+    # lại cả default.
+    networks: [default, naota-web]
+    # Cố ý KHÔNG khai `ports`: compose cộng dồn ports của các file -f, khai lại ở đây sẽ ra hai
+    # binding cho cùng một cổng và Docker báo "port is already allocated". Muốn cổng chỉ nghe ở
+    # loopback thì đặt NAOAI_BIND=127.0.0.1 trong .env như ở trên.
 
 networks:
   naota-web:
-    external: true
     name: naota-web
+    external: true

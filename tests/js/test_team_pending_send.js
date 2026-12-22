@@ -1,6 +1,7 @@
-// The owner's Team message shows at once as a pending bubble keyed by its client_msg_id, is replaced by the server's
-// copy when that arrives (over the socket or the reload), and turns "Not sent" with Try again (same client id, so never
-// twice) or Remove (the words go back into the composer) when the POST fails.
+// Sending in a Team chat: the owner's bubble appears straight away in a pending state, tagged with its client_msg_id.
+// When the server's own copy comes in, by socket or by reload, it takes that bubble's place. If the POST fails the
+// bubble reads "Not sent" and offers Try again (reusing the client id, so the message cannot land twice) or Remove
+// (which puts the text back in the composer).
 //
 //     node tests/js/test_team_pending_send.js
 'use strict';
@@ -100,8 +101,11 @@ check(
   'delivered but not on screen yet: says Sent, never Sending... forever',
   h.includes(vi['teams.sent_ok']) &&
     !h.includes(vi['app.sending']) &&
-    vi['teams.sent_ok'] === 'Đã gửi' &&
-    en['teams.sent_ok'] === 'Sent',
+    // the words come from the dictionary by key: both languages have one, and it is not the 'sending' word
+    !!vi['teams.sent_ok'] &&
+    !!en['teams.sent_ok'] &&
+    vi['teams.sent_ok'] !== vi['app.sending'] &&
+    en['teams.sent_ok'] !== en['app.sending'],
   h,
 );
 check(

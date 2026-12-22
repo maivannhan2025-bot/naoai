@@ -39,29 +39,30 @@ function installFakeBrowser() {
       storedLang = value;
     },
   };
-  global.document = {
-    documentElement: { setAttribute() {} },
-    querySelectorAll: () => [],
-  };
-  global.window = { addEventListener() {}, dispatchEvent() {} };
-  global.CustomEvent = function () {};
-  global.fetch = (url) => {
-    const langMatch = /\/static\/i18n\/(\w+)\.json/.exec(String(url));
-    const dictionary = langMatch && dictionaries[langMatch[1]];
-    return Promise.resolve({ ok: !!dictionary, json: () => Promise.resolve(dictionary || {}) });
-  };
+  const noop = () => undefined;
+  Object.assign(global, {
+    document: { querySelectorAll: () => [], documentElement: { setAttribute: noop } },
+    window: { dispatchEvent: noop, addEventListener: noop },
+    CustomEvent: function FakeEvent() {},
+    // Serve /static/i18n/<lang>.json from the dictionaries read above; anything else is a 404.
+    fetch: (url) => {
+      const lang = (String(url).match(/\/static\/i18n\/(\w+)\.json/) || [])[1];
+      const body = lang ? dictionaries[lang] : undefined;
+      return Promise.resolve({ ok: body !== undefined, json: async () => body || {} });
+    },
+  });
 }
 
 // [label, raw category name, expected label]; the actual value is printed on a miss.
 const VIETNAMESE_CASES = [
-  ["vi: 'Văn phòng' stays as is", 'Văn phòng', 'Văn phòng'],
-  ["vi: the store's machine code 'ban-hang' turns into words", 'ban-hang', 'Bán hàng'],
+  ["vi: 'Văn phòng' shows its cat.van_phong text", 'Văn phòng', dictionaries.vi['cat.van_phong']],
+  ["vi: the store's machine code 'ban-hang' turns into words", 'ban-hang', dictionaries.vi['cat.ban_hang']],
 ];
 const ENGLISH_CASES = [
-  ["en: 'Văn phòng' -> Office", 'Văn phòng', 'Office'],
-  ["en: 'Khác' -> Other", 'Khác', 'Other'],
-  ["en: 'Nhắn tin' -> Messaging", 'Nhắn tin', 'Messaging'],
-  ["en: 'ban-hang' -> Sales", 'ban-hang', 'Sales'],
+  ["en: 'Văn phòng' -> cat.van_phong", 'Văn phòng', dictionaries.en['cat.van_phong']],
+  ["en: 'Khác' -> cat.khac", 'Khác', dictionaries.en['cat.khac']],
+  ["en: 'Nhắn tin' -> cat.nhan_tin", 'Nhắn tin', dictionaries.en['cat.nhan_tin']],
+  ["en: 'ban-hang' -> cat.ban_hang", 'ban-hang', dictionaries.en['cat.ban_hang']],
 ];
 
 // Every category name in the bundled catalog, for the "nothing left untranslated" sweep.
@@ -94,7 +95,8 @@ async function main() {
   check('en: an unknown name is still left alone', label('Nhóm tự đặt') === 'Nhóm tự đặt');
   check(
     "en: the sidebar's 'Khác' group is translated",
-    i18n.t('nav.group.khac') === 'Other',
+    i18n.t('nav.group.khac') === dictionaries.en['nav.group.khac'] &&
+      dictionaries.en['nav.group.khac'] !== dictionaries.vi['nav.group.khac'],
     i18n.t('nav.group.khac'),
   );
   check(

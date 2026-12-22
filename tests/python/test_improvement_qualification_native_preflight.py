@@ -5,28 +5,21 @@ observation and the release scan are replaced by fixed values; the Session, its
 encrypted stores and the Guardian objects themselves are the real ones.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
 import asyncio
-import copy
 from contextlib import closing
-import hashlib
-import json
-import os
-import shutil
-import subprocess
+import copy, hashlib, json, os
 from pathlib import Path
-import sys
-import unittest
+import shutil, subprocess, sys, unittest
 from unittest.mock import patch
+from _paths import SERVER
 
-import improvement_native_qualifications as registry
-import improvement_qualification_session as qs
-import improvement_native_parent as parent
-import improvement_native_transport as transport
-from test_improvement_native_sdk import pin
 from test_improvement_native_transport_v2 import fixture_manifest
 import test_improvement_native_transport_v2 as kernel
+import improvement_native_parent as parent
+from test_improvement_native_sdk import pin
+import improvement_qualification_session as qs
+import improvement_native_qualifications as registry
+import improvement_native_transport as transport
 
 LOOPBACK_ENDPOINT = 'http://127.0.0.1:15432'
 OWNED_PROFILE = 'claude-owned-images-v3'
@@ -472,16 +465,25 @@ def store_snapshot(session):
     return rows, calls
 
 
+def _host_fixture():
+    """The Windows host-guardian fixture this class builds on (temp source tree, guardian, policy).
+
+    Looked up through a function on purpose: a module-level name bound to a TestCase class would
+    make pytest collect and run that whole class a second time from this file."""
+    return kernel.HostGuardianWindowsTests
+
+
 @unittest.skipUnless(os.name == 'nt', 'actual Windows guardian/worker/image kernel capabilities')
 class QualificationKernelTests(unittest.IsolatedAsyncioTestCase):
-    cleanup_diagnostic = kernel.HostGuardianWindowsTests.cleanup_diagnostic
-    persist = kernel.HostGuardianWindowsTests.persist
+    persist = _host_fixture().persist
+    cleanup_diagnostic = _host_fixture().cleanup_diagnostic
 
     # asyncSetUp and cleanup are also borrowed unbound by
     # test_improvement_qualification_query, so they only use module helpers.
     async def asyncSetUp(self):
+        # Set before the fixture runs: cleanup() reads it even if setup stops half way.
         self.qualification = None
-        await kernel.HostGuardianWindowsTests.asyncSetUp(self)
+        await _host_fixture().asyncSetUp(self)
         for name in KERNEL_SOURCE_COPIES:
             shutil.copyfile(SERVER / name, self.source / name)
         (self.source / 'improvement_claude.py').write_text(RUNTIME_STUB, encoding='utf-8')
@@ -509,11 +511,13 @@ class QualificationKernelTests(unittest.IsolatedAsyncioTestCase):
         self.qualification = open_session(self.config, self.candidate['fingerprint'])
 
     async def cleanup(self):
-        if self.qualification is not None:
-            await self.qualification.aclose_native()
-            self.assertFalse(self.qualification._owners)
-            self.qualification.cleanup()
-        await kernel.HostGuardianWindowsTests.cleanup(self)
+        session = self.qualification
+        if session is not None:
+            await session.aclose_native()
+            # Closing must release every native owner the session held.
+            self.assertFalse(session._owners)
+            session.cleanup()
+        await _host_fixture().cleanup(self)
 
     def _rewrite_source(self, name, edit):
         """Edit one guarded source file and reopen the Session over the new snapshot."""
@@ -1017,10 +1021,11 @@ class QualificationKernelTests(unittest.IsolatedAsyncioTestCase):
             try:
                 result = await session.verify_native()
             except BaseException:
-                print('INERT_WORKER_DIAGNOSTIC', b''.join(diagnostic).decode(errors='replace'))
+                text = b''.join(diagnostic).decode(errors='replace')
+                print('INERT_WORKER_DIAGNOSTIC', text)
                 raise
         self.assertEqual(len(acquired), 1)
-        owner = acquired[0]
+        [owner] = acquired
         self.assertTrue(owner.native_drained)
         self.assertTrue(owner.closed)
         self.assertEqual((owner._worker_exit_code, owner._guardian_exit_code), (0, 0))
@@ -1297,8 +1302,8 @@ CLOSURE_CONSUMERS = (
 )
 class QualificationClosureTests(unittest.TestCase):
     def test_observed_closure_covers_changed_consumers_and_registers_nothing(self):
-        from improvement_claude import profile_hash, PROFILE_VERSION
         from improvement_native_release import observe_release
+        from improvement_claude import profile_hash, PROFILE_VERSION
 
         candidates_before = copy.deepcopy(registry.REVIEWED_QUALIFICATION_CANDIDATES)
         releases_before = copy.deepcopy(registry.REVIEWED_RELEASES)

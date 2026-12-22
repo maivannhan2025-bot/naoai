@@ -21,11 +21,7 @@ source.
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
-import asyncio
-import json
-import os
-import sys
-import tempfile
+import asyncio, json, os, sys, tempfile  # noqa: E401
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -33,9 +29,7 @@ os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-doiduong
 
 from fastapi import WebSocketDisconnect  # noqa: E402
 
-import main  # noqa: E402
-import model_routing  # noqa: E402
-import plan_accounts  # noqa: E402
+import main, model_routing, plan_accounts  # noqa: E401,E402
 from chat_runtime import ChatRuntime  # noqa: E402
 from sessions import SessionStore  # noqa: E402
 
@@ -95,29 +89,27 @@ def make_codex(first_account_events):
     accounts_run = []
 
     class FakeCodex:
-        def __init__(self, cwd=None, model=None, tag=None, instructions=None) -> None:
-            self.session_id = None
-            self.profile = None
-            self.extra_config = []
-            self.codex_home = None
+        # What the chat route may set on the engine before a turn; a codex_home means account 2.
+        session_id = None
+        profile = None
+        codex_home = None
 
-        def is_available(self):
+        def __init__(self, cwd=None, model=None, tag=None, instructions=None) -> None:
+            self.extra_config = []
+
+        @staticmethod
+        def is_available():
             return True
 
         async def query(self, prompt):
-            account = 'acc2' if self.codex_home else 'main'
-            accounts_run.append(account)
-            if account == 'main':
+            if not self.codex_home:
+                accounts_run.append('main')
                 for event in first_account_events:
                     yield event
                 return
+            accounts_run.append('acc2')
             yield {'type': 'text', 'content': SECOND_ACCOUNT_ANSWER}
-            yield {
-                'type': 'final',
-                'content': SECOND_ACCOUNT_ANSWER,
-                'tokens_in': 10,
-                'tokens_out': 5,
-            }
+            yield {'type': 'final', 'content': SECOND_ACCOUNT_ANSWER, 'tokens_in': 10, 'tokens_out': 5}
 
     return FakeCodex, accounts_run
 

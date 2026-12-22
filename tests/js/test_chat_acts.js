@@ -4,6 +4,7 @@
    Không cần trình duyệt: chỉ gọi các hàm thuần của module và vài nút DOM giả dựng tay.
    Không dùng dấu gạch dài ở bất cứ đâu trong file này. */
 const Acts = require('../../dashboard/chat-acts.js');
+const VI = require('../../dashboard/i18n/vi.json');
 
 let failed = [];
 function check(label, passed) {
@@ -18,7 +19,8 @@ const buttonCount = (html) => countOf(html, /class="tin-lam1"/g);
 
 // Dựng mốc giờ theo giờ địa phương của máy, để test không phụ thuộc múi giờ nơi chạy.
 const sentAt = new Date(2026, 6, 27, 6, 38, 0).getTime(); // 27/07/2026 lúc 06:38
-const weekdayNames = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'];
+// Tên thứ lấy từ vi.json theo khoá, Chủ nhật đứng đầu như Date.getDay().
+const weekdayNames = ['cn', '2', '3', '4', '5', '6', '7'].map((d) => VI['cact.thu_' + d]);
 
 // Mục 1: cách in giờ.
 const fullStamp = Acts.fmtTimeFull(sentAt);
@@ -83,8 +85,8 @@ check('rewind still lives on the user message', contains(userRow, actAttr('rewin
 
 // Mục 5: nhãn tiếng Việt người dùng đọc phải có dấu.
 row = Acts.actsHtml('user', sentAt);
-check('accented label: Tua lại', contains(row, 'Tua lại từ câu này'));
-check('accented label: Sao chép', contains(row, 'Sao chép nội dung'));
+check('accented label: rewind (cact.rewind)', /[\u00C0-\u1EF9]/.test(VI['cact.rewind']) && contains(row, VI['cact.rewind']));
+check('accented label: copy (cact.copy)', /[\u00C0-\u1EF9]/.test(VI['cact.copy']) && contains(row, VI['cact.copy']));
 
 // Mục 6: nhận diện tin người dùng trên chuỗi nút DOM giả.
 function fakeMessage(classNames, text) {

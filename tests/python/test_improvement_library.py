@@ -2,14 +2,13 @@
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import sqlite3
-import unittest
+import sqlite3, unittest
 from contextlib import closing
 from unittest.mock import patch
 
-import improvement_library as L
-import improvement_store as IM
 import test_improvement_activation as activation_base
+import improvement_store as IM
+import improvement_library as L
 import test_improvement_agent_procedures as procedure_base
 
 NOW = 1_800_000_000.0
@@ -155,18 +154,14 @@ class ExportImportTests(unittest.TestCase):
 class LibraryStoreTests(procedure_base.AgentProcedureBase):
     def setUp(self):
         super().setUp()
-        import improvement_bundle as B
-        import improvement_routing as R
+        import improvement_bundle
+        import improvement_routing
 
-        self.routing = R.Routing(self.assets)
-        self.bundles = B.Bundles(self.assets, activations=self.activations, procedures=self.service)
-        self.governance = L.Governance(
-            self.assets,
-            activations=self.activations,
-            procedures=self.service,
-            routing=self.routing,
-            bundles=self.bundles,
-        )
+        # Routing, bundles and governance all work over the same activations and procedures.
+        shared = {'activations': self.activations, 'procedures': self.service}
+        self.routing = improvement_routing.Routing(self.assets)
+        self.bundles = improvement_bundle.Bundles(self.assets, **shared)
+        self.governance = L.Governance(self.assets, routing=self.routing, bundles=self.bundles, **shared)
 
     # --- helpers -----------------------------------------------------------------
 
@@ -348,10 +343,9 @@ class LibraryStoreTests(procedure_base.AgentProcedureBase):
                     conn.execute(statement)
 
     def test_http_routes_cover_governance_export_and_import(self):
+        import improvement_activation_api as API
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
-
-        import improvement_activation_api as API
 
         imports = L.Imports(self.assets)
         deps = API.ActivationApiDeps(

@@ -8,32 +8,29 @@ the TrialRunner or any business outcome.
 import sys
 from pathlib import Path
 
-if '--qualification-worker' in sys.argv:
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
+WORKER_FLAG = '--qualification-worker'
+TESTS_DIR = Path(__file__).resolve().parent
+# A worker child is started as a plain script, so it has to find _paths beside this file itself.
+AS_WORKER = WORKER_FLAG in sys.argv
+if AS_WORKER:
+    sys.path.insert(0, str(TESTS_DIR))
 from _paths import ROOT, SERVER  # noqa: F401,E402
 
-import asyncio
-import copy
-import gzip
-import hashlib
-import http.server
-import io
-import json
-import os
-import shutil
-import subprocess
-import tempfile
-import time
-import unittest
+import asyncio, copy, gzip, hashlib, http.server, io, json, os, shutil, subprocess, tempfile, time, unittest
 from unittest.mock import patch
 
-import improvement_claude as native
-import improvement_worker as worker
-from improvement_sandbox import FixtureBroker, TrialWorkspace, trial_system_prompt
+# Mã server được kiểm
 from improvement_store import _hash, _json
+from improvement_sandbox import FixtureBroker, TrialWorkspace, trial_system_prompt
+import improvement_worker as worker
+import improvement_claude as native
+
+# Dữ liệu mẫu mượn từ các file test khác
 import test_improvement_runtime_qualification as runtime
 
-EVIDENCE = []
+CLI_ENV = 'NAOTA_TEST_NATIVE_QUALIFICATION_CLI'
+EVIDENCE_ENV = 'NAOTA_TEST_NATIVE_VIEW_QUALIFICATION_EVIDENCE'
+EVIDENCE: list[dict] = []  # one record per scenario, written out only when EVIDENCE_ENV is set
 
 PIN_PROFILE_KEYS = ('provider', 'model', 'reasoning', 'cli_path', 'sdk_version')
 REVISION_KEYS = ('id', 'path', 'hash')
@@ -137,7 +134,7 @@ def spawn_for_view(manifest, pin, trial_id):
             '-X',
             'utf8',
             str(Path(__file__).resolve()),
-            '--qualification-worker',
+            WORKER_FLAG,
             str(run_root),
         ]
         real_popen = spawn_view_worker.original
@@ -280,26 +277,27 @@ def _revisions(assets):
     return [{key: asset[key] for key in REVISION_KEYS} for asset in assets]
 
 
-if '--qualification-worker' not in sys.argv:
+if not AS_WORKER:
+    # The worker child never needs these suites; only the parent test run loads them, in this order.
     import test_improvement_view_sources as sources
     import test_improvement_view_materialization as materialization
     import test_improvement_host_snapshots as host_fixtures
+    # Single names: the real subprocess entry points and the qualification folder helper.
     from test_improvement_experiment_execution import _REAL_RUN, _REAL_POPEN
     from test_improvement_role_qualification import qualification_directory
 
-    @unittest.skipUnless(
-        os.environ.get('NAOTA_TEST_NATIVE_QUALIFICATION_CLI'),
-        'Explicit pinned local native qualification only',
-    )
-    class ViewNativeQualificationTests(sources.SourceFixture, unittest.IsolatedAsyncioTestCase):
-        request = materialization.ViewMaterializationTests.request
-        load = materialization.ViewMaterializationTests.load
-        bound = materialization.ViewMaterializationTests.bound
-        live_request = materialization.ViewMaterializationTests.live_request
-        materialize = materialization.ViewMaterializationTests.materialize
+    def _with_materialization_helpers(cls):
+        """Reuse the request/load/materialize helpers of the plain materialization suite."""
+        for name in ('request', 'live_request', 'load', 'bound', 'materialize'):
+            setattr(cls, name, getattr(materialization.ViewMaterializationTests, name))
+        return cls
 
+    @unittest.skipUnless(os.environ.get(CLI_ENV), 'Explicit pinned local native qualification only')
+    @_with_materialization_helpers
+    class ViewNativeQualificationTests(sources.SourceFixture, unittest.IsolatedAsyncioTestCase):
         def setUp(self):
-            binary = runtime.candidate(os.environ['NAOTA_TEST_NATIVE_QUALIFICATION_CLI'])
+            pinned_cli = os.environ[CLI_ENV]
+            binary = runtime.candidate(pinned_cli)
             self.pin = {
                 'version': 1,
                 'provider': 'anthropic-cli',
@@ -497,18 +495,24 @@ def _write_evidence(passed):
         'positive_final_exercised': False,
         'scenarios': EVIDENCE,
     }
-    target = Path(os.environ['NAOTA_TEST_NATIVE_VIEW_QUALIFICATION_EVIDENCE'])
+    target = Path(os.environ[EVIDENCE_ENV])
     target.write_text(json.dumps(summary, indent=2) + '\n', encoding='utf-8')
 
 
+def _run_suite():
+    """Run the tests in this process; write the evidence file when asked to. True when green."""
+    passed = unittest.main(exit=False).result.wasSuccessful()
+    if EVIDENCE and os.environ.get(EVIDENCE_ENV):
+        _write_evidence(passed)
+    return passed
+
+
 if __name__ == '__main__':
-    if len(sys.argv) == 3 and sys.argv[1] == '--qualification-worker':
+    worker_args = sys.argv[1:]
+    if len(worker_args) == 2 and worker_args[0] == WORKER_FLAG:
         import test_improvement_native as existing
 
         with patch.object(existing, 'worker', side_effect=native_view_worker):
-            runtime.qualification_worker(Path(sys.argv[2]))
+            runtime.qualification_worker(Path(worker_args[1]))
     else:
-        result = unittest.main(exit=False)
-        if EVIDENCE and os.environ.get('NAOTA_TEST_NATIVE_VIEW_QUALIFICATION_EVIDENCE'):
-            _write_evidence(result.result.wasSuccessful())
-        raise SystemExit(not result.result.wasSuccessful())
+        raise SystemExit(not _run_suite())

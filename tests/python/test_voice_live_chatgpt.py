@@ -20,14 +20,11 @@ into the subscription queue. Pinned:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import tempfile
+import asyncio, os, tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-chatgptlive-'))
 
-import codex_realtime  # noqa: E402
-import voice_live  # noqa: E402
+import codex_realtime, voice_live  # noqa: E402
 
 failures = []
 
@@ -45,26 +42,24 @@ class FakeAppServer:
     """Records requests, answers thread/start, and feeds notifications to one subscriber."""
 
     def __init__(self):
-        self.calls = []
-        self.queue = None
-        self.unsubscribed = []
+        self.calls, self.unsubscribed = [], []
+        self.queue = self.subscribed_to = None
 
     async def request(self, method, params=None, timeout=30.0):
         self.calls.append((method, params or {}))
-        if method == 'thread/start':
-            return {'thread': {'id': THREAD_ID}}
-        return {}
+        # Only thread/start carries a payload; every other method acks with an empty object.
+        return {'thread': {'id': THREAD_ID}} if method == 'thread/start' else {}
 
     def subscribe(self, thread_id):
-        self.queue = asyncio.Queue()
+        # A fresh queue per subscription; push() feeds notifications into it.
+        self.subscribed_to, self.queue = thread_id, asyncio.Queue()
         return self.queue
 
     def unsubscribe(self, thread_id):
-        self.unsubscribed.append(thread_id)
+        self.unsubscribed += [thread_id]
 
     def push(self, method, **params):
-        params.setdefault('threadId', THREAD_ID)
-        self.queue.put_nowait({'method': method, 'params': params})
+        self.queue.put_nowait(notification(method, **{'threadId': THREAD_ID, **params}))
 
     def params_of(self, method):
         return [params for name, params in self.calls if name == method]

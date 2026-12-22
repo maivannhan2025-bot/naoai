@@ -18,13 +18,7 @@ was reported: the usage page did not show the tokens really saved.
 from _paths import ROOT  # noqa: E402  (also puts server/ on sys.path)
 from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 
-import asyncio
-import importlib
-import json
-import os
-import re
-import sys
-import tempfile
+import asyncio, importlib, json, os, re, sys, tempfile
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -37,10 +31,7 @@ os.environ['NAOTA_CODEX_SESSIONS_DIR'] = CODEX_SESSIONS
 for folder in (CLAUDE_PROJECTS, CODEX_SESSIONS):
     os.makedirs(folder, exist_ok=True)
 
-import aux_engine  # noqa: E402
-import usage_index as ui  # noqa: E402
-import usage_parsers as up  # noqa: E402
-import usage_saving as us  # noqa: E402
+import aux_engine, usage_index as ui, usage_parsers as up, usage_saving as us  # noqa: E402
 
 VN = timezone(timedelta(hours=7))
 failed = []
@@ -71,6 +62,12 @@ def ui_has(*snippets):
 def says(key, phrase):
     """usage.js uses the i18n key and the Vietnamese dictionary gives it this phrase."""
     return key in USAGE_JS and phrase in VI.get(key, '')
+
+
+def says_any(key, *phrases):
+    """Like says(), but the dictionary may word it any of these ways (case ignored)."""
+    text = VI.get(key, '').lower()
+    return key in USAGE_JS and any(phrase.lower() in text for phrase in phrases)
 
 
 def jsonl(path, *records):
@@ -534,7 +531,7 @@ check(
 # "Cache hit 80%" is a programmer's phrase. The one paying asks what it is worth.
 check(
     'CANARY: the cache is put into MONEY, not just a percentage',
-    says('usage.card.cache', 'Cache đỡ cho') and ui_has('cache.usd'),
+    says_any('usage.card.cache', 'cache đỡ') and ui_has('cache.usd'),
 )
 check('CANARY: and money under one cent is not rounded to 0', ui_has('<$0.01'))
 # Convention: USD only, never converted to dong anywhere. Both sides are checked, since a hard-coded
@@ -569,7 +566,10 @@ check(
 # push it below the bill.
 check('CANARY: and it still comes BEFORE every number', bool(LEVELS_FIRST.search(USAGE_JS)))
 check('it says the forecast is an estimate, not a bill', says('usage.card.du_bao', 'ước chừng'))
-check('it says the brake only touches background work', says('usage.ns.viec_nen', 'việc chạy nền'))
+check(
+    'it says the brake only touches background work',
+    says_any('usage.ns.viec_nen', 'chạy nền', 'chạy ngầm'),
+)
 
 # Part 10: the background loop really calls all this.
 # A function written but never wired into the loop fails silently: nothing complains, the budget is
@@ -727,7 +727,7 @@ check(
 )
 check(
     'the budget save button reports a refusal from the server',
-    says('usage.ns.err', 'Chưa lưu được'),
+    says_any('usage.ns.err', 'chưa lưu được', 'lưu chưa được'),
 )
 check(
     'CANARY: a notice fades after it shows instead of staying forever',

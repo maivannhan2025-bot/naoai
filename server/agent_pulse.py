@@ -24,7 +24,7 @@ from __future__ import annotations
 import json
 import math
 import time
-from contextlib import closing
+from contextlib import closing, contextmanager
 from typing import Any, Callable, Iterable, Optional
 
 POLICY_VERSION = 'pulse.v1'
@@ -46,9 +46,8 @@ TIERS = (
     30 * _DAY_S,
 )
 HIBERNATE = 8
-INIT_TIER = 3
-DEFAULT_MAX_TIER = 1
-DAY = 86400.0
+INIT_TIER, DEFAULT_MAX_TIER = 3, 1
+DAY = 24 * 3600.0
 HALF_LIFE_DAYS = 21.0
 PRIOR_MASS = 2.0  # estimate = sum(w * v * decay) / (sum(w * decay) + PRIOR_MASS)
 CONF_MASS = 4.0  # confidence = n_eff / (n_eff + CONF_MASS)
@@ -110,8 +109,7 @@ _SEED_KINDS = ('context_init',)
 _NON_ENGAGEMENT_KINDS = ('context_init', 'seen_ignored')
 
 # Personalisation constants of compute_k (6.3).
-_K_SMOOTH_ADD = 3.0
-_K_SMOOTH_N = 18.0
+_K_SMOOTH_ADD, _K_SMOOTH_N = 3.0, 18.0
 _K_PBAR = 1.0 / 6.0
 _K_GAIN = 0.3
 _K_N0 = 20.0
@@ -841,9 +839,11 @@ def _pulse_row_tx(c, agent_key: str, context_ref: str, now: float) -> dict:
 
 
 def ensure_row(store, agent_key: str, context_ref: str, at: Optional[float] = None) -> dict:
+    """The rhythm row of one agent in one context, created with its starting tier when new."""
+    key, context, now = str(agent_key), str(context_ref), _now(at)
     ensure(store)
     with store._Tx(store) as c:
-        return _pulse_row_tx(c, str(agent_key), str(context_ref), _now(at))
+        return _pulse_row_tx(c, key, context, now)
 
 
 # ------------------------------- signals (6.1, 6.3) -------------------------------
@@ -1634,19 +1634,26 @@ def set_max_tier(
         return len(agent_rows)
 
 
-def row(store, agent_key: str, context_ref: str) -> Optional[dict]:
+@contextmanager
+def _reader(store):
+    """A short-lived connection for reads, with the rhythm tables made first when missing."""
     ensure(store)
     with closing(store._conn()) as c:
+        yield c
+
+
+def row(store, agent_key: str, context_ref: str) -> Optional[dict]:
+    with _reader(store) as c:
         return _row(c, str(agent_key), str(context_ref))
 
 
 def rows(store, agent_key: str) -> list:
-    ensure(store)
-    with closing(store._conn()) as c:
-        cursor = c.execute(
+    """Every context row of one agent, ordered by context."""
+    with _reader(store) as c:
+        found = c.execute(
             'SELECT * FROM agent_pulse WHERE agent_key=? ORDER BY context_ref', (str(agent_key),)
-        )
-        return [dict(r) for r in cursor.fetchall()]
+        ).fetchall()
+    return [dict(r) for r in found]
 
 
 def _decoded_event(raw) -> dict:
@@ -2004,9 +2011,9 @@ def parse_when(value: Any, tz: Any = None) -> Optional[float]:
     UTC when tz is missing. Anything malformed: None."""
     from datetime import datetime, timezone
 
-    if isinstance(value, bool):
-        return None
     if isinstance(value, (int, float)):
+        if isinstance(value, bool):  # True/False are ints to Python, never a time
+            return None
         seconds = float(value)
         return seconds if seconds > 0 and math.isfinite(seconds) else None
     text = str(value or '').strip()

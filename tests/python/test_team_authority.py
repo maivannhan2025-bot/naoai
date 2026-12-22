@@ -7,20 +7,14 @@ admin commands arrive as NAOTA_TEAM blocks. Host-side actions (create an agent, 
 turn on Cộng hưởng, issue a key) go to a stand-in that just records each call. No model runs.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import tempfile
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import asyncio, collections, json, os, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-auth-')
 TEMP = Path(tempfile.mkdtemp(prefix='naota-team-auth-w-'))
 
-import sessions  # noqa: E402
-import task_store  # noqa: E402
-import team_runner as TR  # noqa: E402
-import team_store  # noqa: E402
+import sessions, task_store, team_runner as TR, team_store  # noqa: E402
 
 failures = []
 
@@ -89,17 +83,21 @@ class ScriptedEngines:
     """Replays queued answers per (agent, role); an answer may be an async function of the request."""
 
     def __init__(self):
-        self.script = {}
-        self.calls = []
+        self.queued = collections.defaultdict(collections.deque)  # (agent, role) -> answers
+        self.calls = []  # every request any engine was given, in order
 
     def say(self, agent, role, *answers):
-        self.script.setdefault((agent, role), []).extend(answers)
+        self.queued[agent, role].extend(answers)
+
+    def next_answer(self, agent_key, role):
+        # Nothing queued for this pair: the agent simply reports the step done.
+        pending = self.queued.get((agent_key, role))
+        return pending.popleft() if pending else f'{agent_key} {role} xong'
 
     def engine_for(self, team, agent_key, role):
         async def answer_turn(req):
             self.calls.append(req)
-            waiting = self.script.get((agent_key, role)) or []
-            answer = waiting.pop(0) if waiting else f'{agent_key} {role} xong'
+            answer = self.next_answer(agent_key, role)
             if callable(answer):
                 answer = await answer(req)
             return {'text': answer}
@@ -196,7 +194,7 @@ check(
 check(
     'TC31 giới hạn: lệnh quản trị bị bỏ, có ghi chú, không thêm thành viên',
     not teams.is_active_member(team['team_id'], 'ag_hoa')
-    and any('Toàn quyền' in n for n in team_messages(chats, team)[-1]['meta']['notes']),
+    and "Lệnh 'add_member' cần quyền tự quyết, đã bỏ" in team_messages(chats, team)[-1]['meta']['notes'],
     team_messages(chats, team)[-1]['meta']['notes'],
 )
 check(

@@ -53,29 +53,13 @@ Brought level with WhatsApp, Telegram and Slack on 2026-11-20:
 
 from __future__ import annotations
 
-import asyncio
-import email.utils
-import contextlib
-import hmac
-import itertools
-import json
-import os
-import re
-import statistics
-import sys
-import time
+import asyncio, email.utils, contextlib, hmac, itertools, json  # noqa: E401
+import os, re, statistics, sys, time  # noqa: E401
 from collections import deque
 from hashlib import sha256
 from pathlib import Path
 
-import httpx
-
-import bot_split
-import chat_files
-import inbound_media
-import localefmt
-import stt
-import whatsapp_bot
+import httpx, bot_split, chat_files, inbound_media, localefmt, stt, whatsapp_bot  # noqa: E401
 from bot_gateway import HangLuot, parse_chat_ids, ten_tool, with_trace
 
 # Meta signs Messenger webhooks exactly like WhatsApp ones; main.py reaches the check through here.
@@ -187,13 +171,6 @@ async def _logged_failure(work, label: str) -> None:
         _log(f'[{label}] {type(e).__name__}: {e}')
 
 
-# Page id -> the MessengerBot serving it right now.
-_REGISTRY: dict = {}
-# Page id -> a bot that is switched on but whose start check keeps failing. Meta still delivers
-# that Page's webhooks in the meantime; they go to the inbox rather than being thrown away.
-_WAITING: dict = {}
-
-
 class MetaClock:
     """How far this server's wall clock sits from Meta's, learnt from the `Date` header of the
     bots' own Graph answers. A single instance per process, since all Pages share both clocks.
@@ -204,8 +181,8 @@ class MetaClock:
     here raises."""
 
     def __init__(self):
-        # Pairs of (monotonic time of the reading, local minus Meta in seconds).
-        self.samples = deque(maxlen=CLOCK_SAMPLES)
+        # Most recent readings, each (monotonic time taken, local clock minus Meta's, seconds).
+        self.samples: deque = deque(maxlen=CLOCK_SAMPLES)
 
     def note(self, response, now=None) -> None:
         """Take one reading from a Graph response; skip it when the `Date` header is unusable
@@ -261,6 +238,12 @@ class MetaClock:
 
 META_CLOCK = MetaClock()
 
+# Two maps keyed by Page id. _REGISTRY holds the MessengerBot serving the Page right now.
+# _WAITING holds a bot that is switched on while its start check keeps failing: Meta still sends
+# that Page's webhooks meanwhile, and they land in the inbox instead of being dropped.
+_REGISTRY: dict = {}
+_WAITING: dict = {}
+
 
 class DeliveryWatch:
     """Spots a Meta app that passes on only some people's messages (field report). Kept in
@@ -280,12 +263,12 @@ class DeliveryWatch:
 
     def __init__(self, now=None):
         self.started = self._clock(now)
-        self.sent_at: dict = {}  # PSID -> when the Page last wrote to them
-        self.inbound_at: dict = {}  # PSID -> when their last message reached us
-        self.exempt_at: dict = {}  # PSID -> when they last got a private reply to a comment
+        # Three PSID -> timestamp maps: the Page's last message to the person, the person's last
+        # message that reached us, and the last private reply to one of their comments.
+        self.sent_at, self.inbound_at, self.exempt_at = {}, {}, {}
         self.warned = False
-        # People already writing in when the warning went up; their messages do not lift it.
-        self.known_senders: set = set()
+        # Who was already writing in when the warning went up. Their messages never lift it.
+        self.known_senders = set()
 
     @staticmethod
     def _clock(now) -> float:
@@ -1013,12 +996,14 @@ class MessengerBot(HangLuot):
         self.mention_ok = True
         # Message ids already handled, as a set plus its insertion order for trimming.
         self._seen, self._seen_order = set(), deque()
-        # Lookup caches, all keyed by Meta ids.
-        self._names: dict = {}  # PSID (or "c" + commenter id) -> display name
-        self._name_retry: dict = {}  # PSID -> no new name lookup before this time
-        self._avatars: dict = {}  # PSID -> profile picture link (customer_avatar.py)
-        self._posts: dict = {}  # post id -> post card
-        self._referrals: dict = {}  # sender id -> raw referral waiting for their first message
+        # Lookup caches keyed by Meta ids:
+        #   _names       PSID (or "c" + commenter id) -> display name
+        #   _name_retry  PSID -> earliest time for another name lookup
+        #   _avatars     PSID -> profile picture link (customer_avatar.py)
+        #   _posts       post id -> post card
+        #   _referrals   sender id -> raw referral held until their first message
+        self._names, self._name_retry, self._avatars = {}, {}, {}
+        self._posts, self._referrals = {}, {}
         self.ig_id = self.ig_username = ''
         self.feed_on = False
         # Health notes shown on the bot card.
@@ -1198,9 +1183,9 @@ class MessengerBot(HangLuot):
             answer = await self._post_json(client, f'{raw_chat_id(to)}/replies', {'message': text})
             return self._permission_hint(
                 answer,
-                'app chưa có quyền trả lời bình luận Instagram. Đăng nhập Facebook lại ở thẻ Kết'
-                ' nối Meta, tick Instagram và cấp quyền instagram_manage_comments',
-                'the app may not reply to Instagram comments yet. Log in with Facebook again on'
+                'app chưa có quyền trả lời bình luận Instagram. Bấm lại Vào bằng Facebook ở thẻ Nối'
+                ' với Meta, tick Instagram và cấp quyền instagram_manage_comments',
+                'the app may not reply to Instagram comments yet. Sign in with Facebook again on'
                 ' the Meta card, tick Instagram and grant instagram_manage_comments',
             )
         if is_comment_chat(to):
@@ -1238,9 +1223,9 @@ class MessengerBot(HangLuot):
             answer = await self._post_json(client, path, {'message': text})
         return self._permission_hint(
             answer,
-            'app chưa có quyền trả lời bình luận. Đăng nhập Facebook lại ở thẻ Messenger và cấp'
+            'app chưa có quyền trả lời bình luận. Bấm lại Vào bằng Facebook ở thẻ Messenger và cấp'
             ' quyền pages_manage_engagement',
-            'the app may not reply to comments yet. Log in with Facebook again on the Messenger'
+            'the app may not reply to comments yet. Sign in with Facebook again on the Messenger'
             ' card and grant pages_manage_engagement',
         )
 

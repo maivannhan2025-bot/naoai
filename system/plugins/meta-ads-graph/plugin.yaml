@@ -1,11 +1,18 @@
-name: Meta Ads (Graph API)
-name_en: "Meta Ads (Graph API)"
 slug: meta-ads-graph
+name: Meta Ads (Graph API)
+name_en: Meta Ads (Graph API)
 version: 1.0.0
-description: "Lấy số liệu quảng cáo Facebook và Instagram (tài khoản quảng cáo, chiến dịch, kết quả chạy) qua Graph API, bằng token của kết nối \"Meta Ads (tự tạo app)\". Plugin này CHỈ ĐỌC, không bao giờ tiêu tiền."
-description_en: "Fetches Facebook and Instagram ad figures (ad accounts, campaigns, results) through the Graph API with the token of the \"Meta Ads (your own app)\" connection. This plugin only READS and never spends money."
 author: Naota (bundled)
-enabled: true
 min_mode: readonly
+enabled: true
+# Shown as chips on the Plugin page in this order; every one of them only reads.
 tools: [meta_ads_accounts, meta_ads_insights, meta_ads_campaigns, meta_ads_get]
 hooks: []
+description: >-
+  Xem số liệu quảng cáo Facebook và Instagram (tài khoản quảng cáo, chiến dịch, kết quả) qua
+  Graph API bằng token của kết nối "Meta Ads (tự tạo app)". Plugin này CHỈ ĐỌC, không có cách nào
+  tiêu tiền quảng cáo.
+description_en: >-
+  Looks up Facebook and Instagram ad numbers (ad accounts, campaigns, results) through the Graph
+  API with the token of the "Meta Ads (your own app)" connection. It ONLY READS and has no path
+  that could spend ad money.

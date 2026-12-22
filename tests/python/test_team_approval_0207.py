@@ -8,12 +8,8 @@ are real SQLite files under a throwaway folder. Outside actions go through the g
 "did it really send?" question is answered by counting recorded calls.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import tempfile
-import threading
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import asyncio, collections, json, os, tempfile, threading
 from pathlib import Path
 from unittest.mock import patch
 
@@ -21,17 +17,8 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-approval-')
 STATE = Path(os.environ['NAOTA_STATE_DIR'])
 os.environ.setdefault('NAOTA_NO_REAL_TEAM_ENGINE', '1')
 
-import mcp_catalog  # noqa: E402
-import mcp_client  # noqa: E402
-import mcp_hub  # noqa: E402
-import plugins_host  # noqa: E402
-import sessions  # noqa: E402
-import task_store  # noqa: E402
-import team_approval  # noqa: E402
-import team_gate  # noqa: E402
-import team_runner as TR  # noqa: E402
-import team_store  # noqa: E402
-import turn_context  # noqa: E402
+import mcp_catalog, mcp_client, mcp_hub, plugins_host, sessions, task_store, team_approval  # noqa: E402
+import team_gate, team_runner as TR, team_store, turn_context  # noqa: E402
 
 failures = []
 
@@ -90,20 +77,25 @@ class ScriptedEngines:
     """Answers per (agent, role) in the order they were queued; an answer may be a coroutine fn."""
 
     def __init__(self):
-        self.script = {}
-        self.calls = []
+        self.queues = collections.defaultdict(collections.deque)
+        self.calls = []  # a copy of every request, in call order
 
     def say(self, agent, role, *answers):
-        self.script.setdefault((agent, role), []).extend(answers)
+        for answer in answers:
+            self.queues[(agent, role)].append(answer)
+
+    async def _answer(self, agent_key, role, req):
+        self.calls.append(dict(req))
+        queue = self.queues[(agent_key, role)]
+        if not queue:
+            return f'{agent_key} {role} xong'
+        nxt = queue.popleft()
+        return (await nxt(req)) if callable(nxt) else nxt
 
     def engine_for(self, team, agent_key, role):
         async def reply(req):
-            self.calls.append(dict(req))
-            waiting = self.script.get((agent_key, role)) or []
-            answer = waiting.pop(0) if waiting else f'{agent_key} {role} xong'
-            if callable(answer):
-                answer = await answer(req)
-            return {'text': answer, 'tokens_in': 5, 'tokens_out': 3}
+            text = await self._answer(agent_key, role, req)
+            return dict(text=text, tokens_in=5, tokens_out=3)
 
         return 'fake', 'fake-model', reply
 

@@ -22,10 +22,7 @@ PHỎNG. Giá trị chính của nó là khoá cứng cái bẫy `**/` ở trên
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path (xem tests/python/_paths.py)
-import fnmatch
-import os
-import subprocess
-import sys
+import fnmatch, os, subprocess, sys
 from pathlib import Path
 
 
@@ -45,15 +42,13 @@ def expect(name, cond):
 
 # == mô phỏng luật Docker ==
 def _khop_doan(pdoan, fdoan) -> bool:
+    """Khớp từng đoạn của pattern với từng đoạn của path; `**` nuốt từ 0 đoạn trở lên."""
     if not pdoan:
         return not fdoan
-    if pdoan[0] == '**':
-        return any(_khop_doan(pdoan[1:], fdoan[i:]) for i in range(len(fdoan) + 1))
-    if not fdoan:
-        return False
-    if not fnmatch.fnmatchcase(fdoan[0], pdoan[0]):
-        return False
-    return _khop_doan(pdoan[1:], fdoan[1:])
+    dau, con_lai = pdoan[0], pdoan[1:]
+    if dau == '**':
+        return any(_khop_doan(con_lai, fdoan[cat:]) for cat in range(len(fdoan) + 1))
+    return bool(fdoan) and fnmatch.fnmatchcase(fdoan[0], dau) and _khop_doan(con_lai, fdoan[1:])
 
 
 def docker_loai(path: str, patterns: list) -> bool:

@@ -15,22 +15,12 @@ mid-turn handoff of the deliverable, independent review, and method trials."""
 
 from __future__ import annotations
 
-import asyncio
-import hashlib
-import json
-import os
-import re
-import secrets
-import sys
-import time
+import asyncio, hashlib, contextlib, json, os, re, secrets, sys, time  # noqa: E401
 from dataclasses import asdict, dataclass, field, replace as dataclasses_replace
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-import fastyaml
-import resonance_grants as G
-import resonance_heartbeat as HB
-import resonance_learning as L
+import fastyaml, resonance_grants as G, resonance_heartbeat as HB, resonance_learning as L  # noqa: E401
 
 RECEIPT_STATUSES = ('succeeded', 'failed', 'uncertain', 'cancelled')
 ACTION_ID_RE = re.compile(r'^[A-Za-z0-9_-]{6,80}$')
@@ -76,12 +66,12 @@ class GoalRecord:
     intent_id: str = ''
     session_id: str = ''
     understanding: str = ''
-    criteria: tuple = ()
+    criteria: tuple = ()  # each item: {description, evaluator, params}
     assumptions: tuple = ()
-    constraints: tuple = ()
-    targets: tuple = ()
-    open_questions: tuple = ()
-    horizon: dict = field(default_factory=dict)
+    constraints: tuple = ()  # the user's own limits; an agent may never drop one
+    targets: tuple = ()  # each item: {text, quote}
+    open_questions: tuple = ()  # at most 3, only when the answer changes a decision
+    horizon: dict = field(default_factory=dict)  # kind, at/at_iso, from_user, quote, event, reason
     relevant_quote: str = ''
     guards: tuple = ()
     guard_seq: int = 0
@@ -109,13 +99,13 @@ class ActionReceipt:
     goal_id: str
     revision: int
     status: str
-    started_at: float
+    started_at: float  # host clock when the turn began
     finished_at: float
-    engine: dict
-    output_ref: Optional[str] = None
+    engine: dict  # engine_info the transport reported (provider, model...)
+    output_ref: Optional[str] = None  # path of the written file, None when nothing was written
     output_sha256: Optional[str] = None
     output_chars: int = 0
-    usage: Optional[dict] = None
+    usage: Optional[dict] = None  # None = not measured (never read it as zero)
     tool_calls_observed: int = 0
     error_code: str = ''
     error_detail: str = ''
@@ -135,13 +125,12 @@ class CallBudget:
     Subscription plans do not expose remaining tokens, so a call count is the only real limit."""
 
     def __init__(self, max_calls: int):
-        self.max_calls = max(0, int(max_calls))
         self.used = 0
+        self.max_calls = max(int(max_calls), 0)
 
     @property
     def remaining(self) -> int:
-        left = self.max_calls - self.used
-        return left if left > 0 else 0
+        return max(self.max_calls - self.used, 0)
 
     def try_reserve(self) -> bool:
         if self.used < self.max_calls:
@@ -271,9 +260,10 @@ class TextTurn:
     """Text and measurements of one text-only turn, before the host acts on it."""
 
     text: str = ''
-    usage: Optional[dict] = None
-    tool_calls: int = 0
+    # called: the engine was actually asked; usage None means nothing was measured
     called: bool = False
+    tool_calls: int = 0
+    usage: Optional[dict] = None
     engine_info: dict = field(default_factory=dict)
     error_code: str = ''
     error_detail: str = ''
@@ -285,10 +275,9 @@ class TextTurn:
 
 
 def _drain_tmp(tmp: Path) -> None:
-    try:
+    """Best effort: a leftover temp file is harmless, so a failed delete is ignored."""
+    with contextlib.suppress(OSError):
         tmp.unlink()
-    except OSError:
-        pass
 
 
 @dataclass
@@ -300,11 +289,11 @@ class GoalDeps:
 
     engine_factory: Callable[[str, str], tuple]
     budget: CallBudget
-    clock: Callable[[], float] = time.time
-    max_wall_s: int = 600
-    # Last safety net in case the engine ignores its own max_wall_s.
-    wall_grace_s: float = 30.0
     tag: str = 'resonance'
+    clock: Callable[[], float] = time.time
+    # Wall time for one turn, then a grace period kept for an engine that overruns its own limit.
+    max_wall_s: int = 600
+    wall_grace_s: float = 30.0
     # Goal store (resonance_store.GoalStore).
     store: Any = None
     # principal: who is acting. evidence: put(goal, action_id, text, metadata) -> id (raises on
@@ -347,10 +336,9 @@ class GoalDeps:
         engine = self._open_engine(system_prompt, reply)
         if engine is None:
             return reply
-        try:
+        # wait_for below still caps the turn when the engine refuses this attribute.
+        with contextlib.suppress(Exception):
             engine.max_wall_s = int(self.max_wall_s)
-        except Exception:  # noqa: BLE001 - wait_for below still caps the turn
-            pass
         reply.called = True
         outcome = {'text': None, 'error': None}
 
@@ -562,10 +550,12 @@ class GoalRejected(Exception):
 
 @dataclass(frozen=True)
 class RouteDecision:
+    """Where one chat message goes. Built positionally: (kind, reason, message_ref[, goal_id])."""
+
     kind: str
     reason: str
     message_ref: str
-    goal_id: Optional[str] = None
+    goal_id: Optional[str] = None  # set when the message belongs to a goal already open
 
 
 def enabled_for(brain_root) -> bool:
@@ -1170,16 +1160,25 @@ def route_request(message_ref: str, turn_context: dict) -> RouteDecision:
 
 _FRAMER_SHAPE = (
     '{"understanding": "kết quả cần tạo, một câu; rỗng nếu chưa rõ",\n'
-    ' "criteria": [{"description": "...", "evaluator": "artifact_contract", "params": {"path": "đường dẫn '
-    'tương đối trong brain", "min_chars": 100, "must_contain": ["..."]}},\n'
-    '              {"description": "người dùng xác nhận ...", "evaluator": "human_confirmation", "params": {}}],\n'
+    ' "criteria": [{"description": "...", '
+    '"evaluator": "artifact_contract", '
+    '"params": {"path": "đường dẫn tương đối trong brain", '
+    '"min_chars": 100, "must_contain": ["..."]}},\n'
+    '              {"description": "người dùng xác nhận ...", '
+    '"evaluator": "human_confirmation", "params": {}}],\n'
     ' "relevant_quote": "trích NGUYÊN VĂN một đoạn trong lời người dùng làm căn cứ",\n'
-    ' "horizon": {"kind": "deadline|review|event|maintain", "at_iso": "thời điểm ISO hoặc null", '
-    '"from_user": true nếu người dùng CÓ nêu hạn, "quote": "trích đoạn nêu hạn", "event": "sự kiện chờ hoặc null", '
+    ' "horizon": {"kind": "deadline|review|event|maintain", '
+    '"at_iso": "thời điểm ISO hoặc null", '
+    '"from_user": true nếu người dùng CÓ nêu hạn, '
+    '"quote": "trích đoạn nêu hạn", '
+    '"event": "sự kiện chờ hoặc null", '
     '"reason": "vì sao chọn mốc này"},\n'
-    ' "stage": "discovery nếu chưa rõ đích, delivery nếu rõ", "mode": "achieve|maintain",\n'
-    ' "assumptions": ["..."], "constraints": ["ràng buộc người dùng đã nêu"],\n'
-    ' "targets": [{"text": "chỉ tiêu", "quote": "trích đoạn người dùng nêu chỉ tiêu"}],\n'
+    ' "stage": "discovery nếu chưa rõ đích, delivery nếu rõ", '
+    '"mode": "achieve|maintain",\n'
+    ' "assumptions": ["..."], '
+    '"constraints": ["ràng buộc người dùng đã nêu"],\n'
+    ' "targets": [{"text": "chỉ tiêu", '
+    '"quote": "trích đoạn người dùng nêu chỉ tiêu"}],\n'
     ' "open_questions": ["tối đa 3 câu, chỉ khi câu trả lời đổi quyết định đáng kể"]}\n'
 )
 
@@ -1216,18 +1215,21 @@ class _LedgerCall:
     store. Both are returned when the engine was never called; once called, both stay spent."""
 
     def __init__(self, inner, store, principal, ledger_id: int):
-        self.inner = inner
-        self.store = store
-        self.principal = principal
-        self.ledger_id = ledger_id
+        self.inner, self.store = inner, store
+        self.principal, self.ledger_id = principal, ledger_id
         self.max_calls = getattr(inner, 'max_calls', 1)
 
-    def try_reserve(self) -> bool:
-        return True
-
     def release(self) -> None:
-        self.inner.release()
+        # Request slot first, then the durable ledger line.
+        for refund in (self.inner.release, self._release_line):
+            refund()
+
+    def _release_line(self) -> None:
         self.store.release_ledger_call(self.principal, self.ledger_id)
+
+    def try_reserve(self) -> bool:
+        """The caller reserved both the slot and the ledger line before building this budget."""
+        return True
 
 
 async def _framed_proposal(store, owner, msg_ref: str, context: dict, deps: 'GoalDeps') -> dict:
@@ -1421,10 +1423,10 @@ class Assessment:
 
     goal_id: str
     revision: int
-    verdict: str
-    criterion_results: tuple = ()
+    verdict: str  # met | not_met | unknown
+    criterion_results: tuple = ()  # dicts with id, evaluator, verdict, reason; a failed guard adds a row
     evidence_ids: tuple = ()
-    guards: tuple = ()
+    guards: tuple = ()  # guard observations for this revision
     rationale: str = ''
     evaluated_at: float = 0.0
     evaluator: str = 'host-mvp-m3'
@@ -1724,6 +1726,9 @@ _DEPS_PROVIDER: Optional[Callable] = None
 
 
 def set_deps_provider(fn: Optional[Callable]) -> None:
+    """Install the server's per-brain deps builder; None removes it again."""
+    if fn is not None and not callable(fn):
+        raise TypeError('deps provider must be callable')
     global _DEPS_PROVIDER
     _DEPS_PROVIDER = fn
 
@@ -3013,37 +3018,49 @@ def _team_review(
     )
 
 
-class _ReservedCall:
-    """Budget of ONE turn already reserved in the store by begin_action. run_once takes it once;
-    release hands it back to the store when the model was never called. With an action_id the
-    refund goes to that exact action (right role, never twice)."""
+class _SingleStoreCall:
+    """A budget of exactly one model call that the store has already counted.
 
-    def __init__(self, store, principal, goal_id: str, action_id: str = ''):
-        self.store = store
-        self.principal = principal
-        self.goal_id = goal_id
-        self.action_id = action_id
-        self.max_calls = 1
-        self._taken = False
+    `try_reserve` hands the call out once. `release` gives it back through `_refund`, and only when
+    it had been handed out, so a refund can never happen twice."""
+
+    max_calls = 1
+
+    def __init__(self, store, principal, goal_id: str):
+        self.store, self.principal, self.goal_id = store, principal, goal_id
+        self.taken = False
 
     @property
     def remaining(self) -> int:
-        return int(not self._taken)
+        return 1 - int(self.taken)
 
     def try_reserve(self) -> bool:
-        free = not self._taken
-        self._taken = True
-        return free
+        granted, self.taken = not self.taken, True
+        return granted
 
     def release(self) -> None:
-        if not self._taken:
-            return
-        self._taken = False
-        if not self.action_id:
+        if self.taken:
+            self.taken = False
+            self._refund()
+
+    def _refund(self) -> None:
+        raise NotImplementedError
+
+
+class _ReservedCall(_SingleStoreCall):
+    """The one turn begin_action reserved. With an action_id the refund goes to that exact action
+    (right role, never twice)."""
+
+    def __init__(self, store, principal, goal_id: str, action_id: str = ''):
+        super().__init__(store, principal, goal_id)
+        self.action_id = action_id
+
+    def _refund(self) -> None:
+        if self.action_id:
+            # `_ask` only refunds when the engine was not built or not ready: the model never ran.
+            self.store.release_call(self.principal, self.goal_id, self.action_id, 'engine_not_ready')
+        else:
             self.store.release_call(self.principal, self.goal_id)
-            return
-        # `_ask` only refunds when the engine was not built or not ready: the model surely never ran.
-        self.store.release_call(self.principal, self.goal_id, self.action_id, 'engine_not_ready')
 
 
 # Places where a .md file IS configuration or a capability Naota runs or loads into prompts
@@ -3969,8 +3986,7 @@ class _CancelledWith(asyncio.CancelledError):
 
     def __init__(self, value, error: Optional[BaseException] = None):
         super().__init__()
-        self.value = value
-        self.error = error
+        self.value, self.error = value, error
 
 
 async def _thread_done(phase, *args) -> tuple:
@@ -6023,31 +6039,11 @@ def _trial_gate(goal: GoalRecord, deps: GoalDeps, now: float) -> tuple:
     return current, ''
 
 
-class _TrialCall:
-    """One call already reserved inside begin_experiment. run_once takes it exactly once; when the
-    model is not called (engine blocked, not ready) it goes back to the store."""
+class _TrialCall(_SingleStoreCall):
+    """The one call begin_experiment reserved; it goes back to the store when the model is not
+    called (engine blocked, not ready)."""
 
-    def __init__(self, store, principal, goal_id: str):
-        self.store = store
-        self.principal = principal
-        self.goal_id = goal_id
-        self.max_calls = 1
-        self.taken = False
-
-    @property
-    def remaining(self) -> int:
-        return 0 if self.taken else 1
-
-    def try_reserve(self) -> bool:
-        if self.taken:
-            return False
-        self.taken = True
-        return True
-
-    def release(self) -> None:
-        if not self.taken:
-            return
-        self.taken = False
+    def _refund(self) -> None:
         self.store.release_trial_call(self.principal, self.goal_id)
 
 

@@ -1,19 +1,19 @@
-/* Trang Chatbot còn HAI tab: Hòm thư và Bot.
+/* Trang Chatbot chỉ còn HAI tab: Hòm thư và Bot.
 
-       node tests/js/test_chatbot_hai_tab.js
+   Chạy:  node tests/js/test_chatbot_hai_tab.js
 
-   Ghi nhận: thêm kênh và tạo bot đang nằm ở hai tab khác nhau ("Kênh của bot", "Tạo chatbot"), người dùng phải nhớ
-   làm cái nào trước rồi tick lại đúng kênh vừa thêm, "khó hiểu". Gộp thành tab Bot: bot ở trên, mục "Kênh chưa có bot" ngay dưới.
+   Vì sao gộp: trước đây thêm kênh ("Kênh của bot") và tạo bot ("Tạo chatbot") ở hai tab riêng, người dùng phải tự nhớ
+   thứ tự rồi quay lại tick đúng kênh vừa thêm, thấy "khó hiểu". Giờ tab Bot có danh sách bot ở trên và mục
+   "Kênh chưa có bot" ngay bên dưới.
 
-   Những chỗ dễ hỏng (mất chức năng, hoặc hỏng lặng lẽ) mà file này khoá lại:
-
-   1. ID TAB CŨ vẫn dẫn về đúng chỗ: console.js, link và bookmark cũ còn gọi "kenh" và "chatbot".
-   2. KHÔNG MẤT CHỨC NĂNG QUẢN LÝ KÊNH. Kênh đã có bot không còn thẻ riêng, nên chip kênh trên thẻ bot phải bấm được để sửa và xoá kênh.
-      Kênh kiểu tài khoản (Zalo cá nhân) là kết nối ở trang Kết nối nên chip chỉ để đọc.
-   3. KÊNH CỦA BOT Ở BRAIN KHÁC không được biến mất. Đang xem "mọi brain" thì mục kênh phải liệt kê cả chúng (bot đó không hiện ở trang này).
-   4. DÒNG KHOÁ TRONG FORM KHÔNG ĐƯỢC TÍNH LÀ ĐÃ TICK. Chỉ `.cb-tk-o` được đếm là kênh đã chọn; dòng khoá mà mang lớp đó thì bot bị gắn
-      vào kênh của bot khác (server từ chối, form báo lỗi khó hiểu).
-   5. Icon robot bị chê "xấu": trang Chatbot và Hòm thư không dùng lại icon `bot`.
+   Các chỗ dễ hỏng (mất tính năng, hoặc sai mà không ai thấy) được giữ ở đây:
+   1. Tab id cũ "kenh" và "chatbot" (console.js, link, bookmark cũ) vẫn mở đúng chỗ mới.
+   2. Vẫn quản lý được kênh: kênh đã gắn bot không còn thẻ riêng, nên chip kênh trên thẻ bot phải bấm được để sửa,
+      xoá. Riêng kênh kiểu tài khoản (Zalo cá nhân) là kết nối của trang Kết nối, chip chỉ để xem.
+   3. Khi xem "mọi brain", kênh của bot thuộc brain khác vẫn được liệt kê, dù bot đó không hiện ở trang này.
+   4. Dòng bị khoá trong form không được đếm là đã tick: chỉ `.cb-tk-o` là kênh đã chọn. Dòng khoá mà mang lớp đó thì
+      bot bị gắn vào kênh của bot khác, server từ chối và form báo một lỗi khó hiểu.
+   5. Icon robot bị chê xấu: trang Chatbot và Hòm thư không dùng lại icon `bot`.
 */
 const fs = require('fs');
 const path = require('path');
@@ -59,11 +59,15 @@ check(
 );
 check(
   'nhãn tab: Hội thoại, Bot, Kênh, Thống kê (vi, en); khoá tab cũ đã bỏ',
-  VI['ib.tab_inbox'] === 'Hội thoại' &&
-    VI['ht.tab_bot'] === 'Bot' &&
-    EN['ht.tab_bot'] === 'Bots' &&
-    VI['ib.tab_kenh'] === 'Kênh' &&
-    VI['ib.tab_stats'] === 'Thống kê' &&
+  // Each tab reads its label from its own key, and that key has real text in both languages.
+  /inbox: \['ib\.tab_inbox',/.test(CV) &&
+    /bot: \['ht\.tab_bot',/.test(CV) &&
+    /kenh: \['ib\.tab_kenh',/.test(CV) &&
+    /thongke: \['ib\.tab_stats',/.test(CV) &&
+    ['ib.tab_inbox', 'ht.tab_bot', 'ib.tab_kenh', 'ib.tab_stats'].every(
+      (k) => String(VI[k] || '').trim() !== '' && String(EN[k] || '').trim() !== '',
+    ) &&
+    new Set(['ib.tab_inbox', 'ht.tab_bot', 'ib.tab_kenh', 'ib.tab_stats'].map((k) => VI[k])).size === 4 &&
     !('ht.tab_kenh' in VI) &&
     !('ht.tab_chatbot' in VI) &&
     !('ht.tab_kenh' in EN) &&
@@ -108,10 +112,10 @@ check(
   /ht\.tk_rong/.test(KN) && VI['ht.tk_rong'] && EN['ht.tk_rong'],
 );
 check(
-  "'Tạo bot cho kênh này' mở form ngay tại tab Bot, không dựng lại tab",
+  "nút tạo bot cho kênh (ht.tk_tao_bot) mở form ngay tại tab Bot, không dựng lại tab",
   /if \(_tab !== 'bot'\) selectTab\('bot'\);/.test(CV) &&
     /naota:chatbot-new/.test(CV) &&
-    VI['ht.tk_tao_bot'] === 'Tạo bot cho kênh này',
+    !!VI['ht.tk_tao_bot'] && !!EN['ht.tk_tao_bot'],
 );
 check(
   'hộp thư trống chỉ sang tab Kênh (nơi thêm tài khoản)',

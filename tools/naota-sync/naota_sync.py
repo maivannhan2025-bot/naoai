@@ -1,28 +1,32 @@
 #!/usr/bin/env python3
-"""Naota Sync: save every Claude Code and Codex conversation into Naota, automatically.
+"""Naota Sync: every Claude Code and Codex turn lands in Naota by itself.
 
-The Naota Gate tools only save what an outside AI chooses to send, and a coding agent busy writing code almost
-never calls them. This script runs on the machine where Claude Code or Codex runs:
+Why it exists: the Naota Gate tools only store what an outside AI decides to send, and a coding agent
+deep in a task hardly ever decides to. So this one file sits on the machine that runs the agent and
+does the sending for it:
 
-- as a Claude Code **Stop hook**: after each answer it reads the session transcript and sends the turns it has not
-  sent yet (the owner's prompt and the agent's final answer, not the tool calls in between);
-- as the Codex **notify** program: Codex calls it after each turn with the prompt and the last answer.
+- Claude Code calls it as a **Stop hook** after every answer. It reads the session transcript from
+  where it stopped last time and sends each new turn: what the owner typed and the agent's final
+  answer, leaving out the tool calls in between.
+- Codex calls it as its **notify** program after every turn, passing the prompt and the last answer.
 
-Each turn goes to `POST /chat/external` on Naota, which saves it into one Naota conversation per session
-("From Claude Code: <project>: <first prompt>"), through the normal save path: History, memory/conversations and the
-learning queue. Naota runs no model for it.
+Turns are posted to `POST /chat/external`. Naota files them into one conversation per outside session
+("From Claude Code: <project>: <first prompt>") through its usual save path (History,
+memory/conversations, the learning queue) and runs no model for them.
 
-Setup, once per machine (Python 3.8+, standard library only):
+One-time setup per machine (Python 3.8 or newer, nothing to pip install):
 
     python3 naota_sync.py install --url https://your-naota.example.com --token jvs_...
 
-The token comes from Naota: Integrations page, tab API tokens (scope "chat" is enough). `install` copies this file
-to ~/.naota-sync/, saves the URL and token there (file mode 600), adds the Stop hook to ~/.claude/settings.json and
-the notify line to ~/.codex/config.toml (an existing Codex notify program keeps running: it is chained). Other
-commands: `status`, `uninstall`. Skip one shell: NAOTA_SYNC_OFF=1. Skip folders: "exclude" in the config file.
+Make the token in Naota under Integrations, tab API tokens; scope "chat" is enough. `install` copies
+this script into ~/.naota-sync/, stores the URL and token there (mode 600), adds the Stop hook to
+~/.claude/settings.json and the notify line to ~/.codex/config.toml. A notify program Codex already had
+is not lost: it is called first, then this one. Also: `status`, `uninstall`. Turn it off for one shell
+with NAOTA_SYNC_OFF=1, or for some folders with "exclude" in the config file.
 
-A hook must never break the agent: every failure is logged to ~/.naota-sync/sync.log and the script exits 0. Turns
-that could not be sent are kept and sent on the next run; Naota skips any turn it already has.
+A hook that crashes would break the agent, so this one never does: problems go to
+~/.naota-sync/sync.log and the exit code is 0. Whatever could not be sent waits for the next run, and
+Naota ignores turns it already holds.
 """
 
 from __future__ import annotations
@@ -33,362 +37,447 @@ import re
 import shutil
 import sys
 import time
-import urllib.error
-import urllib.request
 from pathlib import Path
+from urllib import error as urlerror
+from urllib import request as urlrequest
 
-HOME = Path(os.environ.get('NAOTA_SYNC_HOME') or (Path.home() / '.naota-sync'))
-CONFIG = HOME / 'config.json'
-STATE = HOME / 'state.json'
-LOG = HOME / 'sync.log'
+# ---------------------------------------------------------------- where things live
+
+_ENV = os.environ.get
+HOME = Path(_ENV('NAOTA_SYNC_HOME') or Path.home().joinpath('.naota-sync'))
+CONFIG, STATE, LOG = (HOME / name for name in ('config.json', 'state.json', 'sync.log'))
 INSTALLED_SCRIPT = HOME / 'naota_sync.py'
 CLAUDE_SETTINGS = Path(
-    os.environ.get('NAOTA_SYNC_CLAUDE_SETTINGS') or (Path.home() / '.claude' / 'settings.json')
+    _ENV('NAOTA_SYNC_CLAUDE_SETTINGS') or Path.home().joinpath('.claude', 'settings.json')
 )
 CODEX_CONFIG = Path(
-    os.environ.get('NAOTA_SYNC_CODEX_CONFIG')
-    or (Path(os.environ.get('CODEX_HOME') or (Path.home() / '.codex')) / 'config.toml')
+    _ENV('NAOTA_SYNC_CODEX_CONFIG')
+    or Path(_ENV('CODEX_HOME') or Path.home().joinpath('.codex')).joinpath('config.toml')
 )
 
-TIMEOUT_S = 5  # per request; a hook must not hold the agent up
-BACKOFF_S = (
-    60  # after a failed send, skip the network for this long (Naota down = no 5 s wait per turn)
+# ---------------------------------------------------------------- limits
+
+TIMEOUT_S = 5  # seconds per request: the agent waits on us
+BACKOFF_S = 60  # after a failure, stay off the network this long so a dead server costs nothing
+BATCH = 50  # turns per request, the server's own cap
+MAX_TEXT = 8000  # same cut the server applies; cutting early keeps the request small
+MAX_PENDING = 300  # Codex turns held while Naota cannot be reached
+MAX_LOG_BYTES = 200 * 1000  # sync.log is moved aside to sync.log.1 past this size
+STALE_SESSION_S = 30 * 24 * 3600  # Claude sessions not seen for this long are dropped from the state
+MARK = 'naota_sync.py'  # substring that marks our own entries in the agents' config files
+
+# A user line starting with one of these is Claude Code talking, not the owner.
+_NOT_TYPED = (
+    '<local-command-stdout>', '<local-command-stderr>', '<bash-stdout>', '<bash-stderr>',
+    '[Request interrupted by user', '[Request cancelled',
 )
-BATCH = 50  # turns per request (server limit)
-MAX_TEXT = 8000  # the server cuts at the same length; cutting here keeps requests small
-MAX_PENDING = 300  # Codex turns kept while Naota is unreachable
-MAX_LOG_BYTES = 200_000
-MARK = 'naota_sync.py'  # how install/uninstall recognise our own hook entries
-
-_INTERRUPTED = ('[Request interrupted by user', '[Request cancelled')
-_LOCAL_CMD = ('<local-command-stdout>', '<local-command-stderr>', '<bash-stdout>', '<bash-stderr>')
+_SWITCHED_OFF = {'1', 'true', 'yes', 'on'}
 
 
-# ─────────────────────────── small helpers ───────────────────────────
-
+# ---------------------------------------------------------------- files
 
 def log(msg: str) -> None:
+    """Append one timestamped line to sync.log, rotating it when large. Never raises."""
+    line = '%s %s\n' % (time.strftime('%Y-%m-%d %H:%M:%S'), msg.rstrip())
     try:
         HOME.mkdir(parents=True, exist_ok=True)
-        if LOG.exists() and LOG.stat().st_size > MAX_LOG_BYTES:
-            LOG.replace(LOG.with_suffix('.log.1'))
-        with LOG.open('a', encoding='utf-8') as f:
-            f.write(time.strftime('%Y-%m-%d %H:%M:%S ') + msg.rstrip() + '\n')
-    except Exception:  # noqa: BLE001 - logging must never fail the hook
-        pass
+        if LOG.is_file() and LOG.stat().st_size > MAX_LOG_BYTES:
+            os.replace(LOG, LOG.with_name(LOG.name + '.1'))
+        with open(LOG, 'a', encoding='utf-8') as out:
+            out.write(line)
+    except Exception:  # noqa: BLE001 - the log is best effort, the hook must go on
+        return
 
 
 def read_json(path: Path, default):
+    """The JSON in `path` when it parses and has the same type as `default`, else `default`."""
     try:
-        data = json.loads(path.read_text(encoding='utf-8'))
-        return data if isinstance(data, type(default)) else default
+        with open(path, encoding='utf-8') as src:
+            found = json.load(src)
     except (OSError, ValueError):
-        return default
+        found = default
+    return found if isinstance(found, type(default)) else default
 
 
 def write_json(path: Path, data, private: bool = False) -> None:
+    """Replace `path` atomically; `private` makes it readable by the owner only."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + '.tmp')
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
+    staging = path.with_name(path.name + '.tmp')
+    text = json.dumps(data, ensure_ascii=False, indent=2)
+    with open(staging, 'w', encoding='utf-8') as out:
+        out.write(text)
     if private:
-        try:
-            os.chmod(tmp, 0o600)
-        except OSError:
-            pass
-    tmp.replace(path)
+        _owner_only(staging)
+    os.replace(staging, path)
+
+
+def _owner_only(path: Path) -> None:
+    try:
+        path.chmod(0o600)
+    except OSError:
+        return  # Windows and some network drives refuse; the file is still written
 
 
 def load_config() -> dict:
-    cfg = read_json(CONFIG, {})
-    if os.environ.get('NAOTA_SYNC_URL'):
-        cfg['url'] = os.environ['NAOTA_SYNC_URL']
-    if os.environ.get('NAOTA_SYNC_TOKEN'):
-        cfg['token'] = os.environ['NAOTA_SYNC_TOKEN']
-    return cfg
+    """config.json, with NAOTA_SYNC_URL / NAOTA_SYNC_TOKEN from the environment taking priority."""
+    overrides = {key: _ENV(var) for key, var in (('url', 'NAOTA_SYNC_URL'), ('token', 'NAOTA_SYNC_TOKEN'))}
+    merged = read_json(CONFIG, {})
+    merged.update({key: value for key, value in overrides.items() if value})
+    return merged
 
+
+# ---------------------------------------------------------------- small rules
 
 def clip(text: str) -> str:
-    text = str(text or '').strip()
-    return (
-        text
-        if len(text) <= MAX_TEXT
-        else text[:MAX_TEXT].rstrip() + f'\n\n[... {len(text) - MAX_TEXT} more characters]'
-    )
+    """Trimmed text, cut at MAX_TEXT characters with a note of how much was left out."""
+    whole = str(text or '').strip()
+    if len(whole) <= MAX_TEXT:
+        return whole
+    return '%s\n\n[... %d more characters]' % (whole[:MAX_TEXT].rstrip(), len(whole) - MAX_TEXT)
+
+
+def _canonical(folder: str) -> str:
+    return os.path.normcase(os.path.abspath(os.path.expanduser(folder)))
 
 
 def excluded(cfg: dict, cwd: str) -> bool:
-    if os.environ.get('NAOTA_SYNC_OFF', '').strip().lower() in ('1', 'true', 'yes', 'on'):
+    """True when syncing is off for this shell (NAOTA_SYNC_OFF) or `cwd` sits in an excluded folder."""
+    if (_ENV('NAOTA_SYNC_OFF') or '').strip().lower() in _SWITCHED_OFF:
         return True
     here = os.path.normcase(os.path.abspath(cwd or '.'))
-    for item in cfg.get('exclude') or []:
-        root = os.path.normcase(os.path.abspath(os.path.expanduser(str(item))))
+    for listed in cfg.get('exclude') or []:
+        root = _canonical(str(listed))
         if here == root or here.startswith(root.rstrip(os.sep) + os.sep):
             return True
     return False
 
 
 def project_name(cwd: str) -> str:
+    """The last folder name of `cwd`, used as the project label in Naota."""
     return os.path.basename(os.path.normpath(cwd or '')) or ''
 
 
-# ─────────────────────────── talking to Naota ───────────────────────────
-
+# ---------------------------------------------------------------- the Naota side
 
 class SendError(Exception):
-    pass
+    """Naota could not be reached, or it refused what was sent."""
+
+
+def _describe_http_error(err: urlerror.HTTPError) -> str:
+    detail = ''
+    try:
+        reply = json.loads(err.read().decode('utf-8') or '{}')
+        detail = str(reply.get('error') or '')
+    except Exception:  # noqa: BLE001 - an unreadable error body just means no detail
+        pass
+    head = 'HTTP %s' % err.code
+    if err.code == 401:
+        head += ' (check the API token)'
+    return head + ': ' + detail if detail else head
 
 
 def post(cfg: dict, body: dict) -> dict:
-    url = str(cfg.get('url') or '').rstrip('/')
-    if not url:
-        raise SendError(
-            'no Naota URL configured (run: naota_sync.py install --url ... --token ...)'
-        )
-    headers = {'Content-Type': 'application/json', 'User-Agent': 'naota-sync/1'}
-    if cfg.get('token'):
-        headers['Authorization'] = 'Bearer ' + str(cfg['token'])
-    req = urllib.request.Request(
-        url + '/chat/external',
-        data=json.dumps(body).encode('utf-8'),
-        headers=headers,
-        method='POST',
-    )
+    """POST `body` to <url>/chat/external and return the JSON reply. Any failure is a SendError."""
+    base = str(cfg.get('url') or '').rstrip('/')
+    if not base:
+        raise SendError('no Naota URL configured (run: naota_sync.py install --url ... --token ...)')
+    req = urlrequest.Request(base + '/chat/external', data=json.dumps(body).encode('utf-8'), method='POST')
+    req.add_header('Content-Type', 'application/json')
+    req.add_header('User-Agent', 'naota-sync/1')
+    token = cfg.get('token')
+    if token:
+        req.add_header('Authorization', 'Bearer %s' % token)
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT_S) as resp:
-            return json.loads(resp.read().decode('utf-8') or '{}')
-    except urllib.error.HTTPError as e:
-        try:
-            detail = json.loads(e.read().decode('utf-8') or '{}').get('error') or ''
-        except Exception:  # noqa: BLE001
-            detail = ''
-        hint = ' (check the API token)' if e.code == 401 else ''
-        raise SendError(f'HTTP {e.code}{hint}: {detail}'.rstrip(': '))
-    except (urllib.error.URLError, OSError, ValueError) as e:
-        raise SendError(f'cannot reach {url}: {e}')
+        with urlrequest.urlopen(req, timeout=TIMEOUT_S) as resp:
+            raw = resp.read().decode('utf-8')
+        return json.loads(raw or '{}')
+    except urlerror.HTTPError as err:
+        raise SendError(_describe_http_error(err))
+    except (urlerror.URLError, OSError, ValueError) as err:
+        raise SendError('cannot reach %s: %s' % (base, err))
 
 
-def send_turns(
-    cfg: dict, state: dict, source: str, session: str, project: str, turns: list
-) -> bool:
-    """Send turns in batches. True when Naota has all of them (saved now or before)."""
+def _backing_off(state: dict) -> bool:
+    last = float(state.get('last_fail') or 0)
+    return time.time() - last < BACKOFF_S
+
+
+def push_turns(cfg: dict, state: dict, source: str, session: str, project: str, turns: list) -> bool:
+    """Send `turns` in batches. True once Naota holds all of them; False (and logged) otherwise.
+    A recent failure recorded in `state` makes this skip the network until BACKOFF_S has passed."""
     if not turns:
         return True
-    if time.time() - float(state.get('last_fail') or 0) < BACKOFF_S:
+    if _backing_off(state):
         return False
+    batches = (turns[at:at + BATCH] for at in range(0, len(turns), BATCH))
     try:
-        for i in range(0, len(turns), BATCH):
-            out = post(
-                cfg,
-                {
-                    'source': source,
-                    'session': session,
-                    'project': project,
-                    'turns': turns[i : i + BATCH],
-                },
-            )
-            if not out.get('ok'):
-                raise SendError(str(out.get('error') or 'Naota refused the turns'))
-    except SendError as e:
+        for batch in batches:
+            answer = post(cfg, dict(source=source, session=session, project=project, turns=batch))
+            if not answer.get('ok'):
+                raise SendError(str(answer.get('error') or 'Naota refused the turns'))
+    except SendError as err:
         state['last_fail'] = time.time()
-        log(f'{source} {session[:12]}: {e}')
+        log('%s %s: %s' % (source, session[:12], err))
         return False
     state.pop('last_fail', None)
     return True
 
 
-# ─────────────────────────── Claude Code transcript ───────────────────────────
+# ---------------------------------------------------------------- reading a Claude Code transcript
+
+_COMMAND_NAME = re.compile(r'<command-name>(.*?)</command-name>', re.S)
+_COMMAND_ARGS = re.compile(r'<command-args>(.*?)</command-args>', re.S)
 
 
-def _blocks(content) -> list:
+def _content_blocks(message) -> list:
+    """The content of a transcript message as a list of block dicts; plain text becomes one block."""
+    content = (message or {}).get('content')
     if isinstance(content, str):
         return [{'type': 'text', 'text': content}]
-    return [b for b in content or [] if isinstance(b, dict)]
+    return [block for block in (content or []) if isinstance(block, dict)]
 
 
-def _prompt_text(entry: dict):
-    """The owner's prompt in a transcript line, or None when the line is not one (tool result, meta, summary...)."""
-    if (
-        entry.get('type') != 'user'
-        or entry.get('isSidechain')
-        or entry.get('isMeta')
-        or entry.get('isCompactSummary')
-        or entry.get('toolUseResult') is not None
-    ):
+def _as_typed(text: str) -> str:
+    """Claude Code wraps a slash command in tags; give it back the way the owner typed it."""
+    name = _COMMAND_NAME.search(text)
+    if name is None:
+        return text
+    args = _COMMAND_ARGS.search(text)
+    typed = name.group(1).strip()
+    if args is not None:
+        typed += ' ' + args.group(1).strip()
+    return typed.strip() or text
+
+
+def _owner_prompt(entry: dict):
+    """What the owner typed on this line, or None when the line is something else (a tool result,
+    meta text, a summary, local command output, an interrupt notice)."""
+    if entry.get('type') != 'user' or entry.get('toolUseResult') is not None:
         return None
-    blocks = _blocks((entry.get('message') or {}).get('content'))
-    if any(b.get('type') == 'tool_result' for b in blocks):
+    if entry.get('isSidechain') or entry.get('isMeta') or entry.get('isCompactSummary'):
         return None
-    text = '\n'.join(str(b.get('text') or '') for b in blocks if b.get('type') == 'text').strip()
-    images = sum(1 for b in blocks if b.get('type') == 'image')
-    if not text and not images:
+    blocks = _content_blocks(entry.get('message'))
+    if any(block.get('type') == 'tool_result' for block in blocks):
         return None
-    if text.startswith(_LOCAL_CMD) or text.startswith(_INTERRUPTED):
+    words = '\n'.join(str(b.get('text') or '') for b in blocks if b.get('type') == 'text').strip()
+    pictures = sum(1 for block in blocks if block.get('type') == 'image')
+    if not words and not pictures:
         return None
-    name = re.search(r'<command-name>(.*?)</command-name>', text, re.S)
-    if name:  # a slash command: keep it as the owner typed it
-        args = re.search(r'<command-args>(.*?)</command-args>', text, re.S)
-        text = (name.group(1).strip() + ' ' + (args.group(1).strip() if args else '')).strip()
-    if images:
-        text = (text + '\n\n' if text else '') + f'[{images} image(s) attached]'
-    return text
+    if words.startswith(_NOT_TYPED):
+        return None
+    words = _as_typed(words)
+    if pictures:
+        note = '[%d image(s) attached]' % pictures
+        words = words + '\n\n' + note if words else note
+    return words
 
 
-def parse_claude(lines: list) -> list:
-    """Turns from transcript lines: [{"id", "user", "assistant"}]. The answer is the text the agent wrote after its
-    last tool call of the turn (its final answer), or its last text when it ended on a tool call."""
-    turns, cur, tail, last_text = [], None, [], ''
+class _OpenTurn:
+    """One prompt and the agent's writing after it.
 
-    def close():
-        if cur is not None:
-            cur['assistant'] = clip('\n\n'.join(tail) if tail else last_text)
-            if cur['user'] or cur['assistant']:
-                turns.append(cur)
+    The answer kept is what the agent wrote after its last tool call. When the turn ends right on a
+    tool call there is no such text, so the last thing it wrote at all stands in."""
 
+    def __init__(self, turn_id, prompt: str):
+        self.turn_id = str(turn_id or '')
+        self.prompt = prompt
+        self.after_last_tool: list = []
+        self.last_text = ''
+
+    def tool_called(self) -> None:
+        self.after_last_tool = []
+
+    def wrote(self, text: str) -> None:
+        self.last_text = text
+        self.after_last_tool.append(text)
+
+    def finished(self):
+        parts = self.after_last_tool
+        answer = clip('\n\n'.join(parts) if parts else self.last_text)
+        if not (self.prompt or answer):
+            return None
+        return {'id': self.turn_id, 'user': self.prompt, 'assistant': answer}
+
+
+def _entries(lines: list):
+    """Transcript lines as dicts, skipping unreadable ones and sub-agent (sidechain) lines."""
     for raw in lines:
         try:
             entry = json.loads(raw)
         except ValueError:
             continue
-        if not isinstance(entry, dict) or entry.get('isSidechain'):
-            continue
-        prompt = _prompt_text(entry)
+        if isinstance(entry, dict) and not entry.get('isSidechain'):
+            yield entry
+
+
+def parse_claude(lines: list) -> list:
+    """[{"id", "user", "assistant"}] from raw transcript lines, sidechains (sub-agents) left out."""
+    finished: list = []
+    current = None
+
+    def close(turn):
+        result = turn.finished() if turn is not None else None
+        if result is not None:
+            finished.append(result)
+
+    for entry in _entries(lines):
+        prompt = _owner_prompt(entry)
+        kind = entry.get('type')
         if prompt is not None:
-            close()
-            cur, tail, last_text = (
-                {'id': str(entry.get('uuid') or ''), 'user': clip(prompt), 'assistant': ''},
-                [],
-                '',
-            )
-            continue
-        if entry.get('type') == 'assistant':
-            if (
-                cur is None
-            ):  # the agent went on after the last saved turn (a hook or a background task woke it)
-                cur, tail, last_text = (
-                    {'id': str(entry.get('uuid') or ''), 'user': '(continued)', 'assistant': ''},
-                    [],
-                    '',
-                )
-            for b in _blocks((entry.get('message') or {}).get('content')):
-                if b.get('type') == 'text' and str(b.get('text') or '').strip():
-                    tail.append(str(b['text']).strip())
-                    last_text = tail[-1]
-                elif b.get('type') == 'tool_use':
-                    tail = []
-        elif entry.get('type') == 'user' and cur is not None:
-            tail = []  # a tool result: the text before it was not the final answer
-    close()
-    return [t for t in turns if t['id']]
+            close(current)
+            current = _OpenTurn(entry.get('uuid'), clip(prompt))
+        elif kind == 'assistant':
+            if current is None:
+                # Agent output with no prompt since the last saved turn: a hook or a background job woke it.
+                current = _OpenTurn(entry.get('uuid'), '(continued)')
+            for block in _content_blocks(entry.get('message')):
+                if block.get('type') == 'tool_use':
+                    current.tool_called()
+                elif block.get('type') == 'text' and str(block.get('text') or '').strip():
+                    current.wrote(str(block['text']).strip())
+        elif kind == 'user' and current is not None:
+            current.tool_called()  # a tool result: whatever came before it was not the final answer
+    close(current)
+    return [turn for turn in finished if turn['id']]
+
+
+def _read_new_lines(path: Path, offset: int):
+    """(bytes of complete lines after `offset`, the offset used). A file now shorter than `offset`
+    was rewritten, so reading starts again from 0 (Naota drops what it already has)."""
+    start = offset if offset <= path.stat().st_size else 0
+    with open(path, 'rb') as src:
+        src.seek(start)
+        tail = src.read()
+    end = tail.rfind(b'\n') + 1  # 0 when there is no complete line yet
+    return tail[:end], start
+
+
+def _hook_input() -> dict:
+    """The JSON object Claude Code passes on stdin; {} when it is missing or not an object."""
+    try:
+        payload = json.loads(sys.stdin.read() or '{}')
+    except ValueError:
+        return {}
+    return payload if isinstance(payload, dict) else {}
+
+
+def _hold_back_unanswered(chunk: bytes, start: int, turns: list):
+    """(turns to send, offset to resume from). The newest prompt may have no answer on disk yet: the
+    transcript can trail the hook, or the owner pressed Esc. That turn waits for the next run, which
+    will see its answer or the next prompt."""
+    resume = start + len(chunk)
+    if not turns or turns[-1]['assistant']:
+        return turns, resume
+    where = chunk.rfind(turns[-1]['id'].encode('utf-8'))
+    if where < 0:
+        return turns, resume
+    return turns[:-1], start + chunk.rfind(b'\n', 0, where) + 1
 
 
 def run_claude(cfg: dict) -> None:
-    try:
-        hook = json.loads(sys.stdin.read() or '{}')
-    except ValueError:
-        hook = {}
+    """The Stop hook: send the turns added to this session's transcript since the last run."""
+    hook = _hook_input()
     session = str(hook.get('session_id') or '')
-    path = Path(str(hook.get('transcript_path') or ''))
+    transcript = Path(str(hook.get('transcript_path') or ''))
     cwd = str(hook.get('cwd') or os.getcwd())
-    if not session or not path.is_file() or excluded(cfg, cwd):
+    if not session or not transcript.is_file() or excluded(cfg, cwd):
         return
     state = read_json(STATE, {})
     sessions = state.setdefault('claude', {})
     mine = sessions.get(session) or {}
-    offset = int(mine.get('offset') or 0)
-    size = path.stat().st_size
-    if offset > size:  # the file was rewritten: start over, Naota skips what it has
-        offset = 0
-    with path.open('rb') as f:
-        f.seek(offset)
-        data = f.read()
-    end = data.rfind(b'\n')
-    if end < 0:
+    chunk, start = _read_new_lines(transcript, int(mine.get('offset') or 0))
+    if not chunk:
         return
-    chunk = data[: end + 1]
     turns = parse_claude(chunk.decode('utf-8', 'replace').splitlines())
-    sent_upto = offset + len(chunk)
-    if turns and not turns[-1]['assistant']:
-        # The newest turn has no answer on disk yet (the transcript may lag the hook by a moment, or the owner pressed
-        # Esc): keep it for the next run, which sees the answer or the next prompt.
-        at = chunk.rfind(turns[-1]['id'].encode('utf-8'))
-        if at >= 0:
-            sent_upto = offset + chunk.rfind(b'\n', 0, at) + 1
-            turns = turns[:-1]
-    if send_turns(cfg, state, 'claude-code', session, project_name(cwd), turns):
-        mine['offset'] = sent_upto
-    mine['seen_at'] = time.time()
+    turns, resume = _hold_back_unanswered(chunk, start, turns)
+    if push_turns(cfg, state, 'claude-code', session, project_name(cwd), turns):
+        mine['offset'] = resume
+    now = time.time()
+    mine['seen_at'] = now
     sessions[session] = mine
-    # forget sessions untouched for 30 days
-    for k in [
-        k
-        for k, v in sessions.items()
-        if time.time() - float((v or {}).get('seen_at') or 0) > 30 * 86400
-    ]:
-        sessions.pop(k, None)
+    for sid, record in list(sessions.items()):
+        if now - float((record or {}).get('seen_at') or 0) > STALE_SESSION_S:
+            del sessions[sid]
     write_json(STATE, state)
 
 
-# ─────────────────────────── Codex notify ───────────────────────────
+# ---------------------------------------------------------------- Codex notify
+
+def _pick(event: dict, keys: tuple, default=''):
+    """The first truthy value among `keys`: Codex has spelt its fields with dashes and underscores."""
+    return next((event[key] for key in keys if event.get(key)), default)
+
+
+def _codex_item(cfg: dict, event):
+    """The pending entry for one finished Codex turn, or None when there is nothing to keep."""
+    if not isinstance(event, dict) or event.get('type') != 'agent-turn-complete':
+        return None
+    cwd = str(event.get('cwd') or os.getcwd())
+    if excluded(cfg, cwd):
+        return None
+    asked = _pick(event, ('input-messages', 'input_messages'), default=[])
+    asked = [asked] if isinstance(asked, str) else asked
+    prompt = clip('\n\n'.join(str(text) for text in asked if text))
+    answer = clip(_pick(event, ('last-assistant-message', 'last_assistant_message')))
+    if not prompt and not answer:
+        return None
+    turn_id = _pick(event, ('turn-id', 'turn_id')) or 't%.6f' % time.time()
+    return {
+        'session': str(_pick(event, ('thread-id', 'thread_id', 'session-id')) or 'codex'),
+        'project': project_name(cwd),
+        'turn': {'id': str(turn_id), 'user': prompt, 'assistant': answer},
+    }
+
+
+def _run_chain(chain: list, payload: str) -> None:
+    """Start the notify program the owner had before us, with the same argument. Fire and forget."""
+    try:
+        import subprocess
+
+        quiet = subprocess.DEVNULL
+        subprocess.Popen([*chain, payload], stdin=quiet, stdout=quiet, stderr=quiet)
+    except Exception as err:  # noqa: BLE001 - their program failing must not stop ours
+        log('codex chain %s: %s' % (chain[:1], err))
+
+
+def _decode_event(payload: str):
+    if not payload:
+        return {}
+    try:
+        return json.loads(payload)
+    except ValueError:
+        return {}
 
 
 def run_codex(cfg: dict, argv: list) -> None:
-    raw = argv[-1] if argv else ''
-    try:
-        event = json.loads(raw) if raw else {}
-    except ValueError:
-        event = {}
+    """Codex notify: queue this turn with any still waiting, then send them session by session."""
+    payload = argv[-1] if argv else ''
+    event = _decode_event(payload)
     chain = cfg.get('codex_chain') or []
-    if chain and raw:  # the notify program the owner had before keeps running
-        try:
-            import subprocess
-
-            subprocess.Popen(
-                list(chain) + [raw],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-        except Exception as e:  # noqa: BLE001
-            log(f'codex chain {chain[:1]}: {e}')
+    if chain and payload:
+        _run_chain(chain, payload)
     state = read_json(STATE, {})
-    pending = state.setdefault('codex_pending', [])
-    if isinstance(event, dict) and event.get('type') == 'agent-turn-complete':
-        cwd = str(event.get('cwd') or os.getcwd())
-        if not excluded(cfg, cwd):
-            prompts = event.get('input-messages') or event.get('input_messages') or []
-            if isinstance(prompts, str):
-                prompts = [prompts]
-            turn = {
-                'id': str(event.get('turn-id') or event.get('turn_id') or f't{time.time():.6f}'),
-                'user': clip('\n\n'.join(str(p) for p in prompts if p)),
-                'assistant': clip(
-                    event.get('last-assistant-message') or event.get('last_assistant_message') or ''
-                ),
-            }
-            session = str(
-                event.get('thread-id')
-                or event.get('thread_id')
-                or event.get('session-id')
-                or 'codex'
-            )
-            if turn['user'] or turn['assistant']:
-                pending.append({'session': session, 'project': project_name(cwd), 'turn': turn})
-    del pending[:-MAX_PENDING]
-    # send everything waiting, grouped by session, oldest first
+    waiting = list(state.get('codex_pending') or [])
+    item = _codex_item(cfg, event)
+    if item:
+        waiting.append(item)
+    waiting = waiting[-MAX_PENDING:]
+    by_session: dict = {}
+    for entry in waiting:
+        where = (entry.get('session') or 'codex', entry.get('project') or '')
+        by_session.setdefault(where, []).append(entry)
     left = []
-    groups: dict = {}
-    for item in pending:
-        groups.setdefault((item.get('session') or 'codex', item.get('project') or ''), []).append(
-            item
-        )
-    for (session, project), items in groups.items():
-        if not send_turns(cfg, state, 'codex', session, project, [i['turn'] for i in items]):
-            left.extend(items)
+    for (session, project), entries in by_session.items():
+        sent = push_turns(cfg, state, 'codex', session, project, [entry['turn'] for entry in entries])
+        if not sent:
+            left += entries
     state['codex_pending'] = left
     write_json(STATE, state)
 
 
-# ─────────────────────────── install / uninstall ───────────────────────────
+# ---------------------------------------------------------------- install / uninstall
+
+_NEEDS_QUOTES = re.compile(r'[\s"\'$`\\]')
 
 
 def _python() -> str:
@@ -396,166 +485,223 @@ def _python() -> str:
 
 
 def _quote(s: str) -> str:
-    return (
-        '"' + s.replace('"', '\\"') + '"' if re.search(r'[\s"\'$`\\]', s) or os.name == 'nt' else s
-    )
+    """`s` ready for a shell command line: always quoted on Windows, elsewhere only when needed."""
+    if os.name != 'nt' and not _NEEDS_QUOTES.search(s):
+        return s
+    return '"%s"' % s.replace('"', '\\"')
 
 
 def claude_command() -> str:
-    return f'{_quote(_python())} {_quote(INSTALLED_SCRIPT.as_posix())} claude'
+    return ' '.join((_quote(_python()), _quote(INSTALLED_SCRIPT.as_posix()), 'claude'))
+
+
+def _is_ours(hook) -> bool:
+    return MARK in str((hook or {}).get('command') or '')
+
+
+def _without_ours(groups: list) -> list:
+    """Stop hook groups with our own commands taken out; groups left empty disappear."""
+    remaining = []
+    for group in groups:
+        if isinstance(group, dict):
+            group['hooks'] = [hook for hook in group.get('hooks') or [] if not _is_ours(hook)]
+            if group['hooks']:
+                remaining.append(group)
+    return remaining
+
+
+def _backup(path: Path) -> None:
+    if path.exists():
+        shutil.copy2(path, path.with_name(path.name + '.bak'))
+
+
+def _claude_settings():
+    """settings.json as a dict ({} when absent or blank), or None when it is not a JSON object."""
+    if not CLAUDE_SETTINGS.exists():
+        return {}
+    text = CLAUDE_SETTINGS.read_text(encoding='utf-8')
+    if not text.strip():
+        return {}
+    try:
+        found = json.loads(text)
+    except ValueError:
+        return None
+    return found if isinstance(found, dict) else None
 
 
 def install_claude() -> str:
-    settings = read_json(CLAUDE_SETTINGS, {}) if CLAUDE_SETTINGS.exists() else {}
-    if (
-        CLAUDE_SETTINGS.exists()
-        and not settings
-        and CLAUDE_SETTINGS.read_text(encoding='utf-8').strip()
-    ):
-        return f'Claude Code: skipped, {CLAUDE_SETTINGS} is not valid JSON. Fix it and run install again.'
+    settings = _claude_settings()
+    if settings is None:
+        return 'Claude Code: skipped, %s is not valid JSON. Fix it and run install again.' % CLAUDE_SETTINGS
     hooks = settings.setdefault('hooks', {})
-    stop = [g for g in (hooks.get('Stop') or []) if isinstance(g, dict)]
-    for g in stop:
-        g['hooks'] = [
-            h for h in (g.get('hooks') or []) if MARK not in str((h or {}).get('command') or '')
-        ]
-    stop = [g for g in stop if g.get('hooks')]
-    stop.append({'hooks': [{'type': 'command', 'command': claude_command(), 'timeout': 30}]})
-    hooks['Stop'] = stop
-    if CLAUDE_SETTINGS.exists():
-        shutil.copy2(CLAUDE_SETTINGS, CLAUDE_SETTINGS.with_name(CLAUDE_SETTINGS.name + '.bak'))
+    ours = {'hooks': [{'type': 'command', 'command': claude_command(), 'timeout': 30}]}
+    hooks['Stop'] = _without_ours(hooks.get('Stop') or []) + [ours]
+    _backup(CLAUDE_SETTINGS)
     write_json(CLAUDE_SETTINGS, settings)
-    return f'Claude Code: Stop hook added to {CLAUDE_SETTINGS}'
+    return 'Claude Code: Stop hook added to %s' % CLAUDE_SETTINGS
 
 
-_TABLE_RE = re.compile(r'^\s*\[')
-_NOTIFY_RE = re.compile(r'^\s*notify\s*=')
+_TABLE_START = re.compile(r'^\s*\[')
+_NOTIFY_KEY = re.compile(r'^\s*notify\s*=')
 
 
-def _split_notify(text: str):
-    """(lines without the top-level notify key, the notify value text or ""). Only keys before the first [table]
-    are top level; a multi-line array runs until its closing bracket."""
-    lines = text.splitlines()
-    out, value, i, top = [], '', 0, True
-    while i < len(lines):
-        line = lines[i]
-        if _TABLE_RE.match(line):
-            top = False
-        if top and _NOTIFY_RE.match(line):
-            parts = [line.split('=', 1)[1]]
-            depth = parts[0].count('[') - parts[0].count(']')
-            while depth > 0 and i + 1 < len(lines):
-                i += 1
-                parts.append(lines[i])
-                depth += lines[i].count('[') - lines[i].count(']')
-            value = '\n'.join(parts).strip()
-            i += 1
+def _bracket_depth(text: str) -> int:
+    return text.count('[') - text.count(']')
+
+
+def _take_notify(text: str):
+    """Split config.toml into (its lines minus the top-level `notify = ...`, that value's text or "").
+    Only keys above the first [table] are top level. An array value may span lines; it ends where its
+    brackets balance."""
+    kept: list = []
+    value = ''
+    pending = text.splitlines()
+    in_tables = False
+    index = 0
+    while index < len(pending):
+        line = pending[index]
+        index += 1
+        in_tables = in_tables or bool(_TABLE_START.match(line))
+        if in_tables or not _NOTIFY_KEY.match(line):
+            kept.append(line)
             continue
-        out.append(line)
-        i += 1
-    return out, value
+        collected = [line.split('=', 1)[1]]
+        depth = _bracket_depth(collected[0])
+        while depth > 0 and index < len(pending):
+            collected.append(pending[index])
+            depth += _bracket_depth(pending[index])
+            index += 1
+        value = '\n'.join(collected).strip()
+    return kept, value
+
+
+_QUOTED_ITEM = re.compile(r'"((?:[^"\\]|\\.)*)"|\'([^\']*)\'')
 
 
 def _parse_array(value: str) -> list:
+    """A TOML array of strings as a list. Uses tomllib when present (3.11+); older Pythons get a small
+    reader for "double" and 'single' quoted items, the form Codex configs use."""
     if not value:
         return []
     try:
-        import tomllib  # Python 3.11+
+        import tomllib
 
         return list(tomllib.loads('v = ' + value)['v'])
-    except Exception:  # noqa: BLE001 - older Python: plain quoted strings, the common form
-        return [
-            json.loads('"' + a + '"') if a or not b else b
-            for a, b in re.findall(r'"((?:[^"\\]|\\.)*)"|\'([^\']*)\'', value)
-        ]
+    except Exception:  # noqa: BLE001 - no tomllib, or a value it rejects: read the strings by hand
+        pass
+    items = []
+    for double, single in _QUOTED_ITEM.findall(value):
+        # A double-quoted item may hold escapes, which JSON string rules decode the same way.
+        items.append(single if single and not double else json.loads('"%s"' % double))
+    return items
+
+
+def _notify_line(argv: list) -> str:
+    return 'notify = [%s]' % ', '.join(json.dumps(arg) for arg in argv)
+
+
+def _write_toml(lines: list) -> None:
+    CODEX_CONFIG.write_text('\n'.join(lines).rstrip('\n') + '\n', encoding='utf-8')
 
 
 def install_codex(cfg: dict) -> str:
-    text = CODEX_CONFIG.read_text(encoding='utf-8') if CODEX_CONFIG.exists() else ''
-    lines, old = _split_notify(text)
-    old_argv = [str(x) for x in _parse_array(old)]
-    if old_argv and not any(MARK in a for a in old_argv):
-        cfg['codex_chain'] = old_argv
-    argv = [_python(), INSTALLED_SCRIPT.as_posix(), 'codex']
-    new = 'notify = [' + ', '.join(json.dumps(a) for a in argv) + ']  # Naota Sync'
-    if CODEX_CONFIG.exists():
-        shutil.copy2(CODEX_CONFIG, CODEX_CONFIG.with_name(CODEX_CONFIG.name + '.bak'))
+    existing = CODEX_CONFIG.read_text(encoding='utf-8') if CODEX_CONFIG.exists() else ''
+    others, old_value = _take_notify(existing)
+    before = [str(arg) for arg in _parse_array(old_value)]
+    if before and all(MARK not in arg for arg in before):
+        cfg['codex_chain'] = before  # their program keeps running, called just before ours
+    _backup(CODEX_CONFIG)
     CODEX_CONFIG.parent.mkdir(parents=True, exist_ok=True)
-    CODEX_CONFIG.write_text('\n'.join([new] + lines).rstrip('\n') + '\n', encoding='utf-8')
+    ours = _notify_line([_python(), INSTALLED_SCRIPT.as_posix(), 'codex']) + '  # Naota Sync'
+    _write_toml([ours, *others])
     chain = cfg.get('codex_chain') or []
-    chained = f' (your previous notify program still runs: {chain[0]})' if chain else ''
-    return f'Codex: notify set in {CODEX_CONFIG}{chained}'
+    still = ' (your previous notify program still runs: %s)' % chain[0] if chain else ''
+    return 'Codex: notify set in %s%s' % (CODEX_CONFIG, still)
+
+
+def _uninstall_claude() -> str:
+    if not CLAUDE_SETTINGS.exists():
+        return ''
+    settings = read_json(CLAUDE_SETTINGS, {})
+    stop = (settings.get('hooks') or {}).get('Stop') or []
+    if not any(MARK in json.dumps(group) for group in stop):
+        return ''
+    remaining = _without_ours(stop)
+    if remaining:
+        settings['hooks']['Stop'] = remaining
+    else:
+        del settings['hooks']['Stop']
+    write_json(CLAUDE_SETTINGS, settings)
+    return 'Claude Code: Stop hook removed from %s' % CLAUDE_SETTINGS
+
+
+def _uninstall_codex(cfg: dict) -> str:
+    if not CODEX_CONFIG.exists():
+        return ''
+    others, value = _take_notify(CODEX_CONFIG.read_text(encoding='utf-8'))
+    if MARK not in value:
+        return ''
+    chain = cfg.get('codex_chain') or []
+    restored = [_notify_line(chain)] if chain else []
+    _write_toml(restored + others)
+    return 'Codex: notify removed from %s%s' % (CODEX_CONFIG, ' (previous program restored)' if chain else '')
 
 
 def uninstall(cfg: dict) -> list:
-    done = []
-    if CLAUDE_SETTINGS.exists():
-        settings = read_json(CLAUDE_SETTINGS, {})
-        stop = (settings.get('hooks') or {}).get('Stop') or []
-        if any(MARK in json.dumps(g) for g in stop):
-            for g in stop:
-                g['hooks'] = [
-                    h
-                    for h in (g.get('hooks') or [])
-                    if MARK not in str((h or {}).get('command') or '')
-                ]
-            settings['hooks']['Stop'] = [g for g in stop if g.get('hooks')]
-            if not settings['hooks']['Stop']:
-                settings['hooks'].pop('Stop')
-            write_json(CLAUDE_SETTINGS, settings)
-            done.append(f'Claude Code: Stop hook removed from {CLAUDE_SETTINGS}')
-    if CODEX_CONFIG.exists():
-        lines, old = _split_notify(CODEX_CONFIG.read_text(encoding='utf-8'))
-        if MARK in old:
-            chain = cfg.get('codex_chain') or []
-            head = ['notify = [' + ', '.join(json.dumps(a) for a in chain) + ']'] if chain else []
-            CODEX_CONFIG.write_text('\n'.join(head + lines).rstrip('\n') + '\n', encoding='utf-8')
-            done.append(
-                f'Codex: notify removed from {CODEX_CONFIG}'
-                + (' (previous program restored)' if chain else '')
-            )
-    return done or ['Nothing to remove.']
+    """Take our hook and notify line back out; returns one line per agent that changed."""
+    removed = [msg for msg in (_uninstall_claude(), _uninstall_codex(cfg)) if msg]
+    return removed or ['Nothing to remove.']
 
+
+# ---------------------------------------------------------------- command line
 
 def _arg(argv: list, name: str) -> str:
-    for i, a in enumerate(argv):
-        if a == name and i + 1 < len(argv):
-            return argv[i + 1]
-        if a.startswith(name + '='):
-            return a.split('=', 1)[1]
+    """Value of `--name value` or `--name=value`, "" when absent."""
+    prefix = name + '='
+    for at, item in enumerate(argv):
+        if item.startswith(prefix):
+            return item[len(prefix):]
+        if item == name and at + 1 < len(argv):
+            return argv[at + 1]
     return ''
+
+
+def _connection_ok(cfg: dict):
+    """None when Naota answers the check request, else the SendError explaining why not."""
+    try:
+        post(cfg, {'check': True})
+    except SendError as err:
+        return err
+    return None
 
 
 def cmd_install(argv: list) -> int:
     cfg = read_json(CONFIG, {})
     url = (_arg(argv, '--url') or cfg.get('url') or '').rstrip('/')
-    token = _arg(argv, '--token') or cfg.get('token') or ''
     if not url:
-        print(
-            'Usage: naota_sync.py install --url https://your-naota --token jvs_... [--claude] [--codex]'
-        )
+        print('Usage: naota_sync.py install --url https://your-naota --token jvs_... [--claude] [--codex]')
         return 2
-    cfg.update({'url': url, 'token': token})
+    cfg.update(url=url, token=_arg(argv, '--token') or cfg.get('token') or '')
     cfg.setdefault('exclude', [])
-    if '--no-check' not in argv:
-        try:
-            post(cfg, {'check': True})
-        except SendError as e:
-            print(
-                f'Naota did not accept the connection: {e}\nNothing was installed. Fix the URL or token, or pass '
-                '--no-check to install anyway.'
-            )
-            return 1
+    problem = None if '--no-check' in argv else _connection_ok(cfg)
+    if problem is not None:
+        print('Naota did not accept the connection: %s\nNothing was installed. Fix the URL or token, '
+              'or pass --no-check to install anyway.' % problem)
+        return 1
+    HOME.mkdir(parents=True, exist_ok=True)
+    this_file = Path(__file__).resolve()
+    if this_file != INSTALLED_SCRIPT.resolve():
+        shutil.copy2(this_file, INSTALLED_SCRIPT)
+    # --claude or --codex alone limits the install to that agent; neither, or both, means both.
     want_claude = '--claude' in argv or '--codex' not in argv
     want_codex = '--codex' in argv or '--claude' not in argv
-    HOME.mkdir(parents=True, exist_ok=True)
-    if Path(__file__).resolve() != INSTALLED_SCRIPT.resolve():
-        shutil.copy2(Path(__file__).resolve(), INSTALLED_SCRIPT)
-    report = [f'Connected to {url}. Script and settings saved in {HOME}']
+    report = ['Connected to %s. Script and settings saved in %s' % (url, HOME)]
+    installed = []
     if want_claude:
-        report.append(install_claude())
+        installed.append(install_claude())
     if want_codex:
-        report.append(install_codex(cfg))
+        installed.append(install_codex(cfg))
+    report.extend(installed)
     write_json(CONFIG, cfg, private=True)
     report.append(
         'Done. From the next answer on, each Claude Code / Codex turn appears in Naota History as '
@@ -567,51 +713,49 @@ def cmd_install(argv: list) -> int:
 
 def cmd_status() -> int:
     cfg = load_config()
-    print(f"Config: {CONFIG} ({'found' if CONFIG.exists() else 'missing'})")
-    print(
-        f"Naota:  {cfg.get('url') or '(not set)'}  token: {'set' if cfg.get('token') else 'not set'}"
-    )
-    settings = read_json(CLAUDE_SETTINGS, {})
-    print(
-        'Claude Code hook: '
-        + ('installed' if MARK in json.dumps(settings.get('hooks') or {}) else 'not installed')
-    )
-    codex = CODEX_CONFIG.read_text(encoding='utf-8') if CODEX_CONFIG.exists() else ''
-    print(
-        'Codex notify:     ' + ('installed' if MARK in _split_notify(codex)[1] else 'not installed')
-    )
-    state = read_json(STATE, {})
-    print(f"Codex turns waiting to send: {len(state.get('codex_pending') or [])}")
+    hooks = read_json(CLAUDE_SETTINGS, {}).get('hooks') or {}
+    codex_text = CODEX_CONFIG.read_text(encoding='utf-8') if CODEX_CONFIG.exists() else ''
+    waiting = read_json(STATE, {}).get('codex_pending') or []
+    flag = {True: 'installed', False: 'not installed'}
+    print('Config: %s (%s)' % (CONFIG, 'found' if CONFIG.exists() else 'missing'))
+    print('Naota:  %s  token: %s' % (cfg.get('url') or '(not set)', 'set' if cfg.get('token') else 'not set'))
+    print('Claude Code hook: ' + flag[MARK in json.dumps(hooks)])
+    print('Codex notify:     ' + flag[MARK in _take_notify(codex_text)[1]])
+    print('Codex turns waiting to send: %d' % len(waiting))
+    problem = _connection_ok(cfg)
+    print('Connection: OK' if problem is None else 'Connection: FAILED, %s' % problem)
+    return 0 if problem is None else 1
+
+
+def _run_hook(kind: str, argv: list) -> int:
+    """Claude/Codex entry point: whatever happens, log it and exit 0 so the agent carries on."""
     try:
-        post(cfg, {'check': True})
-        print('Connection: OK')
-        return 0
-    except SendError as e:
-        print(f'Connection: FAILED, {e}')
-        return 1
+        cfg = load_config()
+        if kind == 'claude':
+            run_claude(cfg)
+        else:
+            run_codex(cfg, argv)
+    except Exception as err:  # noqa: BLE001 - a crashing hook would break the agent
+        log('%s: %s: %s' % (kind, type(err).__name__, err))
+    return 0
+
+
+_HELP_WORDS = ('', '-h', '--help', 'help')
 
 
 def main(argv: list) -> int:
-    cmd = argv[0] if argv else ''
-    if cmd == 'install':
-        return cmd_install(argv[1:])
-    if cmd == 'status':
+    command, rest = (argv[0], argv[1:]) if argv else ('', [])
+    if command in ('claude', 'codex'):
+        return _run_hook(command, rest)
+    if command == 'install':
+        return cmd_install(rest)
+    if command == 'status':
         return cmd_status()
-    if cmd == 'uninstall':
+    if command == 'uninstall':
         print('\n'.join(uninstall(read_json(CONFIG, {}))))
         return 0
-    if cmd in ('claude', 'codex'):
-        try:
-            cfg = load_config()
-            if cmd == 'claude':
-                run_claude(cfg)
-            else:
-                run_codex(cfg, argv[1:])
-        except Exception as e:  # noqa: BLE001 - a hook must never break the agent
-            log(f'{cmd}: {type(e).__name__}: {e}')
-        return 0
     print(__doc__)
-    return 0 if cmd in ('', '-h', '--help', 'help') else 2
+    return 0 if command in _HELP_WORDS else 2
 
 
 if __name__ == '__main__':

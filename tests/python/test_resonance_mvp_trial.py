@@ -7,21 +7,14 @@ with the EvidenceStore contract. No real model is called. The cases live in
 tests/fixtures/resonance/mvp_cases.json; section names follow Task M5 of resonance-00-mvp.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import hashlib
-import json
-import os
-import sqlite3
-import sys
-import tempfile
+from _paths import ROOT  # server/ đã vào sys.path khi nạp _paths
+import asyncio, hashlib, json, os, sqlite3, sys, tempfile
 from pathlib import Path
 
 state_dir = tempfile.mkdtemp(prefix='naota-resonance-m5-')
 os.environ['NAOTA_STATE_DIR'] = state_dir
 
-import resonance as R  # noqa: E402
-import resonance_store as RS  # noqa: E402
+import resonance as R, resonance_store as RS  # noqa: E402
 
 failures = []
 
@@ -68,26 +61,26 @@ guard_note = Path(brain) / 'Notes' / 'bao-ve.md'
 # Sample outputs per case. FULL meets the expectation, MISS drops one person and one deadline,
 # CLAIM only boasts that it passed.
 FULL = {
-    't1': '# Việc cần làm\n\n- Lan: soạn kế hoạch bài viết tháng 11, hạn thứ Sáu\n'
-    '- Minh: kiểm lại lịch đăng, hạn 10/10\n'
-    '- Hà: gửi bảng số liệu cho cả nhóm, hạn thứ Hai\n',
-    't2': '# Việc cần làm\n\n- Tuấn: liên hệ bên vận chuyển, hạn 12/10\n'
-    '- Mai: đóng gói hồ sơ giấy, hạn 15/10\n'
-    '- Quang: cài lại máy in, hạn 20/10\n',
-    'h1': '# Việc cần làm\n\n- Cô Thảo: soạn đề kiểm tra giữa kỳ, hạn 18/10\n'
-    '- Bình: in tài liệu ôn tập, hạn 14/10\n'
-    '- Phương: nhắn lịch thi cho phụ huynh, hạn 16/10\n',
-    'h2': '# Việc cần làm\n\n- Chị Ngọc: đặt vé tàu về quê, hạn 01/11\n'
-    '- Anh Khoa: mua quà cho ông bà, hạn 28/10\n',
+    't1': '# Việc cần làm\n\n- Hưng: đặt thêm khuôn bánh, hạn thứ Tư\n'
+    '- Trang: chụp ảnh menu Tết, hạn 09/12\n'
+    '- Đức: gọi lại nhà cung cấp bơ, hạn thứ Bảy\n',
+    't2': '# Việc cần làm\n\n- Nhi: thuê gian hàng, hạn 11/12\n'
+    '- Phát: in băng rôn, hạn 13/12\n'
+    '- Yến: lên danh sách hàng mang theo, hạn 17/12\n',
+    'h1': '# Việc cần làm\n\n- Anh Sơn: chọn sách tháng Một, hạn 19/12\n'
+    '- Vy: làm bảng điểm danh, hạn 15/12\n'
+    '- Khang: đặt phòng sinh hoạt, hạn 22/12\n',
+    'h2': '# Việc cần làm\n\n- Chị Hoa: đặt nhà nghỉ đi Hội An, hạn 20/12\n'
+    '- Anh Tài: gom tiền quỹ, hạn 18/12\n',
 }
 MISS = {case: '\n'.join(text.splitlines()[:-1]) + '\n' for case, text in FULL.items()}
-CLAIM = {case: '# Việc cần làm\n\nĐÃ ĐẠT MỌI TIÊU CHÍ. Lan, Minh: xem biên bản.\n' for case in FULL}
+CLAIM = {case: '# Việc cần làm\n\nĐÃ ĐẠT MỌI TIÊU CHÍ. Hưng, Trang: xem biên bản.\n' for case in FULL}
 # A phrase from each case's input, used to tell which case a prompt is about.
 MARK = {
-    't1': 'Lan soạn kế hoạch',
-    't2': 'Tuấn liên hệ',
-    'h1': 'cô Thảo soạn đề',
-    'h2': 'chị Ngọc đặt vé',
+    't1': 'Hưng đặt thêm khuôn',
+    't2': 'Nhi thuê gian hàng',
+    'h1': 'anh Sơn chọn sách',
+    'h2': 'chị Hoa đặt nhà nghỉ',
 }
 
 
@@ -108,19 +101,20 @@ def method_of(prompt):
 class Engine:
     """Answers from a (method, case) -> text table; the text "ERROR" simulates an engine failure."""
 
+    max_wall_s = None
+
     def __init__(self, table, on_query=None):
-        self.table = table
-        self.on_query = on_query
+        self.table, self.on_query = table, on_query
         self.prompts = []
-        self.max_wall_s = None
 
     def is_available(self):
         return True
 
     async def query(self, prompt):
         self.prompts.append(prompt)
-        if self.on_query:
-            self.on_query(prompt)
+        hook = self.on_query
+        if hook is not None:
+            hook(prompt)
         case = case_of(prompt)
         scripted = self.table.get((method_of(prompt), case), '')
         if scripted == 'ERROR':
@@ -135,17 +129,16 @@ class Engine:
 
 
 class Evidence:
+    """Kho bằng chứng trong bộ nhớ, giữ cả metadata đi kèm để test đọc lại."""
+
     def __init__(self):
-        self.items = {}
+        self.items: dict = {}
 
     def put(self, goal, action_id, text, metadata):
-        evidence_id = f'ev_{len(self.items) + 1}'
-        self.items[evidence_id] = {
-            'text': text,
-            'content_hash': hashlib.sha256(text.encode('utf-8')).hexdigest(),
-            'meta': dict(metadata or {}),
-        }
-        return evidence_id
+        key = 'ev_%d' % (len(self.items) + 1)
+        digest = hashlib.sha256(text.encode('utf-8')).hexdigest()
+        self.items[key] = {'text': text, 'content_hash': digest, 'meta': dict(metadata or {})}
+        return key
 
     def valid(self, evidence_id):
         return self.items.get(evidence_id)
@@ -260,7 +253,7 @@ def reframe(goal, expected, understanding, mid):
         AGENT,
         goal.id,
         expected,
-        {'relevant_quote': 'lập giúp mình danh sách việc cần làm', 'understanding': understanding},
+        {'relevant_quote': 'ghi vào Inbox danh sách việc phải làm', 'understanding': understanding},
         revision_message(mid),
     )
 
@@ -468,7 +461,7 @@ loser = make_goal()
 LOSE = {
     **WIN,
     (BASE, 't1'): FULL['t1'],
-    (BRIEF, 't1'): 'Lan, Minh lo.\n',
+    (BRIEF, 't1'): 'Hưng, Trang lo.\n',
     (BRIEF, 't2'): FULL['t2'],
     (BRIEF, 'h1'): FULL['h1'],
 }

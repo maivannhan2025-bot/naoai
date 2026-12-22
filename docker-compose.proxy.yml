@@ -1,57 +1,57 @@
-# NAOAI: one shared proxy for SEVERAL copies of NAOAI on the same VPS.
+# Proxy HTTPS dùng chung khi một VPS chạy NHIỀU bản NAOAI, mỗi bản một tên miền.
 #
-# Run it ONCE per machine, not once per copy. It holds ports 80 and 443, gets and renews the
-# Let's Encrypt certificates, and sends each domain to the copy of NAOAI it belongs to.
+# Mỗi máy dựng nó đúng MỘT lần, không phải mỗi bản một lần. Proxy giữ cổng 80 và 443, xin và gia
+# hạn chứng chỉ Let's Encrypt, rồi đưa từng tên miền về đúng bản NAOAI mang tên miền đó.
 #
-# Why it is a separate file: a machine has only ONE port 443. The Caddy in
-# docker-compose.https.yml lives inside NAOAI's own project, so a second copy would start a
-# second Caddy and one of them would fail to get the port. The proxy has to live outside every copy.
+# Tại sao là file riêng: máy chỉ có MỘT cổng 443. Caddy trong docker-compose.https.yml thuộc
+# project của NAOAI, nên bản thứ hai sẽ dựng thêm một Caddy và một trong hai không giành được
+# cổng. Proxy vì thế phải đứng ngoài mọi bản.
 #
-# Setup, once for the whole VPS:
+# Dựng một lần cho cả VPS:
 #   docker network create naota-web
 #   curl -fsSLO https://raw.githubusercontent.com/maivannhan2025-bot/naoai/main/docker-compose.proxy.yml
 #   docker compose -f docker-compose.proxy.yml -p naota-proxy up -d
 #
-# Then every copy runs from its OWN folder with its own .env (see docker-compose.multi.yml):
+# Xong thì mỗi bản NAOAI ở một thư mục riêng, có .env riêng (các bước trong
+# docker-compose.multi.yml), ví dụ:
 #   NAOAI_NAME=naoai-shop     NAOAI_HOST_PORT=7777   DOMAIN_NAME=shop.tencuaban.com
 #   NAOAI_NAME=naoai-ca-nhan  NAOAI_HOST_PORT=7778   DOMAIN_NAME=canhan.tencuaban.com
+# Proxy tìm các bản qua nhãn Docker (giống cách Traefik của Hostinger làm), nên thêm hay bớt một
+# bản không phải sửa file này, cũng không phải khởi động lại proxy.
 #
-# The proxy finds copies by their Docker labels. Adding or removing one needs no change here and
-# no proxy restart, the same way Hostinger's Traefik works.
+# DNS: mỗi tên miền con một bản ghi A về IP của VPS. Chứng chỉ được cấp ở lần đầu mở tên miền.
 #
-# DNS: one A record per subdomain, pointing at the VPS IP. The certificate is issued the first
-# time the domain is opened.
-#
-# ⚠️ The proxy reads the Docker socket (read-only) to see the containers' labels. That is a strong
-#    permission, the same kind Watchtower needs, so run this file only on your own VPS.
+# Cần biết: proxy đọc Docker socket (chỉ đọc) để xem nhãn container. Đây là quyền mạnh, cùng loại
+# quyền Watchtower dùng, nên chỉ chạy file này trên VPS của chính bạn.
 services:
   proxy:
     image: lucaslorentz/caddy-docker-proxy:2.13-alpine
     container_name: naota-proxy
     restart: unless-stopped
+    networks: [naota-web]
+    environment:
+      # Chỉ xét container nằm trên mạng naota-web, để không container nào khác của VPS bị đưa ra
+      # Internet nhầm.
+      CADDY_INGRESS_NETWORKS: naota-web
+      # Muốn Let's Encrypt gửi thư báo sắp hết hạn: bind-mount một Caddyfile chỉ có dòng
+      # `{ email ban@tencuaban.com }` và trỏ CADDY_DOCKER_CADDYFILE_PATH vào đó. Bỏ qua cũng được,
+      # chứng chỉ vẫn tự gia hạn.
     ports:
       - "80:80"
       - "443:443"
-      - "443:443/udp"        # HTTP/3
-    environment:
-      # Only containers on this network are looked at, so no other container on the VPS is put on
-      # the Internet by mistake.
-      CADDY_INGRESS_NETWORKS: naota-web
-      # For Let's Encrypt expiry mails, bind-mount a Caddyfile holding only
-      #   { email ban@tencuaban.com }
-      # and point CADDY_DOCKER_CADDYFILE_PATH at it. Without it everything still works and renews.
+      - "443:443/udp"   # cho HTTP/3
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      - proxy-data:/data       # issued certificates, kept across restarts (no re-request, no rate limit)
+      # Chứng chỉ đã cấp sống qua các lần khởi động lại: khỏi xin lại, khỏi chạm giới hạn số lần.
+      - proxy-data:/data
       - proxy-config:/config
-    networks:
-      - naota-web
-
-networks:
-  naota-web:
-    external: true
-    name: naota-web
 
 volumes:
   proxy-data:
   proxy-config:
+
+# Mạng dựng sẵn bằng `docker network create naota-web`; các bản NAOAI cũng nối vào đây.
+networks:
+  naota-web:
+    name: naota-web
+    external: true

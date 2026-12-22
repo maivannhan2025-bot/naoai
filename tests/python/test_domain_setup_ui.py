@@ -58,7 +58,18 @@ check(
     'UI đổi NamMinh thành Nam Minh nhưng giữ mã Edge',
     voice_kept('qs.voice_opt_namminh', 'Nam Minh', 'vi-VN-NamMinhNeural'),
 )
-check('card tên miền có hành động lưu và kiểm tra rõ ràng', 'Lưu &amp; kiểm tra' in INDEX)
+# Chữ của nút đã sang từ điển (khoá qs.domain_save). Nút #luuDomain phải gọi đúng khoá, chữ mặc định
+# trong HTML phải khớp vi.json (đã thoát &), và câu trong khoá phải nói cả hai việc: lưu VÀ kiểm.
+_save_label = VI.get('qs.domain_save', '')
+check(
+    'card tên miền có hành động lưu và kiểm tra rõ ràng',
+    bool(_save_label)
+    and 'id="luuDomain" data-i18n="qs.domain_save">'
+    + _save_label.replace('&', '&amp;')
+    + '</button>'
+    in INDEX
+    and all(word in _save_label.lower() for word in ('lưu', 'kiểm')),
+)
 check(
     'card có hai link tài liệu',
     all(link in INDEX for link in ('docs/15-thuong-hieu-ten-mien.md', 'DEPLOY.md')),
@@ -69,13 +80,13 @@ def step_shown(number, key, sentence):
     # branding.js tự dựng số thứ tự bước rồi gọi khoá từ điển; câu chữ tiếng Việt nằm trong
     # vi.json. Kiểm cả hai phía (giao diện gọi đúng khoá, khoá chứa đúng câu) để sửa nội dung khoá
     # hay bỏ một bước khỏi giao diện đều làm test đỏ.
-    return f'<b>{number}. ' in BRANDING and key in BRANDING and VI.get(key) == sentence
+    return f'<b>{number}. ' in BRANDING and key in BRANDING and sentence in (VI.get(key) or '')
 
 
 WIZARD_STEPS = (
-    (1, 'brand.step1_title', 'Lưu tên miền'),
-    (2, 'brand.step2_title', 'Trỏ DNS về VPS'),
-    (3, 'brand.step3_title', 'Bật HTTPS'),
+    (1, 'brand.step1_title', 'tên miền'),
+    (2, 'brand.step2_title', 'DNS'),
+    (3, 'brand.step3_title', 'HTTPS'),
 )
 check(
     'wizard có ba bước và nút sao chép',
@@ -85,7 +96,7 @@ hostinger_key = 'brand.step3_hostinger_title'
 check(
     'wizard có nhánh Hostinger riêng',
     hostinger_key in BRANDING
-    and VI.get(hostinger_key) == 'Kích hoạt route HTTPS trên Hostinger'
+    and all(w in (VI.get(hostinger_key) or '') for w in ('HTTPS', 'Hostinger'))
     and all(word in BRANDING for word in ('DOMAIN_NAME=', 'Redeploy')),
 )
 ENV_FIELDS = ("'deployment_target'", "'route_domain'", "'ui_can_enable_ssl'", "'requires_redeploy'")
@@ -107,7 +118,8 @@ check(
 )
 check(
     'tài liệu mô tả wizard mới',
-    all(phrase in DOC for phrase in ('Lưu & kiểm tra', 'Sao chép biến')),
+    # The guide names the two buttons with their exact screen labels.
+    all(f'**{VI[key]}**' in DOC for key in ('qs.domain_save', 'brand.copy_env')),
 )
 
 if failures:

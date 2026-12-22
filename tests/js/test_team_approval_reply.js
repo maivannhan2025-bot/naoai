@@ -2,8 +2,8 @@
 //
 //     node tests/js/test_team_approval_reply.js
 //
-// The owner: "anh thấy cần phải trả lời được lại các yêu cầu này chứ không chỉ duyệt hoặc không duyệt ... rất nhiều lúc
-// anh muốn hỏi rõ về phần yêu cầu duyệt và muốn chỉnh sửa thì nó rất khó với việc fix cứng như này".
+// Why: with only Approve and Reject the owner could not ask what a request really meant or ask for a change, so
+// the card now takes a written reply as well.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -79,9 +79,11 @@ check(
 );
 check(
   'evidence and calls fold away with a count; a path shows its file name, the full path in the tooltip',
-  /<details class="tm-ap-more"><summary>[\s\S]*?Bằng chứng<\/span><span class="tm-ap-n">3<\/span>/.test(
-    h,
-  ) &&
+  new RegExp(
+    '<details class="tm-ap-more"><summary>[\\s\\S]*?' +
+      T('teams.ap.evidence').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') +
+      '</span><span class="tm-ap-n">3</span>',
+  ).test(h) &&
     h.includes('>blog-v03-cham-v3.md<') &&
     h.includes('title="/brains/My Notes Vault/Naota/blog-v03-cham-v3.md"') &&
     h.includes('>blog-chon-vps.md (Điểm kẹt 9)<') &&
@@ -183,10 +185,10 @@ check(
 
 check(
   'time left reads in minutes, hours, days, and past the deadline',
-  TM.apDueText(now + 600, now) === 'còn 10 phút' &&
-    TM.apDueText(now + 3 * 3600, now) === 'còn 3 giờ' &&
-    TM.apDueText(now + 3 * 86400, now) === 'còn 3 ngày' &&
-    TM.apDueText(now - 5, now) === 'hết hạn',
+  TM.apDueText(now + 600, now) === vi['teams.ap.due_min'].replace('{n}', '10') &&
+    TM.apDueText(now + 3 * 3600, now) === vi['teams.ap.due_h'].replace('{n}', '3') &&
+    TM.apDueText(now + 3 * 86400, now) === vi['teams.ap.due_d'].replace('{n}', '3') &&
+    TM.apDueText(now - 5, now) === vi['teams.ap.due_over'],
 );
 check(
   'short refs: a path keeps its file name and what follows, plain words stay',

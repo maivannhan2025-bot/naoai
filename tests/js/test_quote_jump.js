@@ -1,9 +1,9 @@
-/* Tap a quote to scroll back to the words it quotes (quote-jump.js). Run by hand or in CI:
+/* Bấm vào một trích dẫn thì cuộn về đúng câu được trích (quote-jump.js). Chạy tay hoặc trong CI:
        node tests/js/test_quote_jump.js
-   Owner, 2026-11-14: in a long answer there are a few spots to ask more about; quote them, and a tap on that quote should
-   scroll back to the exact sentence quoted. The search runs over the messages above, nearest first, folds away spaces,
-   punctuation, markdown marks, case and accents, and loads older pages when the source is not on screen.
-   Note: never use the em dash character anywhere. */
+   Anh Vương 14/11/2026: câu trả lời dài có vài chỗ muốn hỏi thêm; trích chỗ đó ra, bấm vào trích dẫn là phải cuộn
+   về đúng câu gốc. Việc tìm chạy qua các tin phía trên, gần nhất trước; bỏ qua khoảng trắng, dấu câu, ký hiệu
+   markdown, hoa thường và dấu tiếng Việt; câu gốc không còn trên màn hình thì tải thêm trang cũ.
+   Lưu ý: không dùng dấu gạch dài em dash ở bất cứ đâu. */
 const fs = require('fs');
 const path = require('path');
 const J = require('../../dashboard/quote-jump.js');
@@ -108,7 +108,7 @@ check(
   J.findSpan(J.fold('abc def'), J.fold('abc xyz'), true) === null,
 );
 
-// ---- 4. The DOM: folded text of a message and a range on the exact words ----
+// ---- 4. Trên DOM: chữ đã gấp của một tin, và range đặt đúng vào mấy chữ được trích ----
 let docRanges = [];
 const fakeDoc = {
   createRange() {
@@ -316,15 +316,17 @@ global.window = undefined;
       scrolled = o;
     },
   };
-  const realCreate = fakeDoc.createRange;
-  fakeDoc.createRange = function () {
-    const rr = realCreate();
-    rr.getBoundingClientRect = () => ({ top: 900, height: 20, width: 200 });
-    rr.startContainer = older.firstChild.firstChild;
-    return rr;
-  };
-  older.firstChild.firstChild.parentElement = older.firstChild;
-  older.firstChild.closest = () => null;
+  // Every range now starts inside the older bubble and sits below the fold (top 900).
+  const olderBubble = older.firstChild;
+  const olderText = olderBubble.firstChild;
+  const plainRange = fakeDoc.createRange;
+  fakeDoc.createRange = () =>
+    Object.assign(plainRange(), {
+      startContainer: olderText,
+      getBoundingClientRect: () => ({ width: 200, height: 20, top: 900 }),
+    });
+  Object.assign(olderText, { parentElement: olderBubble });
+  Object.assign(olderBubble, { closest: () => null });
   loads = 0;
   const found = await J.go({
     quote: 'đổi trả trong 7 ngày',

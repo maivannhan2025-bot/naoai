@@ -2,13 +2,13 @@
 //
 //     node tests/js/test_team_settings_simple.js
 //
-// A customer: "cái phần cài đặt của team khá phức tạp, nhiều thông số quá, cần đơn giản hơn, tập trung vào mục tiêu
-// thôi". Acceptance, usage figures, limits, detailed rights and the reply log now sit in
-// Advanced, closed by default. Nothing was removed.
+// First step: a customer found the team settings crowded with numbers and wanted them centred on the goal.
+// Acceptance, usage, limits, fine-grained rights and the reply log moved into an Advanced section that starts
+// closed; none of it was dropped.
 //
-// 17/11/2026, the owner: "quá nhiều cài đặt, phần trang cài đặt bị quá phức tạp anh muốn lược bỏ hết để tự động thôi tối
-// giản lại vì không ai động vào đâu, các nút lưu bố trí cũng không hợp lý". Advanced is gone from the tab (the server keeps
-// its automatic defaults), every field saves itself (no Save button), Archive and Delete stand apart at the end.
+// Second step, 17/11/2026: the owner judged even that too much, since nobody touches those values, and found the
+// Save buttons badly placed. The tab no longer has Advanced at all (the server applies its own defaults), each
+// field saves on its own without a Save button, and Archive and Delete sit apart at the bottom.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -70,6 +70,7 @@ const team = {
 };
 
 const html = TM.teamTabHtml(team, [], {});
+const head = (k) => html.indexOf('class="doi-qhead">' + T(k));
 const count = (h, re) => (h.match(re) || []).length;
 
 check(
@@ -87,9 +88,13 @@ check(
 );
 check(
   'the goal comes right after the members, before the other choices',
-  html.indexOf(T('teams.tab_members')) < html.indexOf(T('teams.md.title')) &&
-    html.indexOf(T('teams.md.title')) < html.indexOf(T('teams.level_title')) &&
-    html.indexOf(T('teams.level_title')) < html.indexOf(T('teams.tab_team')),
+  // Find each section by its heading (class doi-qhead), not by the bare words: a short title such as
+  // the team one can also turn up inside a member's role or an option label higher up.
+  head('teams.tab_members') !== -1 &&
+    head('teams.tab_members') < head('teams.md.title') &&
+    head('teams.md.title') < head('teams.level_title') &&
+    head('teams.level_title') < head('teams.tab_team'),
+  [head('teams.tab_members'), head('teams.md.title'), head('teams.level_title'), head('teams.tab_team')].join(','),
 );
 check(
   'no usage line, no limit numbers, no acceptance form, no detailed rights, no reply log',

@@ -16,14 +16,12 @@ No token ever goes back to the dashboard from here."""
 
 from __future__ import annotations
 
-import secrets
-import threading
-import time
+import secrets, threading, time  # noqa: E401
 from urllib.parse import urlencode
 
 import httpx
 
-import localefmt
+import localefmt  # two-language error text (chu)
 from threads_bot import GRAPH, GRAPH_HOST, _err, whoami
 
 CALLBACK_PATH = '/threads/oauth/callback'

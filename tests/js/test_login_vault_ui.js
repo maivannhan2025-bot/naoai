@@ -1,10 +1,9 @@
-/* Login vault page (dashboard/login-vault.js).
+/* Trang Kho đăng nhập (dashboard/login-vault.js).
 
-       node tests/js/test_login_vault_ui.js
+   Chạy:  node tests/js/test_login_vault_ui.js
 
-   Runs the real render helpers: a card says status and expiry in words, escapes what the owner typed,
-   never has a cookie field to show, and the page is wired into the sidebar, the voice command list
-   and the page watch form. */
+   Gọi thật các hàm vẽ. Mỗi thẻ nói trạng thái và hạn bằng lời, thoát ký tự những gì chủ đã gõ, và không bao giờ có
+   ô hiện cookie. Trang được nối vào thanh bên, danh sách lệnh giọng nói và form theo dõi trang. */
 const fs = require('fs');
 const path = require('path');
 
@@ -18,6 +17,7 @@ global.window = {
   ic: (n) => '<i:' + n + '>',
 };
 const LV = require('../../dashboard/login-vault.js');
+const T = (k, v) => window.t(k, v);
 
 const fails = [];
 function check(name, cond) {
@@ -44,12 +44,12 @@ let h = LV.cardHtml(base, NOW);
 check('card escapes the name', h.includes('Shopee &lt;b&gt;') && !h.includes('Shopee <b>'));
 check(
   'card shows the status in words',
-  h.includes('Còn đăng nhập') && h.includes('class="khoa-st ok"'),
+  h.includes(T('lv.st_ok')) && h.includes('class="khoa-st ok"'),
 );
 check('card shows the domains', h.includes('<span>shopee.vn</span>'));
 check(
   'card shows how many cookies, not their values',
-  h.includes('12 cookie') && !/value|SPC_/i.test(h),
+  h.includes(T('lv.count', { n: 12 })) && !/value|SPC_/i.test(h),
 );
 check('switch is on when Naota may use it', /data-act="toggle" checked/.test(h));
 check(
@@ -73,14 +73,14 @@ check(
   h.includes('class="khoa-st bad"') && h.includes('Trang chuyển về màn đăng nhập'),
 );
 
-check('expiry: plain date', LV.expiryText(base, NOW).startsWith('Hạn tới'));
+check('expiry: plain date', LV.expiryText(base, NOW).startsWith(T('lv.exp_date').split('{d}')[0]));
 check(
   'expiry: soon',
-  LV.expiryText(Object.assign({}, base, { expires_at: NOW + 3 * 86400 }), NOW) === 'Còn 3 ngày',
+  LV.expiryText(Object.assign({}, base, { expires_at: NOW + 3 * 86400 }), NOW) === T('lv.exp_soon', { n: 3 }),
 );
 check(
   'expiry: past',
-  LV.expiryText(Object.assign({}, base, { expires_at: NOW - 10 }), NOW) === 'Cookie đã quá hạn',
+  LV.expiryText(Object.assign({}, base, { expires_at: NOW - 10 }), NOW) === VI['lv.exp_past'],
 );
 check(
   'expiry: session cookies',
@@ -143,7 +143,7 @@ check('update form does not repeat the risk', !LV.pasteFormHtml(false).includes(
 h = LV.cardHtml(Object.assign({}, base, { allow_act: true, in_browser: true }), NOW);
 check(
   'card has a second switch for clicking and filling forms',
-  /data-act="toggle-act" checked/.test(h) && h.includes('Cho bấm và điền form'),
+  /data-act="toggle-act" checked/.test(h) && h.includes(VI['lv.allow_act']),
 );
 check("card says when the sign-in sits in Naota's browser", h.includes(VI['lv.in_browser']));
 h = LV.cardHtml(Object.assign({}, base, { allow_act: false }), NOW);
@@ -217,8 +217,8 @@ check(
 );
 check('sidebar: logins has the cookie icon', /logins: ['"]cookie['"]/.test(cons));
 check(
-  'page is called Phiên đăng nhập / Cookies',
-  VI['page.logins.label'] === 'Phiên đăng nhập' && EN['page.logins.label'] === 'Cookies',
+  'page is called Phiên đăng nhập / Saved logins',
+  VI['page.logins.label'] === 'Phiên đăng nhập' && EN['page.logins.label'] === 'Saved logins',
 );
 check(
   'cookie and file-up icons are vendored',

@@ -38,7 +38,11 @@ the install date), trailing spaces go away; for loops the volatile keys above ar
 
 MAINTENANCE: when a release changes the text of a system file, add the hash of the OLD text to
 LEGACY_HASHES (run `python server/system_sync.py --hash` BEFORE editing to print current hashes).
-The manifest covers every brain that has synced at least once."""
+The manifest covers every brain that has synced at least once.
+
+When a release DROPS a system file, list its key and every hash it was shipped with in
+RETIRED_HASHES (`_retired(...)` near the bottom). An untouched copy in a brain is then moved to
+<brain>/.trash/naota-system/<date>/ (never deleted); a copy the owner edited is left in place."""
 
 from __future__ import annotations
 
@@ -701,11 +705,142 @@ def _sync_item(brain: Path, files: dict, item, result: dict) -> bool:
     return True
 
 
+# ---- retiring system files a release no longer ships ----
+#
+# Without this, a file dropped from the app stays in every brain forever: the sync only walks
+# what IS shipped. RETIRED_HASHES lists, per manifest key, the normalised hashes of every copy
+# that was ever shipped. A brain file still matching one of them (or the hash the manifest
+# recorded while it was managed) is an untouched seed: it is MOVED to the brain's .trash folder,
+# never deleted. A file the owner edited is theirs and stays where it is.
+RETIRED_HASHES: dict[str, set] = {}
+
+TRASH_REL = Path('.trash') / 'naota-system'
+
+
+def _retired(key: str, *hashes: str) -> None:
+    RETIRED_HASHES[key] = set(hashes)
+
+
+def _key_location(key: str):
+    """(kind, slug, path inside the skill) of a manifest key; None when it is not one."""
+    parts = key.split('/')
+    if len(parts) == 2 and parts[0] == 'loops' and parts[1]:
+        return 'loop', parts[1], f'{parts[1]}.md'
+    if len(parts) >= 2 and parts[0] == 'skills' and all(parts[1:]) and '..' not in parts:
+        return 'skill', parts[1], '/'.join(parts[2:]) or 'SKILL.md'
+    return None
+
+
+def _retired_candidates(brain: Path, kind: str, slug: str, rel: str) -> list:
+    """Where a retired file may sit in a brain: enabled and disabled copies for a skill."""
+    if kind == 'loop':
+        return [brain / 'Naota' / 'loops' / rel]
+    return list(_skill_paths(brain, slug, rel))
+
+
+def _remove_empty_dirs(start: Path, stop: Path) -> None:
+    """rmdir `start` and its parents up to (not including) `stop` while they are empty."""
+    folder = start
+    while folder != stop and stop in folder.parents:
+        try:
+            folder.rmdir()  # only succeeds on an empty folder: nothing of the owner's is lost
+        except OSError:
+            return
+        folder = folder.parent
+
+
+def _move_to_trash(brain: Path, path: Path, stamp: str) -> Path:
+    """Move one brain file under <brain>/.trash/naota-system/<date>/<same relative path>."""
+    rel = path.relative_to(brain)
+    target = brain / TRASH_REL / stamp / rel
+    if target.exists():
+        target = target.with_name(f'{target.stem}.{os.getpid()}-{id(path)}{target.suffix}')
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(path), str(target))
+    return target
+
+
+def _retire_item(brain: Path, files: dict, key: str, shipped_keys: set, report: dict) -> bool:
+    """Retire one key in one brain. True when the manifest changed."""
+    if key in shipped_keys:
+        return False  # shipped again: the normal sync owns it
+    where = _key_location(key)
+    if where is None:
+        return False
+    kind, slug, rel = where
+    hasher = skill_hash if kind == 'skill' else loop_hash
+    known = files.get(key) or {}
+    managed_hash = known.get('hash') if known.get('status') == 'managed' else None
+    dirty = False
+
+    def untouched(path: Path) -> bool:
+        on_disk = hasher(path.read_text(encoding='utf-8'))
+        return on_disk in RETIRED_HASHES.get(key, set()) or bool(managed_hash and on_disk == managed_hash)
+
+    def trash(path: Path) -> None:
+        _move_to_trash(brain, path, _today_stamp())
+        if kind == 'skill':
+            _remove_empty_dirs(path.parent, path.parents[len(Path(rel).parts)])
+
+    for path in _retired_candidates(brain, kind, slug, rel):
+        if not path.is_file():
+            continue
+        if untouched(path):
+            trash(path)
+            report['retired'].append(key)
+        else:
+            on_disk = hasher(path.read_text(encoding='utf-8'))
+            report['kept_user'].append(key)
+            if known.get('status') != 'user-modified':
+                files[key] = {'hash': known.get('hash') or on_disk, 'status': 'user-modified'}
+                dirty = True
+            return dirty  # the owner's copy stays, and so does its mirror
+    if kind == 'skill' and rel != 'SKILL.md':
+        # extra files are mirrored verbatim, so the mirror copy can be matched the same way
+        # (SKILL.md is mirrored shortened: its mirror goes with the folder, see _retire_mirror)
+        mirrored = brain / '.claude' / 'skills' / slug / rel
+        if mirrored.is_file() and untouched(mirrored):
+            trash(mirrored)
+    if key in files:
+        del files[key]  # gone from the brain (or never there): nothing left to manage
+        dirty = True
+    return dirty
+
+
+def _retire_mirror(brain: Path, slugs: set) -> None:
+    """A retired skill whose canonical folder is gone leaves its derived mirror copy behind,
+    which Claude Code would still load. Move that mirror folder to the trash as well."""
+    for slug in sorted(slugs):
+        on_dir, off_dir = brain / 'skills' / slug, brain / 'skills' / '.disabled' / slug
+        mirror = brain / '.claude' / 'skills' / slug
+        if on_dir.exists() or off_dir.exists() or not mirror.is_dir():
+            continue
+        with _logged(f'[system sync] retire mirror {mirror}'):
+            _move_to_trash(brain, mirror, _today_stamp())
+
+
+def _retire_all(brain: Path, files: dict, shipped_keys: set, report: dict) -> bool:
+    dirty = False
+    slugs = set()
+    for key in sorted(RETIRED_HASHES):
+        try:
+            before = len(report['retired'])
+            dirty = _retire_item(brain, files, key, shipped_keys, report) or dirty
+            where = _key_location(key)
+            if len(report['retired']) > before and where and where[0] == 'skill':
+                slugs.add(where[1])
+        except Exception as e:
+            _say(f'[system sync] retire {key} @ {brain}: {type(e).__name__}: {e}')
+            report['ok'] = False
+    _retire_mirror(brain, slugs)
+    return dirty
+
+
 def sync_brain(brain_root) -> dict:
     """Bring the system abilities into one brain. Idempotent, safe to run any number of times.
-    Returns {"ok", "installed": [...], "updated": [...], "kept_user": [...]}."""
+    Returns {"ok", "installed": [...], "updated": [...], "kept_user": [...], "retired": [...]}."""
     brain = Path(brain_root)
-    report = {'ok': True, 'installed': [], 'updated': [], 'kept_user': []}
+    report = {'ok': True, 'installed': [], 'updated': [], 'kept_user': [], 'retired': []}
     with _LOCK:
         # 1. Move legacy .claude/skills into skills/ BEFORE installing system skills, so a
         #    system skill the user disabled (its .disabled tree moved too) is not re-enabled.
@@ -722,6 +857,9 @@ def sync_brain(brain_root) -> dict:
             except Exception as e:
                 _say(f'[system sync] {item[0]} @ {brain}: {type(e).__name__}: {e}')
                 report['ok'] = False
+        # 2b. Files a release stopped shipping: an untouched seed goes to .trash, an edit stays.
+        shipped_keys = {item[0] for item in shipped_items}
+        dirty = _retire_all(brain, tracked, shipped_keys, report) or dirty
         if dirty:
             with _logged(f'[system sync] writing manifest {brain}'):
                 _save_manifest(brain, manifest)
@@ -746,8 +884,10 @@ def ensure_synced(brain_root) -> dict | None:
         _say(f'[system sync] {brain_root}: {type(e).__name__}: {e}')
         return None
     added, refreshed = outcome.get('installed'), outcome.get('updated')
-    if added or refreshed:
-        _say(f'[system sync] {brain_root}: installed {len(added)}, updated {len(refreshed)}')
+    gone = outcome.get('retired') or []
+    if added or refreshed or gone:
+        _say(f'[system sync] {brain_root}: installed {len(added)}, updated {len(refreshed)}, '
+             f'retired {len(gone)}')
     return outcome
 
 
@@ -790,6 +930,9 @@ _legacy(
     '68e678ad331e4a93bfa5fb0e8b173ea9fa9be83a0e47315d64c41346b9dd9e60',
     # before the g4/g5 rewrite of the wording (December 2026)
     '50689096e6d626a0a5594de32208fcbf19777a0c4f3780481d95cd8bedd7c480',
+    # copies shipped up to 1.170.0 (commits 44267904, 4c0e91e0), before the g8 rewrite
+    '348557d70b3bb3e1cc8c06f8db99f9b5584a7ec316f93a3d3d9eef03fd8b39ce',
+    '638e238d8bc0501d3b7153ad7c37cbddb842b032523953f6d39e0c088d867957',
 )
 _legacy(
     'skills/query-wiki',
@@ -798,16 +941,23 @@ _legacy(
     'e02eb3ba911b3bd7f1ef79447e5b37d8f7368f3c4793504af0851272f6325d4d',
     # before the g4/g5 rewrite of the wording (December 2026)
     '0fda471fdc8d29bab8d46e475bdec2a1e5abc66fbc5be3d3c92dc29992f153e5',
+    # copies shipped up to 1.170.0 (commits 44267904, 4c0e91e0), before the g8 rewrite
+    'e97d5f4909b6d0ad8f9bd25b3195a052bc9d4fb5806448046273a2a01a3507bd',
+    '27e7d69e1023e8beb059642ef6843369d788d3303352548a28cb82545ea6523a',
 )
 _legacy(
     'skills/notes',
     # before the g4/g5 rewrite of the wording (December 2026)
     '1859ac62a878788b25011f6ff2f3142751b2ccb44b34298d5a2b5c19f267c60d',
+    # copies shipped up to 1.170.0 (commits 4c0e91e0), before the g8 rewrite
+    '35311b9b4bf6a3ea0aee41c3c6e0ccd37c24a5f659f36f4638f4621b84f40456',
 )
 _legacy(
     'skills/html-to-webcake',
     # before the g4/g5 rewrite of the wording (December 2026)
     'cea3d4dd55ffbe342583a0727b878d8de7a742cf7e39e290fe7a408d9f69aecf',
+    # copy shipped up to 1.172.0, before the g10 rewrite of the frontmatter descriptions
+    'a1b96b5c2109a4b9cd05ef7920dac5a7b5adbf7f294b923aaeabf555a7095357',
 )
 _legacy(
     'skills/html-to-webcake/examples/sample.html',
@@ -874,6 +1024,8 @@ _legacy(
     'skills/security-audit/report-schema.json',
     # before the g6 rewrite in NAOTA's own words (December 2026)
     '6575c9de4a62255699ea052ebf9a49ebfb373a32891bcd89af6f55cc84b35519',
+    # copies shipped up to 1.170.0 (commits 6d400b24), before the g8 rewrite
+    '8d5ec0eade2245884209bc21041057671833e68ca96515a4ab04e1bcfb407e1c',
 )
 _legacy(
     'skills/security-audit/RESOURCE-EXHAUSTION-AND-AVAILABILITY.md',
@@ -889,6 +1041,8 @@ _legacy(
     'skills/security-audit/validate-coverage-ledger.cjs',
     # before the g6 rewrite in NAOTA's own words (December 2026)
     '2eb280bd2e33c002916f86db9b29f9edfedb6454e5db973c766290465b868ac8',
+    # copies shipped up to 1.170.0 (commits 6d400b24), before the g8 rewrite
+    'd80373f2a477b88901a20d495e4b7ba15699f6412d4f90fa42998f0fc94457a2',
 )
 _legacy(
     'skills/security-audit/validate-coverage-ledger.test.cjs',
@@ -899,6 +1053,8 @@ _legacy(
     'skills/security-audit/validate-findings.cjs',
     # before the g6 rewrite in NAOTA's own words (December 2026)
     'e85f232e36bfac0f866f244da50376692d6b45c690beadcb00608b0e6c8b5283',
+    # copies shipped up to 1.170.0 (commits 6d400b24), before the g8 rewrite
+    'd688133c91a52022eb9a19d55812070ee57de3ddcf85f97bd6e26988aedfc210',
 )
 _legacy(
     'skills/security-audit/validate-findings.test.cjs',
@@ -914,6 +1070,44 @@ _legacy(
     'skills/security-audit/WEB-PROTOCOL-AND-AUTH.md',
     # before the g6 rewrite in NAOTA's own words (December 2026)
     '4f3066dffa23c5635859187be9b96c32f2aff29a688186b91ff0c63e47d62b5c',
+)
+
+_legacy(
+    'skills/html-to-webcake/tools/webcake-from-html.js',
+    # copies shipped up to 1.170.0 (commits 265bca5c, 3ffe5810, 8b2c2888), before the g8 rewrite
+    '72301bb100090292b1a654a0bd0b78dd1f547db6f4eefb91f4891580d5927a33',
+    'a8fb33f136b2ee42055123e1039e4c7bd57ef19b9cb5300ff91e4c54ee152e5a',
+    'db7582670674d0862a92040ed473bf8e37bb3bfd34cce3baae16e9c6370db8cb',
+)
+
+_legacy(
+    'skills/html-to-webcake/tools/webcake-html.js',
+    # copies shipped up to 1.170.0 (commits 265bca5c, 3ffe5810, 8b2c2888), before the g8 rewrite
+    '41e689f7ba572cc5e376809d02c380d655109267d77786af8d79bda2661d1d6d',
+    '412444ec38ed11dd356a5c137655dc856bd9a52a3a8d91fb709fc3d0589f78fe',
+    '7ff8890e89a70fc2979abbdb19e42e4864d82dff3bfc0c148f46f22413cae5b1',
+)
+
+_legacy(
+    'skills/html-to-webcake/tools/webcake-pke.js',
+    # copies shipped up to 1.170.0 (commits 3ffe5810, 8b2c2888), before the g8 rewrite
+    '70deede8f22c8ca1502f22125399d7be73b513797450520ac35dd4223713a39a',
+    '953a3440e4cfacd868b57c4b2c8e5789d5145efd1ae3ddb787d8e15264f6a090',
+)
+
+_legacy(
+    'skills/html-to-webcake/tools/webcake-preview.js',
+    # copy shipped up to 1.172.0, before the g10 rewrite of its imports and canvas table
+    '91b6d10f958d37a92111ef050deb8bf6c4e0765f27308290a06ad252bcfd1539',
+)
+
+# ---- RETIRED_HASHES data ----
+# Every hash a now-dropped file was ever shipped with (one per version of its text).
+
+_retired(
+    'skills/security-audit/LICENSE.txt',
+    # the upstream licence file, dropped by the g6 rewrite in NAOTA's own words (6d400b24)
+    'e598e694aa506650c7192d5ea3be0e50aca0d356ea00551c53429f0b01eb6391',
 )
 
 if __name__ == '__main__' and '--hash' in sys.argv:

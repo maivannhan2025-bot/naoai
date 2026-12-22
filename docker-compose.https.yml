@@ -1,25 +1,50 @@
-# HTTPS for one NAOAI on a Docker VPS with ports 80 and 443 free, using Caddy and Let's Encrypt
-# certificates issued on demand.
+# HTTPS cho máy chạy MỘT BẢN NAOAI trên VPS chạy Docker, dùng khi cổng 80 và 443 của máy đang trống.
+# Caddy đứng trước NAOAI và chỉ xin chứng chỉ Let's Encrypt vào lúc có người mở tên miền
+# (on-demand TLS).
 #
-# There is no DOMAIN to set at start. You type the domain inside the app (Settings → Custom
-# domain). On the first request for a name, Caddy asks NAOAI's /tls-check whether it is that
-# domain, and only then requests a certificate. So someone pointing a random name at this IP
-# cannot make the server request certificates for it.
+# Cách bật:
+#   1) docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
+#   2) Vào http://<ip-vps>:7777, mở Cài đặt > Tên miền riêng, nhập tên miền và bấm Lưu.
+#   3) Tạo bản ghi DNS theo hướng dẫn trong app (bản ghi A từ tên miền về <ip-vps>).
+#   4) Mở https://ten-mien-cua-ban. Chứng chỉ tự cấp và tự gia hạn.
 #
-#   1) Start:  docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
-#   2) Open http://<vps-ip>:7777 → Settings → Custom domain → enter the domain → Save.
-#   3) Point the DNS (an A record from the domain to <vps-ip>) as the app explains.
-#   4) Open https://your-domain. The certificate is issued and renewed on its own.
+# Lúc khởi động không cần khai tên miền nào: tên miền nằm trong cài đặt của app. Mỗi lần gặp một
+# tên mới, Caddy hỏi /tls-check của NAOAI trước, NAOAI chỉ gật với đúng tên đã lưu. Vì vậy người lạ
+# trỏ tên miền bậy về IP này cũng không khiến máy đi xin chứng chỉ.
 #
-# Tóm lại: file này chỉ dành cho máy chạy MỘT BẢN NAOAI. This Caddy belongs to the same project
-# as NAOAI, and a machine has a single port 443: a second NAOAI started with this file brings a
-# second Caddy, and whichever starts later fails. For several copies with a domain each, use docker-compose.proxy.yml and
-# docker-compose.multi.yml (one proxy outside every copy, for the whole VPS, that finds new
-# copies through Docker labels).
+# Không hợp với:
+#   - Máy chạy từ hai bản NAOAI trở lên. Caddy ở đây thuộc project của NAOAI, mà máy chỉ có một
+#     cổng 443; bản thứ hai bật file này là có Caddy thứ hai, con lên sau sẽ hỏng. Nhiều bản thì
+#     dùng docker-compose.proxy.yml (một proxy chung đứng ngoài mọi bản, tự thấy bản mới qua nhãn
+#     Docker) kèm docker-compose.multi.yml cho từng bản.
+#   - Docker Manager của Hostinger: proxy của Hostinger đã giữ 80 và 443, ở đó dùng SSL do
+#     Hostinger cấp (xem DEPLOY.md).
 #
-# Not for Hostinger Docker Manager: Hostinger's own proxy already holds 80 and 443, so use the SSL
-# Hostinger provides (see DEPLOY.md). Needs Docker Compose v2.23.1 or newer for configs.content;
-# check with: docker compose version
+# configs.content cần Docker Compose v2.23.1 trở lên; kiểm bằng `docker compose version`.
+services:
+  # Service naota để nguyên như trong docker-compose.yml. Khi Host trùng tên miền đã lưu, server
+  # tự bật cookie Secure, nên không phải thêm biến môi trường nào.
+  caddy:
+    image: caddy:2-alpine
+    container_name: naota-caddy
+    restart: unless-stopped
+    depends_on: [naota]
+    ports: ["80:80", "443:443"]
+    volumes:
+      # Nơi giữ chứng chỉ đã cấp: khởi động lại không phải xin lần nữa.
+      - caddy-data:/data
+      - caddy-config:/config
+    configs:
+      - source: naota_caddyfile
+        target: /etc/caddy/Caddyfile
+
+volumes:
+  caddy-data:
+  caddy-config:
+
+# Caddyfile nhúng thẳng vào compose, khỏi phải tải thêm file. Khối đầu: hỏi NAOAI trước khi xin
+# chứng chỉ. Khối https: mọi tên đã được NAOAI gật đều chuyển về naota:7777. Khối http: đẩy sang
+# https.
 configs:
   naota_caddyfile:
     content: |
@@ -37,26 +62,3 @@ configs:
       http:// {
         redir https://{host}{uri}
       }
-
-services:
-  # The naota service is unchanged. The server turns on Secure cookies by itself when the Host
-  # header matches the domain, so no environment variable is needed.
-  caddy:
-    image: caddy:2-alpine
-    container_name: naota-caddy
-    restart: unless-stopped
-    depends_on:
-      - naota
-    ports:
-      - "80:80"
-      - "443:443"
-    configs:
-      - source: naota_caddyfile
-        target: /etc/caddy/Caddyfile
-    volumes:
-      - caddy-data:/data       # issued certificates, kept across restarts so none is requested twice
-      - caddy-config:/config
-
-volumes:
-  caddy-data:
-  caddy-config:

@@ -1,31 +1,40 @@
-# Line endings, so the same checkout works on Linux, macOS and Windows.
-# By default git decides by itself what is text, and text is stored with LF.
+# How git stores and checks out line endings in the NAOTA repo.
+# One clone has to work on a Linux VPS, in a Docker build, on macOS and on Windows, so line
+# endings are decided here instead of by each machine's core.autocrlf.
+
+# Rule for everything not named below: git guesses text or binary, and keeps text as LF.
 * text=auto eol=lf
 
-# Files that bash or Linux reads must stay LF everywhere. With CRLF a script dies with
-# "bad interpreter" before its first line runs.
-*.sh        text eol=lf
-*.yml       text eol=lf
-*.yaml      text eol=lf
-Dockerfile  text eol=lf
-.dockerignore text eol=lf
-naota.service text eol=lf
+# Three named policies (git "macro" attributes, allowed only in this top-level file). Each pattern
+# below picks one by name, so changing what a policy means is a one-line edit here.
+[attr]lf-only text eol=lf
+[attr]crlf-only text eol=crlf
+[attr]raw-bytes binary
 
-# Scripts that only Windows runs are checked out with CRLF.
-*.bat       text eol=crlf
-*.vbs       text eol=crlf
-*.ps1       text eol=crlf
-*.iss       text eol=crlf
+# lf-only: files read by bash, sh, Docker or systemd. A shell script that arrives with CRLF
+# endings dies with "bad interpreter" before its first line runs, on any OS.
+*.sh        lf-only
+*.yml       lf-only
+*.yaml      lf-only
+Dockerfile  lf-only
+.dockerignore lf-only
+naota.service lf-only
 
-# Binary files: git must never convert, diff or merge them.
-# Images, sound and the SQLite files are byte for byte; a line-ending fix would break them.
-*.png binary
-*.jpg binary
-*.jpeg binary
-*.gif binary
-*.webp binary
-*.mp3 binary
-*.db binary
-*.ico binary
-*.bmp binary
-*.icns binary
+# crlf-only: files that only Windows runs (cmd, wscript, PowerShell, Inno Setup).
+*.bat       crlf-only
+*.vbs       crlf-only
+*.ps1       crlf-only
+*.iss       crlf-only
+
+# raw-bytes: never treated as text, so no line-ending conversion, no text diff and no merge.
+# Images, audio, icons and SQLite files must stay byte for byte; one converted byte breaks them.
+*.png raw-bytes
+*.jpg raw-bytes
+*.jpeg raw-bytes
+*.gif raw-bytes
+*.webp raw-bytes
+*.bmp raw-bytes
+*.ico raw-bytes
+*.icns raw-bytes
+*.mp3 raw-bytes
+*.db raw-bytes

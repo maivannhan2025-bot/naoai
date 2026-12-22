@@ -32,16 +32,10 @@ or still waiting in one are invisible to self-review, and what self-review used 
 
 from __future__ import annotations
 
-import asyncio
-import inspect
-import json
-import re
-import secrets
-import sys
-import time
-from contextlib import closing
-from dataclasses import dataclass, field
+import asyncio, importlib, inspect, json, re, secrets, sys, time
 from typing import Any, Callable, Iterable, Optional
+from dataclasses import dataclass, field
+from contextlib import closing
 
 import agent_lessons as AL
 
@@ -290,14 +284,23 @@ def _next_day(now: float) -> float:
     return agent_budget.day_start(today + _DAY_S + 3600.0)
 
 
+def _optional_module(name: str):
+    """The module called `name`, or None on an install that does not ship it."""
+    try:
+        return importlib.import_module(name)
+    except ImportError:
+        return None
+
+
 def _say(vi: str, en: str) -> str:
     """Owner-facing wording in the configured language; Vietnamese if the locale helper fails."""
     try:
         import localefmt
 
-        return localefmt.chu(vi, en)
-    except Exception:  # noqa: BLE001
-        return vi
+        worded = localefmt.chu(vi, en)
+    except Exception:  # noqa: BLE001 - wording must never break a review
+        worded = None
+    return vi if worded is None else worded
 
 
 def _dump_json(value: Any) -> str:
@@ -480,11 +483,7 @@ class JudgeAdapter:
     Tests swap in a fake with the same methods."""
 
     def _module(self):
-        try:
-            import agent_judge  # noqa: WPS433
-        except ImportError:
-            return None
-        return agent_judge
+        return _optional_module('agent_judge')
 
     def _writable(self):
         module = self._module()
@@ -607,10 +606,10 @@ class ReviewDeps:
     judge: Any = field(default_factory=JudgeAdapter)
     # (agent_key, purpose, at, reason_ref=) -> (ok, why); None uses agent_budget.try_spend
     budget: Optional[Callable[..., tuple]] = None
-    publish: Callable[[dict], Any] = lambda ev: None
-    judge_payload: Callable[[str], dict] = lambda ctx: {}
-    contexts: Callable[[str], list] = lambda key: []
-    legacy: Callable[[str], list] = lambda key: []
+    publish: Callable[[dict], Any] = lambda ev: None  # event out to the dashboard bus
+    judge_payload: Callable[[str], dict] = lambda ctx: {}  # judge view of one context
+    contexts: Callable[[str], list] = lambda key: []  # every context an agent sits in
+    legacy: Callable[[str], list] = lambda key: []  # lessons still kept in the old file
     clock: Callable[[], float] = time.time
     spawn: Callable[[Any], Any] = field(default=asyncio.ensure_future)
 
@@ -1930,12 +1929,13 @@ class ReviewHost:
         import agent_budget as AB
         import agent_pulse as AP
 
-        ensure(store)
         key = str(agent_key)
+        ensure(store)
+        # Active lessons grouped by where they apply.
         by_scope: dict = {}
-        for row in AL.lessons(store, key, status='active'):
-            entry = {name: row[name] for name in _LESSON_VIEW_FIELDS}
-            by_scope.setdefault(row['scope'], []).append(entry)
+        for lesson in AL.lessons(store, key, status='active'):
+            shown = {name: lesson[name] for name in _LESSON_VIEW_FIELDS}
+            by_scope.setdefault(lesson['scope'], []).append(shown)
         # Private chats first, then teams, and lessons used everywhere last.
         ordered = sorted(
             by_scope, key=lambda scope: (scope == '*', not scope.startswith('dm:'), scope)
@@ -2119,10 +2119,9 @@ def register_with_pulse() -> bool:
     and the reverter for each self-review change kind. Without P's modules nothing happens (False)."""
     if _wired['pulse']:
         return True
-    try:
-        import agent_pulse as AP
-        import agent_pulse_host as PH
-    except ImportError:
+    AP = _optional_module('agent_pulse')
+    PH = _optional_module('agent_pulse_host')
+    if AP is None or PH is None:
         return False
 
     async def handle_reason(_host, reason):

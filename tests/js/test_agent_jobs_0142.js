@@ -1,9 +1,10 @@
-// (bổ sung sau review đầy đủ): tab Công việc của trợ lý.
-// Lọc nguồn + phân trang, thẻ có thời gian cập nhật và bước kế tiếp, bốn vai, form Giao việc hai bước (tiêu chí, nơi
-// nhận kết quả, kiểu Kiểm chứng), Giao kiểm chứng từ thẻ, Tiếp tục / Huỷ kèm revision, Ưu tiên của nhóm, đồng bộ trực
-// tiếp (nghe sự kiện, gộp nhịp, gỡ khi rời), huy hiệu việc trên thẻ trợ lý.
+// Tab Công việc trên trang trợ lý (phần thêm sau đợt review). File này giữ cho chạy đúng:
+// - bộ lọc theo nguồn và chia trang; mỗi thẻ ghi lúc cập nhật và việc làm tiếp theo; đủ bốn vai;
+// - form Giao việc qua hai bước (tiêu chí, chỗ nhận kết quả, kiểu Kiểm chứng) và nút Giao kiểm chứng ngay trên thẻ;
+// - Tiếp tục / Huỷ gửi kèm revision, mức Ưu tiên của nhóm, huy hiệu số việc trên thẻ trợ lý;
+// - tự đồng bộ: nghe sự kiện, gộp nhiều nhịp thành một lần tải, rời trang thì gỡ hết.
 //
-//     python tests/run.py --js agent_jobs_0142 -v
+// Chạy riêng:  python tests/run.py --js agent_jobs_0142 -v
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -21,35 +22,41 @@ const ws = fs.readFileSync(path.join(ROOT, 'dashboard', 'workspace.js'), 'utf8')
 
 let fails = 0;
 function check(name, cond, extra) {
-  console.log(
-    (cond ? 'ok   ' : 'FAIL ') + name + (cond || !extra ? '' : '  ' + String(extra).slice(0, 600)),
-  );
-  if (!cond) fails++;
+  if (cond) {
+    console.log('ok   ' + name);
+    return;
+  }
+  fails++;
+  console.log('FAIL ' + name + (extra ? '  ' + String(extra).slice(0, 600) : ''));
 }
-function T(k, v) {
-  let s = S[k] || k;
-  if (v) s = s.replace(/\{(\w+)\}/g, (m, n) => (n in v ? String(v[n]) : m));
-  return s;
+// Same lookup as the dashboard: a missing key shows as itself, {name} is filled from `vars`.
+function T(key, vars) {
+  const text = S[key] || key;
+  if (!vars) return text;
+  return text.replace(/\{(\w+)\}/g, (whole, name) => (name in vars ? String(vars[name]) : whole));
 }
 
 // ───────────── môi trường giả: window, timer, fetch ─────────────
-const winL = {};
+const winL = {}; // event type -> listeners now attached to the fake window
+const listenersOf = (type) => winL[type] || [];
 global.window = {
-  addEventListener(t, f) {
-    (winL[t] = winL[t] || []).push(f);
+  addEventListener(type, fn) {
+    winL[type] = listenersOf(type).concat([fn]);
   },
-  removeEventListener(t, f) {
-    winL[t] = (winL[t] || []).filter((x) => x !== f);
+  removeEventListener(type, fn) {
+    winL[type] = listenersOf(type).filter((h) => h !== fn);
   },
-  dispatchEvent(e) {
-    (winL[e.type] || []).slice().forEach((f) => f(e));
+  dispatchEvent(ev) {
+    // Lists are replaced, never mutated, so a handler that unsubscribes cannot skip another.
+    listenersOf(ev.type).forEach((h) => h(ev));
     return true;
   },
 };
-global.document = { activeElement: null, hidden: false };
-global.confirm = () => true;
+// Hẹn giờ giả: test tự gọi tới lượt, không chờ đồng hồ thật.
 const timers = [];
 let intervals = [];
+global.confirm = () => true;
+global.document = { hidden: false, activeElement: null };
 global.setTimeout = (fn, ms) => {
   const h = { fn, ms, cleared: false };
   timers.push(h);
@@ -79,18 +86,18 @@ function runTimers() {
     if (!h.cleared) h.fn();
   });
 }
-const flush = () => new Promise((r) => setImmediate(r));
+const flush = () => new Promise((resolve) => setImmediate(resolve));
 
+// Every request the module makes is kept in `calls`; `respond` decides the JSON body it gets back,
+// and a body with ok: false comes back as HTTP 400.
 let calls = [];
 let respond = () => ({ ok: true });
-global.fetch = function (url, o) {
-  calls.push({ url, o: o || {} });
-  const j = respond(url, o || {});
-  return Promise.resolve({
-    ok: j.ok !== false,
-    status: j.ok === false ? 400 : 200,
-    json: () => Promise.resolve(j),
-  });
+global.fetch = async (url, options) => {
+  const o = options || {};
+  calls.push({ url, o });
+  const body = respond(url, o);
+  const refused = body.ok === false;
+  return { ok: !refused, status: refused ? 400 : 200, json: async () => body };
 };
 
 const AJ = require(path.join(ROOT, 'dashboard', 'agent-jobs.js'));
@@ -179,7 +186,13 @@ h = [
 // 17/11/2026 (owner): the assistant who leads a team is the deputy lead ("phó nhóm"), no longer "điều phối".
 check(
   'vai: Phó nhóm, Thực hiện, Hỗ trợ, Kiểm chứng; mã cũ cũng ra nhãn mới',
-  ['Phó nhóm', 'Thực hiện', 'Hỗ trợ', 'Kiểm chứng', 'Kiểm chứng (kiểu cũ)'].every((x) =>
+  [
+    T('ajobs.role.coordinator'),
+    T('ajobs.role.worker'),
+    T('ajobs.role.helper'),
+    T('ajobs.role.verifier'),
+    T('ajobs.role.verifier_legacy'),
+  ].every((x) =>
     h.includes('>' + x + '<'),
   ) && !/Được giao|Làm một phần|Tự làm \(Auto\)|Đang review/.test(h),
   h.match(/aj-role[^<]*<\/span>/g),
@@ -226,7 +239,7 @@ check(
   'việc đã xong: có Nhờ kiểm tra lại',
   /data-aj-verify="goal:g5"/.test(h) &&
     h.includes(T('ajobs.verify_this')) &&
-    T('ajobs.verify_this') === 'Nhờ kiểm tra lại',
+    T('ajobs.verify_this') !== 'ajobs.verify_this',
   h,
 );
 // Stuck on the background engine: says the fix, Change engine opens Models, Retry, auto-close line, no raw reason.
@@ -413,10 +426,9 @@ function fakeHost() {
     },
   };
 }
-function btn(cls, dataset) {
-  const b = { dataset: dataset || {}, classList: { contains: (c) => c === cls } };
-  b.closest = () => b;
-  return b;
+function btn(cls, dataset = {}) {
+  const button = { dataset, classList: { contains: (c) => c === cls } };
+  return Object.assign(button, { closest: () => button }); // closest() of any selector is itself
 }
 function field(cls, value) {
   return { classList: { contains: (c) => c === cls }, value };

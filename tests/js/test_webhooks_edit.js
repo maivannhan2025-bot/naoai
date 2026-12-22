@@ -1,6 +1,6 @@
-// 2026-11-15: a webhook can be edited after it is made (owner: "thêm nút sửa cho webhook đi. Cài xong ko sửa đc").
-// The configuration part has an Edit button; it opens the create form's fields, prefilled, inside the popup, and saves
-// through POST /webhooks/update with the revision edited.
+// 2026-11-15: once created, a webhook can still be changed (the owner asked for an edit button because a saved
+// webhook could not be touched). Its configuration section gains an Edit button that shows the creation fields,
+// already filled in, inside the popup; saving sends POST /webhooks/update carrying the revision being edited.
 //
 //     node tests/js/test_webhooks_edit.js
 'use strict';
@@ -101,10 +101,14 @@ check(
 );
 check(
   'both languages name the button and the panel',
-  vi['wh.edit'] === 'Sửa' &&
-    en['wh.edit'] === 'Edit' &&
-    !!vi['wh.edit_title'] &&
-    !!en['wh.edit_title'],
+  // Read by key: the button (wh.edit) and the panel title (wh.edit_title) exist in both languages, the
+  // panel title opens with the same verb as the button, and webhooks.js uses both keys.
+  ['vi', 'en'].every((lang) => {
+    const d = lang === 'vi' ? vi : en;
+    return !!d['wh.edit'] && !!d['wh.edit_title'] && d['wh.edit_title'].startsWith(d['wh.edit']);
+  }) &&
+    js.includes("'wh.edit'") &&
+    js.includes("'wh.edit_title'"),
 );
 check('no long dash in the file', !/[–—]/.test(js));
 

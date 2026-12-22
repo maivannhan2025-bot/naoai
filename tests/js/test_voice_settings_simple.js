@@ -1,20 +1,21 @@
 /* Thẻ Giọng nói gọn (voice-call-spec mục 5).
 
-   Bấm mic là gọi Naota, nên trang Cài đặt chỉ còn: dòng "Đang dùng", Giọng Naota (danh sách đổi
-   theo đường gọi); Nâng cao có Đường gọi, Bộ não trả lời nhanh (trả lại), Tốc độ đọc,
-   ElevenLabs. Mọi ô tự lưu, không còn nút Lưu. Phần máy tự lo (ngôn ngữ nghe, im lặng rồi gửi,
-   ngắt lời, nhịp hội thoại, tai nghe lại, đọc trả lời bằng giọng, key OpenAI) không còn ô nhập.
+   Mic giờ là nút gọi Naota, vì thế trang Cài đặt chỉ giữ lại: dòng "Đang dùng" và Giọng Naota
+   (danh sách thay theo đường gọi); mục Nâng cao gồm Đường gọi, Bộ não trả lời nhanh (đã đưa lại),
+   Tốc độ đọc, ElevenLabs. Ô nào cũng tự lưu, bỏ hẳn nút Lưu. Những thứ máy tự xử lý (ngôn ngữ
+   nghe, im bao lâu thì gửi, ngắt lời, nhịp nói, nghe lại tai nghe, đọc câu trả lời, key OpenAI)
+   không còn ô để nhập.
 
-   Phần 1 soi khung tĩnh và dây nối; phần 2 CHẠY renderVoiceCard() thật trên DOM giả cho ba đường
-   gọi và kiểm cái gì được lưu khi đổi từng ô.
+   Phần 1 đọc khung HTML tĩnh và các chỗ nối; phần 2 gọi renderVoiceCard() thật trên một DOM giả
+   với từng đường gọi trong ba đường, rồi xem mỗi lần đổi một ô thì thứ gì được lưu.
 
    Chạy: node tests/js/test_voice_settings_simple.js
-   Ghi chú: KHÔNG dùng ký tự em dash. */
+   Lưu ý: file này không chứa ký tự gạch dài (em dash). */
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { khoiTheoId } = require('./_khoi_html');
+const { khoiTheoId, cacLuaChon } = require('./_khoi_html');
 
 const root = path.join(__dirname, '..', '..');
 const doc = (p) => fs.readFileSync(path.join(root, p), 'utf8');
@@ -56,9 +57,14 @@ for (const id of [
   'voiceSel',
 ])
   check(`thẻ Giọng nói có #${id}`, card.includes(`id="${id}"`));
+// Đọc từng <option> của ô #giongMay (nằm trong thẻ, đã kiểm ở trên) theo tên thuộc tính: đúng bốn giá trị,
+// đúng thứ tự hiện ra, ba mục có nhãn từ điển, ChatGPT Live là tên riêng nên không dịch.
+const engineOpts = cacLuaChon(khoiTheoId(card, 'giongMay'));
 check(
   'Đường gọi có đủ bốn lựa chọn',
-  ['auto', 'chatgpt', 'api', 'basic'].every((v) => card.includes(`<option value="${v}"`)),
+  JSON.stringify(engineOpts.map((o) => o.attrs.value)) === JSON.stringify(['auto', 'chatgpt', 'api', 'basic']) &&
+    JSON.stringify(engineOpts.map((o) => o.attrs['data-i18n'] || '')) ===
+      JSON.stringify(['settings.vc_engine_auto', '', 'settings.vc_engine_api', 'settings.vc_engine_basic']),
 );
 check(
   'tên đường gọi viết ChatGPT Live, không có chữ song công',

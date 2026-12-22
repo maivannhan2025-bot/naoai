@@ -15,17 +15,12 @@ No network. Pinned:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import json
-import os
-import tempfile
+import json, os, tempfile
 from unittest.mock import patch
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-ear-'))
 
-import main  # noqa: E402
-import nghe_sua  # noqa: E402
-import stt  # noqa: E402
-import voice_ear  # noqa: E402
+import main, nghe_sua, stt, voice_ear  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 client = TestClient(main.app, base_url='http://127.0.0.1')
@@ -246,18 +241,22 @@ class CannedResponse:
 
 
 class RecordingHttpClient:
-    def __init__(self, *a, **k):
-        pass
+    """Takes httpx.AsyncClient's place: notes the one request it gets and answers it canned."""
+
+    def __init__(self, *args, **kwargs):
+        self.client_options = kwargs
+
+    async def post(self, url, headers=None, data=None, files=None):
+        outgoing['url'] = url
+        outgoing['auth'] = dict(headers or {}).get('Authorization')
+        outgoing['form'] = dict(data or {})
+        return CannedResponse()
 
     async def __aenter__(self):
         return self
 
-    async def __aexit__(self, *a):
+    async def __aexit__(self, *exc_info):
         return False
-
-    async def post(self, url, headers=None, data=None, files=None):
-        outgoing.update(url=url, auth=(headers or {}).get('Authorization'), form=dict(data or {}))
-        return CannedResponse()
 
 
 with patch.object(stt.httpx, 'AsyncClient', RecordingHttpClient):

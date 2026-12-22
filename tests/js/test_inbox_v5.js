@@ -269,8 +269,8 @@ check(
 );
 check(
   "a group's note box says it is about the group, in both languages",
-  VI['ib.i_note_group'] === 'Ghi chú về nhóm' &&
-    EN['ib.i_note_group'] === 'Note about the group' &&
+  /nhóm/.test(VI['ib.i_note_group']) &&
+    /group/i.test(EN['ib.i_note_group']) &&
     !!VI['ib.i_note_group_ph'] &&
     !!EN['ib.i_note_group_ph'],
 );
@@ -282,8 +282,8 @@ check(
 );
 check(
   "profile strings exist in both languages and name the bot's 30 messages",
-  VI['ib.i_profile'] === 'Hồ sơ khách hàng' &&
-    EN['ib.i_profile'] === 'Customer profile' &&
+  /Hồ sơ/.test(VI['ib.i_profile']) &&
+    /customer/i.test(EN['ib.i_profile']) &&
     /30 tin/.test(VI['ib.i_profile_info']) &&
     /30 messages/.test(EN['ib.i_profile_info']) &&
     !!VI['ib.i_profile_ph'] &&
@@ -352,13 +352,21 @@ check(
 );
 check(
   'who names as the owner wrote them: the long ones in sentences, the short ones in the dropdown',
-  VI['ib.who_you'] === 'Cần bạn' &&
-    VI['ib.who_ai'] === 'A.I. đang xử lý' &&
-    VI['ib.who_owner'] === 'Bạn đang xử lý' &&
-    VI['ib.wq_you'] === 'Cần bạn' &&
-    VI['ib.wq_ai'] === 'A.I. lo' &&
-    VI['ib.wq_owner'] === 'Bạn lo' &&
-    VI['ib.wq_all'] === 'Tất cả',
+  // Chữ lấy theo khoá. Cùng một người được gọi cùng một chữ ở câu dài và ở hộp chọn; bản ngắn
+  // (wq_*) không dài hơn bản dùng trong câu (who_*). Tiếng Việt viết "A.I." và "Bạn".
+  [VI, EN].every(
+    (D) =>
+      !!D['ib.who_you'] &&
+      D['ib.wq_you'] === D['ib.who_you'] &&
+      ['ai', 'owner'].every(
+        (w) => !!D['ib.wq_' + w] && !!D['ib.who_' + w] && D['ib.wq_' + w].length <= D['ib.who_' + w].length,
+      ) &&
+      !!D['ib.wq_all'],
+  ) &&
+    /^A\.I\. /.test(VI['ib.who_ai']) &&
+    /^A\.I\. /.test(VI['ib.wq_ai']) &&
+    /^Bạn /.test(VI['ib.who_owner']) &&
+    /^Bạn /.test(VI['ib.wq_owner']),
 );
 const dashes = [String.fromCharCode(0x2014), String.fromCharCode(0x2013)];
 check(

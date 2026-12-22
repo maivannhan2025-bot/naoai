@@ -2,8 +2,9 @@
 //
 //     python tests/run.py --js resonance_a5_ui -v
 //
-// Hàm thuần chạy dưới node: ô chọn chỉ liệt kê trợ lý đã bật Cộng hưởng (không theo tag), dòng đội theo dữ liệu
-// `team` của goal view, hai nút của chủ dự án (Bật lại người review, Bỏ yêu cầu review) và request chúng gửi.
+// Gọi hàm thuần dưới node. Ghim: ô chọn chỉ đưa ra những trợ lý đã bật Cộng hưởng (tag không quyết định);
+// dòng đội đọc từ trường `team` của goal view; chủ dự án có hai nút, Bật lại người review và Bỏ yêu cầu review,
+// cùng request mà mỗi nút gửi đi.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -104,13 +105,19 @@ const team = {
 h = RS.viewHtml(
   Object.assign({}, base, { block_reason: 'review_changes', run_state: 'waiting', team: team }),
 );
-check('dòng đội: ai làm, ai review', h.includes('Làm: lam · Review: duyet'));
+const fill = (k, v) => Object.keys(v).reduce((s, n) => s.split('{' + n + '}').join(v[n]), vi[k]);
+check('dòng đội: ai làm, ai review', h.includes(fill('resonance.a5_team', { maker: 'lam', reviewer: 'duyet' })));
 check(
   'bản đã review: mã ngắn và kết luận kèm vòng',
-  h.includes('Bản đã review: abcd1234 · Cần sửa (vòng 1/2)'),
+  h.includes(
+    fill('resonance.a5_reviewed', {
+      sha: 'abcd1234',
+      verdict: fill('resonance.a5_v_changes', { k: 1, max: 2 }),
+    }),
+  ),
 );
-check('lượt còn theo vai', h.includes('Lượt còn: làm 2/4 · review 3/4'));
-check('đang chờ người làm sửa theo góp ý', h.includes('Đang chờ lam sửa theo góp ý'));
+check('lượt còn theo vai', h.includes(fill('resonance.a5_calls', { m: 2, mc: 4, r: 3, rc: 4 })));
+check('đang chờ người làm sửa theo góp ý', h.includes(fill('resonance.a5_wait_fix', { maker: 'lam' })));
 check(
   'góp ý review trong phần mở rộng (thoát ký tự)',
   h.includes(vi['resonance.a5_fixes']) &&

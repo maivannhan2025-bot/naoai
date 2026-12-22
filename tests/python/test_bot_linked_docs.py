@@ -17,27 +17,17 @@ before each turn looked only at the brain's .md and .txt files. The checks cover
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import io
-import os
-import sys
-import tempfile
-import threading
-import zipfile
+import contextlib, asyncio, io, os, sys, tempfile, threading, zipfile  # noqa: E401
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-bld-')
 
-try:
+with contextlib.suppress(Exception):  # stdout may be a stream without reconfigure()
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import httpx  # noqa: E402
 
-import bot_linked_docs as bld  # noqa: E402
-import chatbot_grounding  # noqa: E402
-import chatbot_runtime  # noqa: E402
+import bot_linked_docs as bld, chatbot_grounding, chatbot_runtime  # noqa: E401,E402
 
 failures = []
 

@@ -7,29 +7,37 @@ projector. The result is an input to a prompt, not a complete prompt."""
 
 from __future__ import annotations
 
+from contextlib import suppress
 import contextvars
 import hashlib
 import inspect
 import json
 import math
 import os
+from pathlib import Path
 import re
 import stat
 import sys
 import threading
 import types
-from contextlib import suppress
-from pathlib import Path
 
 import yaml
 
 from improvement_store import _hash
-from improvement_trial_context import ContextSource, _check_path, _read, _root
+from improvement_trial_context import (
+    ContextSource,
+    _check_path,
+    _read,
+    _root,
+)
 
+_MIB = 1024 * 1024
+# Caps on one plugin capture: file count, total bytes, directory entries walked, and the bytes
+# of runtime code loaded for a single plugin.
 MAX_PLUGIN_FILES = 512
-MAX_PLUGIN_BYTES = 8 * 1024 * 1024
+MAX_PLUGIN_BYTES = 8 * _MIB
 MAX_PLUGIN_ENTRIES = 2048
-MAX_PLUGIN_RUNTIME_BYTES = 1024 * 1024
+MAX_PLUGIN_RUNTIME_BYTES = _MIB
 _SLUG_FORM = re.compile(r'[a-z0-9][a-z0-9._-]{0,63}\Z')
 _TOOL_FORM = re.compile(r'[a-z][a-z0-9_]{0,63}\Z')
 _HOST_LOCKS = (type(threading.Lock()), type(threading.RLock()))
@@ -71,7 +79,10 @@ _GOAL_FILE = (
 # Pinned again after the diff was audited: the plugin now opens its store with `RS.shared()`
 # rather than `RS.GoalStore()` (one store per file); the branches of `_visible` and their results
 # did not change.
-_GOAL_SOURCE_HASH = '7c8e19fde4e74373526bf8f4d137b0071deaa754cd026d3145b19e75f46eda24'
+# Pinned once more for the 1.172.0 rewrite: `_visible` and `_turn` import the names they call
+# (`agent_gate`, `current`, `loi_cua_luot`) and `_visible` checks an empty vault before importing.
+# Same reads, same branches, same results; still data-only.
+_GOAL_SOURCE_HASH = 'a0b057416d9a80787dbd957fa13824d8e4ab36dae50068503e508185406a01f6'
 _WATCHED_SERVER_FILES = (
     'plugins_host.py',
     'packs.py',

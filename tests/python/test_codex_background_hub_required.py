@@ -24,14 +24,7 @@ own required, scoped hub. Each `_build_codex` lane also sends the job's own leve
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
-import asyncio
-import json
-import os
-import re
-import sys
-import tempfile
-import time
-import tomllib
+import asyncio, json, os, re, sys, tempfile, time, tomllib  # noqa: E401
 from pathlib import Path
 
 # Overwrite rather than setdefault: in the production container these variables name real
@@ -49,11 +42,7 @@ for folder in ('state', 'home', 'brains/Brain Default/Naota'):
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import aux_engine  # noqa: E402
-import claude_cli  # noqa: E402
-import config as cfgmod  # noqa: E402
-import mcp_hub  # noqa: E402
-import reminders  # noqa: E402
+import aux_engine, claude_cli, config as cfgmod, mcp_hub, reminders  # noqa: E401,E402
 
 # There is no codex binary in CI; the command line is only built, never run.
 claude_cli.find_codex_cli = lambda: 'codex'
@@ -332,15 +321,17 @@ def check_router():
 class ScriptedEngine:
     """Engine stub that yields a fixed list of events and counts how often it was queried."""
 
+    unavailable = False
+
     def __init__(self, events, provider=None):
         self.events = events
         self.ran = 0
-        self.session_id = None
+        self.reset_session()
         if provider:
             self.provider = provider
 
     def is_available(self):
-        return True
+        return not self.unavailable
 
     def reset_session(self):
         self.session_id = None

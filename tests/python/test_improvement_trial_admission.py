@@ -5,23 +5,19 @@ query ever leaves the machine.
 public helpers (admit, count, assert_no_admission) must keep their names.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import copy
-import json
-import sqlite3
-import time
-import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+import copy
 from dataclasses import replace
+import json, sqlite3, time, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 import test_improvement_trial_associations as association_fixture
-import improvement_store as IM
+from agent_ledger import CallLedger
 from improvement_assets import capture_source
 from improvement_claude import ClaudeTrialAdapter
-from agent_ledger import CallLedger
+import improvement_store as IM
 
 try:
     import improvement_trial_admission as A
@@ -105,14 +101,17 @@ class AdmissionTests(unittest.TestCase):
         )
         self.admission = A.TrialAdmission(self.host)
         self.verified = {'supported': True, 'reason': None, 'capability_hash': 'c' * 64}
+        # Other suites stop `verify_patch` themselves, so it stays an attribute.
         self.verify_patch = patch.object(ClaudeTrialAdapter, 'verify', return_value=self.verified)
-        self.verify = self.verify_patch.start()
         self.addCleanup(self.verify_patch.stop)
+        self.verify = self.verify_patch.start()
 
     # Public fixture helpers, called from other suites as well.
 
     def admit(self, **changes):
-        return self.admission.admit(self.owner, {**self.public, **changes})
+        request = dict(self.public)
+        request.update(changes)
+        return self.admission.admit(self.owner, request)
 
     def count(self, table):
         return self.f.count(table)

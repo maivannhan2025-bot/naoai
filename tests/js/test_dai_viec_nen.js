@@ -13,6 +13,9 @@
 const fs = require('fs');
 const path = require('path');
 const strip = require('../../dashboard/background-strip.js');
+// Expected wording comes from vi.json with the {name} slots filled, like the strip itself does.
+const VI = require('../../dashboard/i18n/vi.json');
+const say = (key, params) => VI[key].replace(/\{(\w+)\}/g, (whole, name) => String(params[name]));
 
 const decide = strip.quyetDinh;
 const ageLabel = strip.tuoi;
@@ -91,10 +94,10 @@ check(
   'có việc đang chạy: chỉ vẽ việc đang chạy, không kèm 9 nhắc hẹn',
   view.chips.length === 1 && view.chips[0].status === 'running',
 );
-check('có việc đang chạy: tiêu đề nói đúng số', view.dau.indexOf('1 việc đang chạy ngầm') === 0);
+check('có việc đang chạy: tiêu đề nói đúng số', view.dau.indexOf(say('bgs.dau_run', { count: 1 })) === 0);
 check(
   'việc của chính hội thoại này được đếm riêng',
-  view.dau.indexOf('1 của hội thoại này') !== -1,
+  view.dau.indexOf(say('bgs.cua_hoi_thoai', { count: 1 })) !== -1,
 );
 check('đang chạy thì không kèm cảnh báo điều phối', view.warn === '');
 
@@ -164,11 +167,11 @@ const NOW_MS = 1_800_000_000_000;
 const startedSecondsAgo = (seconds) => NOW_MS / 1000 - seconds;
 check(
   'đã chạy dưới 1 phút: vừa bắt đầu',
-  ageLabel(startedSecondsAgo(20), NOW_MS) === 'vừa bắt đầu',
+  ageLabel(startedSecondsAgo(20), NOW_MS) === say('bgs.age_now'),
 );
-check('đã chạy 7 phút', ageLabel(startedSecondsAgo(420), NOW_MS) === 'đã chạy 7 phút');
-check('đã chạy 1 giờ 7 phút', ageLabel(startedSecondsAgo(4020), NOW_MS) === 'đã chạy 1 giờ 7 phút');
-check('không có mốc thời gian: không bịa số', ageLabel(0, NOW_MS) === 'vừa bắt đầu');
+check('đã chạy 7 phút', ageLabel(startedSecondsAgo(420), NOW_MS) === say('bgs.age_min', { n: 7 }));
+check('đã chạy 1 giờ 7 phút', ageLabel(startedSecondsAgo(4020), NOW_MS) === say('bgs.age_hour', { h: 1, m: 7 }));
+check('không có mốc thời gian: không bịa số', ageLabel(0, NOW_MS) === say('bgs.age_now'));
 
 const stripSource = fs.readFileSync(STRIP_FILE, 'utf8');
 const sourceHas = (needle) => stripSource.indexOf(needle) !== -1;

@@ -19,23 +19,13 @@ CI goes through here too, on several machines with several files at once. Every 
 gets its own Python process and its own temp folder.
 """
 
-import contextlib
-import importlib.util
-import json
-import os
-import queue
-import shutil
-import stat
-import subprocess
-import sys
-import tempfile
-import time
+import contextlib, importlib.util, json, os, queue, shutil, stat, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-PY_DIR = ROOT / 'tests' / 'python'
-JS_DIR = ROOT / 'tests' / 'js'
+TESTS_DIR = Path(__file__).resolve().parent
+ROOT = TESTS_DIR.parent
+PY_DIR, JS_DIR = TESTS_DIR / 'python', TESTS_DIR / 'js'
 
 # Seconds each file took last time. Only used to balance the groups: a stale or missing entry can
 # make one group a few minutes longer, but never drops or repeats a test, because the file list
@@ -214,8 +204,8 @@ def _run_one(command, env, cwd=ROOT, limit_s=None):
 def doc_thoi_gian() -> dict:
     """The stored duration of each file in seconds, or {} when the file is missing or broken."""
     try:
-        stored = json.loads(TIMINGS.read_text(encoding='utf-8'))['giay']
-        return {name: float(seconds) for name, seconds in stored.items()}
+        buckets = json.loads(TIMINGS.read_text(encoding='utf-8'))['theo_giay']
+        return {name: float(seconds) for seconds, names in buckets.items() for name in names}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return {}
 
@@ -373,12 +363,22 @@ def _save_timings(measured_now: dict, ra) -> None:
     still_there |= {path.name for path in JS_DIR.glob('test_*.*js')}
     merged = {name: s for name, s in doc_thoi_gian().items() if name in still_there}
     merged.update({name: round(s, 1) for name, s in measured_now.items()})
-    payload = {
-        '_ghi_chu': 'Thời gian chạy từng file test (giây), chỉ để chia nhóm CI cho đều. '
-        'Cập nhật: python tests/run.py --py --jobs 4 --update-timings',
-        'giay': dict(sorted(merged.items())),
-    }
-    TIMINGS.write_text(json.dumps(payload, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+    # Files that took the same time share one line, slowest first: the top of the file is what
+    # decides how even the CI groups come out.
+    buckets = {}
+    for name, seconds in merged.items():
+        buckets.setdefault(seconds, []).append(name)
+    rows = [
+        f'  "{seconds}": ' + json.dumps(sorted(buckets[seconds]), ensure_ascii=False)
+        for seconds in sorted(buckets, reverse=True)
+    ]
+    note = json.dumps(
+        'Số giây mỗi file test chạy, gom các file cùng số giây vào một dòng, chậm nhất ở trên. '
+        'Chỉ dùng để chia nhóm CI cho đều. Đo lại: python tests/run.py --py --jobs 4 --update-timings',
+        ensure_ascii=False,
+    )
+    text = '{\n "ghi_chu": ' + note + ',\n "theo_giay": {\n' + ',\n'.join(rows) + '\n }\n}\n'
+    TIMINGS.write_text(text, encoding='utf-8', newline='\n')
     ra(f'Đã ghi {len(measured_now)} số đo vào {TIMINGS.relative_to(ROOT)}')
 
 

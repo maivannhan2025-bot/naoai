@@ -1,10 +1,10 @@
-/* Hành vi mở phiên/chạy workflow, không gửi nhầm khi phản hồi mạng về sai thứ tự. */
-const assert = require('assert');
-const fs = require('fs');
-const vm = require('vm');
-const path = require('path');
-const root = path.join(__dirname, '../..');
-const source = fs.readFileSync(path.join(root, 'dashboard/workspace.js'), 'utf8');
+/* Mở phiên và chạy workflow trên trang Cộng sự: phản hồi mạng có về lộn thứ tự thì cũng không được gửi nhầm chỗ. */
+const assert = require('assert'),
+  fs = require('fs'),
+  vm = require('vm'),
+  path = require('path');
+const WORKSPACE_JS = path.resolve(__dirname, '..', '..', 'dashboard', 'workspace.js');
+const source = fs.readFileSync(WORKSPACE_JS, 'utf8');
 const section = source.slice(
   source.indexOf('\tasync function openChat('),
   source.indexOf('\tfunction showError('),
@@ -108,7 +108,7 @@ const deferred = () => {
     !String(errors[0]).includes('Cannot create session'),
     'không rò chữ của server ra màn hình',
   );
-  const nguon = fs.readFileSync(path.join(root, 'dashboard/workspace.js'), 'utf8');
+  const nguon = fs.readFileSync(WORKSPACE_JS, 'utf8');
   assert.ok(!/veLoi\(e\.message/.test(nguon), 'CANARY: không hiện message của lỗi ném ra');
   assert.ok(!/new Error\(n\.error/.test(nguon), 'CANARY: không bọc chữ server thành thông báo');
   await ctx.runWorkflow();

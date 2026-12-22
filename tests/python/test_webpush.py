@@ -24,17 +24,14 @@ while building this: same salt plus same ephemeral key gave EXACTLY the same byt
 It is left out here to avoid adding a dependency just for a test.
 """
 
-import os
-import struct
-import tempfile
+import contextlib, os, struct, tempfile
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-push-'))
 
 from cryptography.hazmat.primitives import hashes, serialization  # noqa: E402
-from cryptography.hazmat.primitives.asymmetric import ec  # noqa: E402
-from cryptography.hazmat.primitives.asymmetric import utils as au  # noqa: E402
+from cryptography.hazmat.primitives.asymmetric import ec, utils as au  # noqa: E402
 
 import webpush  # noqa: E402
 
@@ -193,20 +190,17 @@ class _FakeResponse:
         self.text = ''
 
 
-class _FakeClient:
+class _FakeClient(contextlib.AbstractAsyncContextManager):
     """Stands in for httpx.AsyncClient: records every request, answers with codes the test sets."""
 
     requests = []
     status_by_url = {}
 
     def __init__(self, *args, **kwargs):
-        pass
+        self.timeout = kwargs.get('timeout')
 
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *args):
-        return False
+    async def __aexit__(self, exc_type, exc, tb):
+        return None  # an error inside `async with` still propagates
 
     async def post(self, url, content=None, headers=None, **kwargs):
         _FakeClient.requests.append({'url': url, 'body': content, 'headers': headers or {}})

@@ -10,64 +10,20 @@ Permission check: `mcp_catalog.allowed(connector, connection perm, run mode, too
 mode arrives in the X-Naota-Mode header (CLI engines) or as an argument (API engines).
 """
 
-import asyncio
-import contextlib
-import contextvars
-import fnmatch
-import hashlib
-import json
-import os
-import re
+import asyncio, contextlib, contextvars, fnmatch, hashlib, json, os, re  # noqa: E401
 import secrets as _secrets  # mints and compares the hub token
-import sys
-import threading
-import time
+import sys, threading, time  # noqa: E401
 from collections import deque
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import quote, unquote
 
-import agent_recall
-import chatbot_doc_tools
-import code_mode
-import coding_files
+import agent_recall, chatbot_doc_tools, code_mode, coding_files  # noqa: E401
 
 # NAOTA modules, grouped by area
-import config
-import default_brain
-import delivery_ledger
-import doc_text
-import hub_trace
-import job_recipes
-import kept
-import localefmt
-import main_prompt_rendering
-import mcp_catalog
-import mcp_client
-import mcp_store
-import once_ledger
-import order_receipt
-import price_check
-import scout
-import secret_guard
-import section_select
-import send_receipt
-import skill_finder
-import skill_router
-import skill_usage
-import team_gate
-import tool_finder
-import tool_images
-import tool_pins
-import tool_result_reuse
-import tool_result_shaper
-import tool_result_tools
-import turn_context
-import turn_ledger
-import wiki_recall
-import zalo_sent_ledger
-import zalo_voice_history
+import config, default_brain, delivery_ledger, doc_text, hub_trace, job_recipes, kept, localefmt, main_prompt_rendering, mcp_catalog, mcp_client, mcp_store, once_ledger, order_receipt, price_check, scout, secret_guard  # noqa: E401
+import section_select, send_receipt, skill_finder, skill_router, skill_usage, team_gate, tool_finder, tool_images, tool_pins, tool_result_reuse, tool_result_shaper, tool_result_tools, turn_context, turn_ledger, wiki_recall, zalo_sent_ledger, zalo_voice_history  # noqa: E401
 from config import STATE_DIR
 from fastapi.responses import JSONResponse, Response
 
@@ -96,11 +52,9 @@ _CACHE_STALE_THIEU_MAX = 300
 _CACHE_MAX = 48
 
 _refreshing: set = set()  # cache keys with a background refresh in flight
-# (mode, vault root, ...) -> {'tools', 'route', 'ts', 'mtime', ...}
-_cache = {}
+_cache: dict[tuple, dict] = {}  # (mode, vault root, ...) -> {'tools', 'route', 'ts', 'mtime', ...}
 _cache_epoch = 0  # bumped by invalidate_cache(), so a discovery already running drops its result
-# connection id -> deque of call timestamps
-_rate = {}
+_rate: dict[str, deque] = {}  # connection id -> timestamps of its recent calls
 _IMAGE_SUFFIXES = {'.heic', '.bmp', '.webp', '.gif', '.jpeg', '.jpg', '.png'}
 
 
@@ -385,6 +339,14 @@ def _chars_per_token() -> float:
         return 3.0
 
 
+def _size_log_entries(log_file: Path):
+    """Each readable JSON line of one sizes log file; a torn or garbled line is passed over."""
+    with log_file.open('r', encoding='utf-8') as handle:
+        for line in handle:
+            with contextlib.suppress(ValueError):
+                yield json.loads(line)
+
+
 def result_size_stats(days: int = 7, top: int = 10):
     """Summarise the sizes log: how big connection results were and how much a model got.
 
@@ -402,18 +364,13 @@ def result_size_stats(days: int = 7, top: int = 10):
         try:
             if not log_file.exists():
                 continue
-            with log_file.open('r', encoding='utf-8') as handle:
-                for raw in handle:
-                    try:
-                        entry = json.loads(raw)
-                    except ValueError:
-                        continue
-                    stamp = str(entry.get('ts') or '')
-                    if entry.get('shape') not in wanted or stamp < cutoff:
-                        continue
-                    if not oldest or stamp < oldest:
-                        oldest = stamp
-                    _fold_size_line(entry, totals, per_source)
+            for entry in _size_log_entries(log_file):
+                stamp = str(entry.get('ts') or '')
+                if entry.get('shape') not in wanted or stamp < cutoff:
+                    continue
+                if not oldest or stamp < oldest:
+                    oldest = stamp
+                _fold_size_line(entry, totals, per_source)
         except OSError:
             continue
     # small results not yet flushed to the log
@@ -1335,7 +1292,7 @@ def _rel_trong_goc(p, vault_root, workspace_root) -> 'Path | None':
 
 _PROTECTED_WRITE_TAIL = (
     "'. Thư mục plugins/, Naota/ (loop, script, .naota), .git, .claude và cấu hình engine là "
-    'nơi CHỨA MÃ CHẠY hoặc việc chạy toàn quyền, nên chỉ chủ ở mức Toàn quyền mới ghi được. '
+    'nơi CHỨA MÃ CHẠY hoặc việc chạy toàn quyền, nên chỉ chủ ở mức Được làm hết mới ghi được. '
     'Đây là rào bảo mật, không phải lỗi ổ đĩa. Ghi nội dung vào chỗ khác (ví dụ drafts/) hoặc '
     'đưa nội dung vào câu trả lời để chủ tự xem.'
 )
@@ -1359,7 +1316,7 @@ def _ghi_vung_bao_ve(p, vault_root, workspace_root, mode: str, for_bot: bool = F
     if for_bot:
         who = 'chatbot trả lời khách'
     else:
-        who = "việc chạy ở mức '%s' (dưới Toàn quyền)" % mode
+        who = "việc chạy ở mức '%s' (dưới mức Được làm hết)" % mode
     shown = p if relative is None else relative
     return f"ERROR: {who} không được ghi vào '{shown}" + _PROTECTED_WRITE_TAIL
 
@@ -1393,10 +1350,10 @@ def _string_props(*names) -> dict:
 
 
 _READONLY_WRITE_REFUSAL = (
-    "ERROR: KHÔNG ghi được file vì việc này đang chạy ở mức 'Chỉ đọc' (suggest). Đây là GIỚI HẠN "
+    "ERROR: KHÔNG ghi được file vì việc này đang chạy ở mức 'Chỉ gợi ý' (suggest). Đây là GIỚI HẠN "
     'QUYỀN do người dùng đặt, KHÔNG phải lỗi ổ đĩa, không phải lỗi sandbox, không phải thiếu '
     'quyền hệ điều hành - đừng báo cáo sai nguyên nhân. Muốn ghi thật: mở trang Việc, nâng mức '
-    "của việc này lên 'Ghi nháp' (auto) rồi chạy lại. Ngay bây giờ: ĐỪNG thử ghi lại, hãy đưa "
+    "của việc này lên 'Viết nháp' (auto) rồi chạy lại. Ngay bây giờ: ĐỪNG thử ghi lại, hãy đưa "
     'TRỌN nội dung file vào câu trả lời để người dùng tự lưu.'
 )
 _LOOKS_LIKE_NUMBERED_READ = (
@@ -2668,6 +2625,15 @@ def _fill_native_sections(payload, matched) -> None:
         ]
 
 
+def _lazy_name_problem(name: str) -> str:
+    """Why `name` cannot be run through the lazy runner, or '' when it can be looked up."""
+    if name in (_LAZY_SEARCH, _LAZY_RUN):
+        return f"ERROR: '{name}' là meta-tool, không gọi qua {_LAZY_RUN}."
+    if name:
+        return ''
+    return f"ERROR: thiếu 'name'. Dùng {_LAZY_SEARCH} để tìm tên tool trước."
+
+
 def _lazy_run_args(args):
     """(tool arguments as a dict, error text) from naota_run_tool's `args` / `args_json`."""
     params = args or {}
@@ -2815,12 +2781,9 @@ class _LazyTier:
     async def run(self, args):
         name = str((args or {}).get('name') or '').strip()
         tool_args, problem = _lazy_run_args(args)
+        problem = problem or _lazy_name_problem(name)
         if problem:
             return problem
-        if not name:
-            return f"ERROR: thiếu 'name'. Dùng {_LAZY_SEARCH} để tìm tên tool trước."
-        if name in (_LAZY_SEARCH, _LAZY_RUN):
-            return f"ERROR: '{name}' là meta-tool, không gọi qua {_LAZY_RUN}."
         if name not in self.full_route:
             name, problem = self._resolve_name(name)
             if problem:
@@ -3455,11 +3418,12 @@ async def _discover_all_cached(
             pins_key=pins_key,
             pins=pins,
         )
+    stale = _cache_epoch != epoch  # invalidate_cache() ran while this discovery was dialling
     if task_scope is not None:
-        if _cache_epoch != epoch or current(vault_root) is not task_scope:
+        if stale or current(vault_root) is not task_scope:
             raise ScopeUnavailable('task_skill_discovery_changed')
         task_scope.manifests(lang)
-    elif _cache_epoch != epoch:
+    elif stale:
         # invalidate_cache() ran during the dial: the list may predate the change, so it goes to
         # this caller only and is not stored
         return tools_spec, route
@@ -3591,11 +3555,13 @@ def drop_bot_cache() -> int:
 def invalidate_cache() -> None:
     """After a connection is added, changed or removed: rebuild tool lists and close old sessions."""
     global _cache_epoch
+    # New epoch first: a discovery still dialling sees it and keeps its result to itself. Then
+    # whatever a discovery would trust: the store's last-seen mtime, the account connector list
+    # (stamped 0 so it is read again) and the stored tool lists.
     _cache_epoch += 1
-    _cache.clear()
     _STORE_MTIME.drop()
-    # reload the account connector list on the next discovery
     _ambient_cache['ts'] = 0.0
+    _cache.clear()
     with contextlib.suppress(Exception):
         untouched = _single_socket_unchanged()
         for item in [c for c in mcp_store.list_connections() if c['id'] not in untouched]:
@@ -3772,9 +3738,10 @@ def _ten_hien_brain(vault_root: 'str | Path') -> str:
     try:
         import brain_label
 
-        return brain_label.display(vault_root)
-    except Exception:
-        return Path(vault_root).name
+        shown = brain_label.display(vault_root)
+    except Exception:  # noqa: BLE001 - a label lookup must never break the hub
+        shown = None
+    return Path(vault_root).name if shown is None else shown
 
 
 def _broken_header_note(header_hong) -> str:
@@ -4170,6 +4137,14 @@ async def _handle_one_traced(msg, *args, **kwargs) -> 'dict | None':
         hub_trace.end(trace)
 
 
+async def _rpc_payload(request) -> tuple:
+    """(payload, True) for a body that parses as JSON, (None, False) for one that does not."""
+    try:
+        return await request.json(), True
+    except Exception:  # noqa: BLE001 - any unreadable body is a JSON-RPC parse error
+        return None, False
+
+
 async def tra_loi_jsonrpc(
     request,
     mode,
@@ -4200,9 +4175,8 @@ async def tra_loi_jsonrpc(
     docs_only = (mode or '').strip().lower() == chatbot_doc_tools.MODE
     if docs_only and vault_nguon != 'header':
         vault_root = None
-    try:
-        body = await request.json()
-    except Exception:
+    body, readable = await _rpc_payload(request)
+    if not readable:
         return JSONResponse(_rpc_error(None, -32700, 'parse error'), status_code=400)
     shared = (mode, include_plugins, include_ambient, vault_root, vault_nguon, vault_header_hong)
     options = dict(for_bot=for_bot, gate=gate, **_allowlist_kwargs(tool_allowlist))
@@ -4462,10 +4436,9 @@ def dat_codex_vault(extra_config: list, vault_root) -> list:
     The Telegram engine keeps one CodexCLI across turns; only appending would leave [A, B] after
     switching A -> B -> A and Codex takes the later value. The old quoted form is removed too."""
     stale_prefixes = (CODEX_VAULT_KEY + '=', 'mcp_servers.naota.http_headers."X-Naota-Vault"=')
-    extra_config[:] = [item for item in extra_config if not str(item).startswith(stale_prefixes)]
-    override = codex_vault_override(vault_root)
-    if override:
-        extra_config.append(override)
+    kept = [item for item in extra_config if not str(item).startswith(stale_prefixes)]
+    fresh = codex_vault_override(vault_root)  # '' when there is no brain to point at
+    extra_config[:] = kept + [fresh] if fresh else kept
     return extra_config
 
 

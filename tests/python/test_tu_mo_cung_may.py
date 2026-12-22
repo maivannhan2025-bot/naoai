@@ -18,12 +18,7 @@ in the BACKGROUND, so after boot there was no sign of Naota. What is checked:
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
-import os
-import plistlib
-import shutil
-import subprocess
-import sys
-import tempfile
+import os, plistlib, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-tumo-'))
@@ -112,7 +107,7 @@ expect(
 )
 expect(
     'naota-autostart.ps1 dọn shortcut kiểu cũ (tránh hai bản giành cổng)',
-    'Remove-Item $Lnk' in autostart_ps1,
+    'Remove-Item -LiteralPath $Lnk' in autostart_ps1,
 )
 expect('naota-autostart.ps1 chỉ dùng ASCII', ascii_only(autostart_ps1))
 install_ps1 = repo_text('install.ps1')

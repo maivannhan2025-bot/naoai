@@ -2,9 +2,7 @@
 compiler and the three canaries, plus the guard that a small base prompt is not wrapped around the
 full Claude prompt. pytest style (needs `pytest`), no network."""
 
-import json
-import os
-import sys
+import json, os, sys
 from pathlib import Path
 
 
@@ -17,24 +15,25 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 SERVER = ROOT / 'server'
-if str(SERVER) not in sys.path:
-    sys.path.insert(0, str(SERVER))
+_server_dir = str(SERVER)
+if _server_dir not in sys.path:
+    sys.path.insert(0, _server_dir)
 
-import config
-import skill_router
-from adaptive_context_runtime import AdaptiveContextCanary
+import config, skill_router
 from capability_registry import CapabilityRegistry
-from capability_resolver import DeterministicResolver
+from adaptive_context_runtime import AdaptiveContextCanary
 from context_compiler import CompileRequest, ContextCompiler
-from context_runtime import ObserveRuntime
+from capability_resolver import DeterministicResolver
 from conversation_state import ConversationStateStore
-from lazy_skill_runtime import LazySkillSource
+from context_runtime import ObserveRuntime
 from memory_index import MemoryIndex
+from lazy_skill_runtime import LazySkillSource
 
 
-def _write(path: Path, text: str):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding='utf-8')
+def _write(target: Path, body: str):
+    # Parent folders are created on the way, as the brain layout is nested.
+    os.makedirs(target.parent, exist_ok=True)
+    target.write_text(body, encoding='utf-8')
 
 
 def _settings(*features):

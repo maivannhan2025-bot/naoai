@@ -38,17 +38,8 @@ việc nền bằng engine giả đọc kịch bản, còn hàm dựng "thật" 
 chế độ đều không có lượt chat nào.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import hashlib
-import json
-import os
-import shutil
-import sqlite3
-import subprocess
-import sys
-import tempfile
-import time
+from _paths import ROOT  # server/ đã vào sys.path khi nạp _paths
+import asyncio, hashlib, json, os, shutil, sqlite3, subprocess, sys, tempfile, time
 from pathlib import Path
 
 MODE = os.environ.get('NAOTA_RESONANCE_A5_PILOT', '').strip().lower()
@@ -548,15 +539,14 @@ def run_case(scen: str) -> int:
             raise RuntimeError('server không lên kịp')
 
         def kill(self) -> None:
-            if self.proc is None:
+            proc = self.proc
+            if proc is None:
                 return
-            if os.name == 'nt':
-                subprocess.run(
-                    ['taskkill', '/PID', str(self.proc.pid), '/T', '/F'], capture_output=True
-                )
-            else:
-                self.proc.kill()
-            self.proc.wait(timeout=30)
+            if os.name != 'nt':
+                proc.kill()
+            else:  # Windows: hạ cả cây tiến trình con của server
+                subprocess.run(['taskkill', '/PID', str(proc.pid), '/T', '/F'], capture_output=True)
+            proc.wait(timeout=30)
             self.proc = None
             time.sleep(2)
 
@@ -1409,9 +1399,8 @@ only = [case for case in os.environ.get('NAOTA_RESONANCE_A5_DRY_ONLY', '').split
 dry_dir = Path(os.environ.get('NAOTA_RESONANCE_A5_DRY_DIR') or tempfile.mkdtemp(prefix='rsa5dry-'))
 os.environ['NAOTA_RESONANCE_A5_DRY_DIR'] = str(dry_dir)
 bad = []
-for name, (extra, want, want_branch, want_calls, needle) in DRY_CASES.items():
-    if only and name not in only:
-        continue
+chosen = {name: spec for name, spec in DRY_CASES.items() if not only or name in only}
+for name, (extra, want, want_branch, want_calls, needle) in chosen.items():
     case_dir = dry_dir / name
     if case_dir.exists():
         print(f'FAIL ca {name}: thư mục hồ sơ đã có ({case_dir}); không ghi đè')

@@ -13,13 +13,9 @@ sleep. None of the earlier thresholds has been relaxed.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import json
-import subprocess
-import sys
-import tempfile
+import json, subprocess, sys, tempfile
 from pathlib import Path
 
-fails = []
 TOOLS = Path(ROOT) / 'tools'
 MESSAGE_PAGE = 'GET /teams/{id}/messages (trang tin)'
 TEAM_PAGE = 'GET /teams/{id} (trang nhóm)'
@@ -34,6 +30,7 @@ SQL_CAPS = {
     'POST reaction chat riêng': (60, 20),
     PULSE_PANEL: (45, 0),
 }
+fails = []
 
 
 def check(name, cond, extra=''):

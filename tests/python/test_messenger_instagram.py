@@ -16,26 +16,17 @@ Checked here, most damaging breakage first:
      use case rejects the whole login because of them."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import sys
-import tempfile
+import asyncio, contextlib, json, os, sys, tempfile
 from urllib.parse import parse_qs, urlparse
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-messenger-ig-')
 os.environ['NAOTA_ALLOWED_HOSTS'] = 'testserver'
-try:
+with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import httpx  # noqa: E402
 
-import channel_accounts  # noqa: E402
-import conversations  # noqa: E402
-import messenger_bot  # noqa: E402
-import messenger_oauth  # noqa: E402
+import channel_accounts, conversations, messenger_bot, messenger_oauth  # noqa: E402
 
 failed_labels = []
 

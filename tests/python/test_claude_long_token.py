@@ -21,14 +21,7 @@ Sections below:
      catching the token even when it wraps, and a refused code.
 """
 
-import _paths  # noqa: F401
-import asyncio
-import json
-import os
-import stat
-import sys
-import tempfile
-import time
+import _paths, asyncio, json, os, stat, sys, tempfile, time  # noqa: E401,E402
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -38,9 +31,7 @@ try:
 except Exception:
     pass
 
-import claude_auth  # noqa: E402
-import claude_setup_token  # noqa: E402
-import config as cfgmod  # noqa: E402
+import claude_auth, claude_setup_token, config as cfgmod  # noqa: E401,E402
 
 # If this machine had a login that can use connectors, claude_auth.login_first
 # would prefer it. Everything here is about the token alone, so point the login
@@ -259,8 +250,7 @@ check(
 )
 
 # Section 5: `claude auth status` and the engine light.
-import claude_cli  # noqa: E402
-import connect_health  # noqa: E402
+import claude_cli, connect_health  # noqa: E401,E402
 
 connect_health.probe_engines = original_probe_engines
 connect_health.engine_reconnected = original_engine_reconnected
@@ -359,28 +349,57 @@ check(
 # Section 6: claude_setup_token against a stand-in `claude`. The script mimics
 # the real terminal output: escape codes, an OSC 8 hyperlink for the link, and
 # the token printed whole, wrapped over two lines (FAKE_MODE=wrap), or refused.
+SIGN_IN_URL = 'https://claude.ai/oauth/authorize?client=naota-test&state=Qp42'
+GOOD_CODE = 'good#state'
+PRINTED_TOKEN = 'sk-ant-oat01-' + ''.join(f'Lt{n:02d}x' for n in range(14)) + '-q7'
 STAND_IN_SCRIPT = r"""#!/usr/bin/env python3
-import os, sys, time
-mode = os.environ.get("FAKE_MODE", "ok")
-if os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"):
-    print("token leaked into setup-token"); sys.exit(3)
-url = "https://claude.ai/oauth/authorize?ABCdef123"
-sys.stdout.write("\x1b[2J\x1b[HWelcome to Claude Code\r\n Opening browser to sign in...\r\n")
-sys.stdout.write("Browser didn't open? Use the url below to sign in\r\n")
-sys.stdout.write("\x1b]8;;" + url + "\x07" + url[:30] + "\x1b]8;;\x07\r\n Paste code here if prompted > ")
-sys.stdout.flush()
-code = sys.stdin.readline().strip()
-if mode == "bad" or code != "good#state":
-    sys.stdout.write("\r\n\x1b[31m✘ OAuth error: That code wasn't accepted. Press Enter to retry\x1b[0m\r\n")
-    sys.stdout.flush(); time.sleep(30); sys.exit(1)
-tok = "sk-ant-oat01-" + "Zy9_q-" * 15 + "W1nE"
-half = len(tok) // 2
-sys.stdout.write("\r\n✓ Long-lived authentication token created successfully!\r\n\r\nYour OAuth token (valid for 1 year):\r\n\r\n")
-sys.stdout.write(("\x1b[1m" + tok[:half] + "\r\n" + tok[half:] + "\x1b[0m") if mode == "wrap" else tok)
-sys.stdout.write("\r\n\r\nStore this token securely.\r\n")
-sys.stdout.flush(); time.sleep(0.3)
-"""
-PRINTED_TOKEN = 'sk-ant-oat01-' + 'Zy9_q-' * 15 + 'W1nE'
+import os, sys, time  # noqa: E401
+
+ESC = "\x1b"
+
+
+def emit(*parts, pause=0.0):
+    sys.stdout.write("".join(parts))
+    sys.stdout.flush()
+    if pause:
+        time.sleep(pause)
+
+
+if "CLAUDE_CODE_OAUTH_TOKEN" in os.environ:
+    emit("token leaked into setup-token\n")
+    sys.exit(3)
+
+behaviour = os.environ.get("FAKE_MODE", "ok")
+link = "@URL@"
+emit(
+    ESC, "[2J", ESC, "[H", "Claude Code setup-token\r\n",
+    "Starting the browser sign-in...\r\n",
+    "If no browser shows up, open this link:\r\n",
+    ESC, "]8;;", link, "\x07", link[:28], "...", ESC, "]8;;\x07\r\n",
+    "Paste the code from the browser > ",
+)
+pasted = sys.stdin.readline().strip()
+if behaviour == "bad" or pasted != "@CODE@":
+    emit(
+        "\r\n", ESC, "[31m",
+        "\u2718 OAuth error: the code you pasted wasn't accepted. Press Enter to retry",
+        ESC, "[0m\r\n",
+        pause=30,
+    )
+    sys.exit(1)
+token = "@TOKEN@"
+if behaviour == "wrap":
+    cut = len(token) // 2
+    shown = ESC + "[1m" + token[:cut] + "\r\n" + token[cut:] + ESC + "[0m"
+else:
+    shown = token
+emit(
+    "\r\n\u2713 Token created.\r\n\r\nYour long-lived OAuth token:\r\n\r\n",
+    shown,
+    "\r\n\r\nKeep it somewhere safe.\r\n",
+    pause=0.3,
+)
+""".replace('@URL@', SIGN_IN_URL).replace('@CODE@', GOOD_CODE).replace('@TOKEN@', PRINTED_TOKEN)
 stand_in_cli = Path(tempfile.mkdtemp(prefix='fake-claude-')) / 'claude'
 stand_in_cli.write_text(STAND_IN_SCRIPT, encoding='utf-8')
 stand_in_cli.chmod(stand_in_cli.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
@@ -394,7 +413,7 @@ else:
     check(
         'CANARY: the sign-in link comes back, whole, from the terminal hyperlink',
         start_reply.get('ok')
-        and start_reply.get('url') == 'https://claude.ai/oauth/authorize?ABCdef123',
+        and start_reply.get('url') == SIGN_IN_URL,
         start_reply,
     )
     check('waiting for the code', claude_setup_token.poll() == {'waiting': True})

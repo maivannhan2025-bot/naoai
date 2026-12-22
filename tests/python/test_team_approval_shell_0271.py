@@ -9,25 +9,16 @@ run it"; and a second member claimed to have filed a request that no card ever s
 scripted, the stores are real.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import shutil
-import subprocess
-import tempfile
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import asyncio, json, os, shutil, subprocess, tempfile
+from collections import defaultdict, deque
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-shell-')
 STATE = Path(os.environ['NAOTA_STATE_DIR'])
 os.environ.setdefault('NAOTA_NO_REAL_TEAM_ENGINE', '1')
 
-import sessions  # noqa: E402
-import task_store  # noqa: E402
-import team_approval  # noqa: E402
-import team_gate  # noqa: E402
-import team_runner as TR  # noqa: E402
-import team_store  # noqa: E402
+import sessions, task_store, team_approval, team_gate, team_runner as TR, team_store  # noqa: E402
 
 failures = []
 
@@ -56,20 +47,25 @@ class ScriptedEngines:
     """Replays queued answers per (agent, role); an answer may be an async function of the request."""
 
     def __init__(self):
-        self.script = {}
+        self.script = defaultdict(deque)  # (agent, role) -> answers not given yet
         self.calls = []
 
     def say(self, agent, role, *answers):
-        self.script.setdefault((agent, role), []).extend(answers)
+        self.script[agent, role].extend(answers)
+
+    async def next_answer(self, agent_key, role, req):
+        """The oldest queued answer (awaited if it is a function), or a default line once empty."""
+        queued = self.script.get((agent_key, role))
+        if not queued:
+            return f'{agent_key} {role} xong'
+        answer = queued.popleft()
+        return await answer(req) if callable(answer) else answer
 
     def engine_for(self, team, agent_key, role):
         async def reply(req):
             self.calls.append({**req, 'agent': agent_key})
-            waiting = self.script.get((agent_key, role)) or []
-            answer = waiting.pop(0) if waiting else f'{agent_key} {role} xong'
-            if callable(answer):
-                answer = await answer(req)
-            return {'text': answer, 'tokens_in': 5, 'tokens_out': 3}
+            text = await self.next_answer(agent_key, role, req)
+            return {'text': text, 'tokens_in': 5, 'tokens_out': 3}
 
         return 'fake', 'fake-model', reply
 

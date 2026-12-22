@@ -49,14 +49,20 @@ SKIP_PARTS = {'__pycache__', 'vendor', 'node_modules', 'i18n', 'fonts', 'third_p
 # "loc", "den", "doi", "bat", "hop", "lien", "thu", "du", "gan", "chi", "sang", "da", "tim", "mau"
 # and "dap", so they are left out rather than risk flagging an English name.
 VI_WORDS = frozenset(
-    """
-    anh bao bien binh bo buoc giac kien cach canh cau chay chen chieu chinh cho chon chu chua chuan chuyen cua cuoc cuoi dang
-    danh dau dich dien dinh doan dong dua duoc duong ghep ghi gia giao gio giong goc goi gom gui hien hieu hinh hoa
-    hoc hoi huong kenh khach khi khoa khoi khong khung kiem ket lai lam loai loi luat luc luot luu moi mot muc nang
-    ngay nghe ngoai ngu nguoi nguon nhac nhan nhanh nhat nhieu nhom nhung noi nua nut phai phan phien phong quyen
-    sach sau sua tach tai tam tao thanh thay them theo thiet thoai thoi thong thuc tien tieng tiep toi trang tre trong
-    truoc tu tuoi tuong uu vao ve viec viet voi xem xoa xong xuat
-""".split()
+    word
+    for row in (
+        'anh | bao bien binh bo buoc | cach canh cau',
+        'chay chen chieu chinh cho chon chu chua chuan chuyen | cua cuoc cuoi',
+        'dang danh dau dich dien dinh doan dong dua duoc duong | ghep ghi | gia giac giao gio giong',
+        'goc goi gom | gui | hien hieu hinh hoa hoc hoi huong | kenh ket',
+        'khach khi khoa khoi khong khung | kiem kien | lai lam loai loi luat luc luot luu | moi mot muc',
+        'nang | ngay nghe ngoai ngu nguoi nguon | nhac nhan nhanh nhat nhieu nhom nhung | noi | nua nut',
+        'phai phan phien phong | quyen | sach sau sua | tach tai tam tao',
+        'thanh thay them theo thiet thoai thoi thong thuc | tien tieng tiep | toi | trang tre trong truoc',
+        'tu tuoi tuong | uu | vao ve viec viet voi | xem xoa xong xuat',
+    )
+    for word in row.split()
+    if word != '|'
 )
 
 # Self-test of the detector. Every one of these has to be caught...
@@ -181,8 +187,13 @@ def names_missing_from_baseline(by_file, baseline):
 
 
 def write_baseline(by_file):
-    text = json.dumps(by_file, ensure_ascii=False, indent=0, sort_keys=True)
-    BASELINE.write_text(text + '\n', encoding='utf-8')
+    # One file per line, its names on that same line, sorted so a rerun writes the same text.
+    rows = [
+        f'{json.dumps(path, ensure_ascii=False)}: '
+        + json.dumps(sorted(by_file[path]), ensure_ascii=False, separators=(', ', ': '))
+        for path in sorted(by_file)
+    ]
+    BASELINE.write_text('{\n' + ',\n'.join(rows) + '\n}\n', encoding='utf-8', newline='\n')
     print(f'baseline written: {name_count(by_file)} names in {len(by_file)} files')
 
 

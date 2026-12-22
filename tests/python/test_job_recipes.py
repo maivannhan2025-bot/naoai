@@ -16,24 +16,12 @@ file holds the code to:
 """
 
 import _paths  # noqa: F401  (puts server/ on sys.path before the server imports below)
-import asyncio
-import json
-import os
-import tempfile
+import asyncio, json, os, tempfile
 from datetime import date
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-recipes-'))
 
-import config  # noqa: E402
-import engine  # noqa: E402
-import job_recipes as jr  # noqa: E402
-import mcp_catalog  # noqa: E402
-import mcp_client  # noqa: E402
-import mcp_hub  # noqa: E402
-import mcp_store  # noqa: E402
-import reminders as R  # noqa: E402
-import tool_result_shaper as shaper  # noqa: E402
-import turn_context  # noqa: E402
+import config, engine, job_recipes as jr, mcp_catalog, mcp_client, mcp_hub, mcp_store, reminders as R, tool_result_shaper as shaper, turn_context  # noqa: E402
 
 failures = []
 
@@ -642,13 +630,12 @@ SEEN_PROMPT = {}
 class RecordingEngine:
     """A CLI engine that keeps the prompt it was given and answers 'xong'."""
 
-    max_wall_s = None
-    mcp_config = None
+    available = True
     mcp_strict = False
-    disallowed_tools = None
+    max_wall_s = mcp_config = disallowed_tools = None
 
     def is_available(self):
-        return True
+        return self.available
 
     async def query(self, prompt):
         SEEN_PROMPT['prompt'] = prompt
@@ -656,22 +643,15 @@ class RecordingEngine:
 
 
 class ReminderDeps:
-    safe_tools = ['Read', 'Write']
+    """Just enough of the app for RemindersFeature: fixed tool lists, no MCP, no aux model."""
+
     readonly_tools = ['Read']
-    mcp_allow_patterns = staticmethod(lambda: [])
-    aux_swap = None
+    safe_tools = readonly_tools + ['Write']
+    aux_swap = apply_mcp = build_agent_prompt = finish_agent_run = None
+    mcp_allow_patterns = staticmethod(list)
     aux_model = staticmethod(lambda: None)
-    apply_mcp = None
-    build_agent_prompt = None
-    finish_agent_run = None
-
-    @staticmethod
-    def brain_root(brain):
-        return HUB_BRAIN
-
-    @staticmethod
-    def build_system_prompt(brain):
-        return 'sysprompt'
+    brain_root = staticmethod(lambda brain: HUB_BRAIN)
+    build_system_prompt = staticmethod(lambda brain: 'sysprompt')
 
 
 R.claude_engine = lambda **kw: RecordingEngine()

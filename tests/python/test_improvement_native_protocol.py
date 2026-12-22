@@ -4,14 +4,8 @@ The protocol module is loaded straight from its file so no other NAOTA module is
 nothing here touches the network, the environment or a native process.
 """
 
-import base64
-import copy
-import hashlib
-import importlib.util
-import json
+import base64, copy, hashlib, importlib.util, json, struct, unittest
 from pathlib import Path
-import struct
-import unittest
 
 
 def load_protocol():
@@ -130,19 +124,19 @@ class Number(int):
 
 class ProtocolTests(unittest.TestCase):
     def setUp(self):
-        self.assertIsNotNone(protocol, 'private native protocol is absent')
+        if protocol is None:
+            self.fail('private native protocol is absent')
+        # One startup record per test; the binding every packet below is checked against.
         self.value = startup()
         self.binding = protocol.worker_binding(self.value)
 
     def packet(self, body, sequence=1):
-        return dict(
-            version=2,
-            sequence=sequence,
-            launch_nonce=HASH,
-            worker_pid=WORKER_PID,
-            worker_birth=WORKER_BIRTH,
-            body=body,
-        )
+        """A version-2 packet from the worker named in startup(), carrying `body`."""
+        envelope = {'version': 2, 'launch_nonce': HASH}
+        envelope.update(worker_pid=WORKER_PID, worker_birth=WORKER_BIRTH)
+        envelope['sequence'] = sequence
+        envelope['body'] = body
+        return envelope
 
     def validate(self, value, direction='worker', sequence=1):
         return protocol.validate_private_packet2(

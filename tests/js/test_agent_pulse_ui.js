@@ -14,6 +14,7 @@ const P = require(path.join(ROOT, 'dashboard', 'agent-pulse.js'));
 const SEEN = require(path.join(ROOT, 'dashboard', 'pulse-seen.js'));
 const vi = JSON.parse(fs.readFileSync(path.join(ROOT, 'dashboard', 'i18n', 'vi.json'), 'utf8'));
 const en = JSON.parse(fs.readFileSync(path.join(ROOT, 'dashboard', 'i18n', 'en.json'), 'utf8'));
+const { chuVi, coDauViet } = require('./_i18n_chu');
 const read = (f) => fs.readFileSync(path.join(ROOT, 'dashboard', f), 'utf8');
 
 let fails = 0;
@@ -142,7 +143,9 @@ check(
 );
 check(
   'bảng: đổi nhịp gần đây có trước/sau, lý do, nguồn; chỉ lần chưa quay lại có nút Quay lại',
-  h.includes(vi['pulse.tier_3'] + ' → ' + vi['pulse.tier_2']) &&
+  h.includes(
+    chuVi('pulse.change_line', { before: vi['pulse.tier_3'], after: vi['pulse.tier_2'] }),
+  ) &&
     h.includes(vi['pulse.reason.helpful']) &&
     h.includes(vi['pulse.by_schedule']) &&
     /data-pulse-act="revert" data-ev="7"/.test(h) &&
@@ -228,32 +231,44 @@ check(
 );
 
 // ═════ đã xem: đồng hồ giả ═════
-function fakeTimers() {
-  let now = 0,
-    id = 0;
-  const q = [];
-  return {
-    setTimeout: (fn, ms) => {
-      q.push({ id: ++id, at: now + ms, fn });
-      return id;
-    },
-    clearTimeout: (x) => {
-      const i = q.findIndex((t) => t.id === x);
-      if (i >= 0) q.splice(i, 1);
-    },
-    advance: (ms) => {
-      const end = now + ms;
-      for (;;) {
-        q.sort((a, b) => a.at - b.at);
-        if (!q.length || q[0].at > end) break;
-        const t = q.shift();
-        now = t.at;
-        t.fn();
-      }
-      now = end;
-    },
-  };
+// A hand-cranked clock: a timer fires only when the test calls advance(), in due order
+// (timers due at the same moment fire in the order they were set).
+class ManualClock {
+  constructor() {
+    this.now = 0;
+    this.lastId = 0;
+    this.pending = new Map(); // id -> { at, fn }
+    this.setTimeout = (fn, ms) => {
+      this.lastId += 1;
+      this.pending.set(this.lastId, { at: this.now + ms, fn });
+      return this.lastId;
+    };
+    this.clearTimeout = (id) => {
+      this.pending.delete(id);
+    };
+  }
+
+  earliestBy(limit) {
+    let found = null;
+    for (const [id, timer] of this.pending) {
+      if (timer.at > limit) continue;
+      if (!found || timer.at < found.timer.at) found = { id, timer };
+    }
+    return found;
+  }
+
+  advance(ms) {
+    const until = this.now + ms;
+    for (let due = this.earliestBy(until); due; due = this.earliestBy(until)) {
+      this.pending.delete(due.id);
+      this.now = due.timer.at;
+      due.timer.fn();
+    }
+    this.now = until;
+  }
 }
+
+const fakeTimers = () => new ManualClock();
 
 (async function () {
   let T = fakeTimers();
@@ -305,10 +320,14 @@ function fakeTimers() {
   tr.enter('team:tm_a', 21, '');
   T.advance(10000);
   check('tab đang ẩn: không tính thời gian, không báo', posts.length === 0);
-  tr.setVisible(true);
-  T.advance(1000);
-  tr.setVisible(false);
-  T.advance(10000);
+  // Hiện một giây rồi ẩn lại: mười giây ẩn sau đó không được tính.
+  [
+    [true, 1000],
+    [false, 10000],
+  ].forEach(([shown, ms]) => {
+    tr.setVisible(shown);
+    T.advance(ms);
+  });
   check('tab ẩn giữa chừng: hẹn giờ dừng, không báo', posts.length === 0);
   tr.setVisible(true);
   T.advance(1500 + SEEN.FLUSH_MS);
@@ -528,7 +547,7 @@ function fakeTimers() {
   check('mọi khoá i18n dùng tới có ở cả vi và en', miss.length === 0, miss.join(', '));
   check(
     'chữ tiếng Việt có dấu (không chữ không dấu)',
-    vi['pulse.btn.wake'] === 'Đánh thức' && vi['pulse.state.slowed'] === 'Giảm nhịp',
+    ['pulse.btn.wake', 'pulse.state.slowed'].every((k) => coDauViet(vi[k])),
   );
   const dashes = Object.entries(vi)
     .concat(Object.entries(en))

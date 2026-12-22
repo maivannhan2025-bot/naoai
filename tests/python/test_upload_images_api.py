@@ -20,25 +20,15 @@ What this file holds in place:
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
-import os
-import sys
-import tempfile
+import os, sys, tempfile
 from pathlib import Path
 
 _TMP = tempfile.mkdtemp(prefix='naota-upimg-')
 os.environ.setdefault('NAOTA_STATE_DIR', _TMP)
-try:
+if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
-import image_gen  # noqa: E402
-import image_vision  # noqa: E402
-import mcp_hub  # noqa: E402
-import turn_context  # noqa: E402
-import vision_input  # noqa: E402
-
-fails = []
+import image_gen, image_vision, mcp_hub, turn_context, vision_input  # noqa: E402
 
 
 def check(name, cond, them=''):
@@ -47,6 +37,9 @@ def check(name, cond, them=''):
         return
     fails.append(name)
     print('FAIL ' + name + (f'  [{them}]' if them else ''))
+
+
+fails: list[str] = []  # names check() recorded as FAIL
 
 
 # A genuine 1x1 PNG. With Pillow present vision_input.load really opens it, so a fake header fails.

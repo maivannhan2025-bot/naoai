@@ -5,19 +5,11 @@ writes, what it hands back and what it refuses, including when the vendored Libr
 is made to misbehave on purpose.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import copy
-import hashlib
-import importlib.util
-import json
-import os
-import subprocess
-import tempfile
-import threading
-import unittest
+import copy, hashlib, importlib.util, json, os
 from pathlib import Path
+import subprocess, tempfile, threading, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 # Every state folder NAOTA could reach must live in a scratch tree before the module is imported.
 SANDBOX = Path(tempfile.mkdtemp(prefix='recipe-tests-'))
@@ -503,18 +495,21 @@ class RecipeSnapshotBehaviour(unittest.TestCase):
 
         writer = thread_running(lambda: results.append(self.publish(1)))
         closer = thread_running(close_and_flag)
-        with patch.object(snapshot_module.Library, 'add', blocking_add):
+        def race_close_against_replace():
             writer.start()
+            self.assertTrue(entered.wait(15))
+            closer.start()
+            # The close has to queue behind the replace instead of cutting in.
+            self.assertFalse(closed.wait(0.1))
+
+        with patch.object(snapshot_module.Library, 'add', blocking_add):
             try:
-                self.assertTrue(entered.wait(15))
-                closer.start()
-                # The close has to queue behind the replace instead of cutting in.
-                self.assertFalse(closed.wait(0.1))
+                race_close_against_replace()
             finally:
                 release.set()
-                writer.join(20)
-                if closer.ident:
-                    closer.join(20)
+                for worker in (writer, closer):
+                    if worker.ident:  # the closer never started if the writer stalled
+                        worker.join(20)
         for worker in (writer, closer):
             self.assertFalse(worker.is_alive())
         self.assertEqual(failures, [])
@@ -563,8 +558,8 @@ class RecipeSnapshotBehaviour(unittest.TestCase):
     # the Library itself, on a fixed sample (expected text was produced by the earlier code)
 
     def test_library_writes_the_same_files_for_the_sample_dataset(self):
-        import improvement_harness2_library as library
         import improvement_harness2_tree as harness_tree
+        import improvement_harness2_library as library
 
         dash = '\u2014'
         surface = harness_tree.SurfaceSpec(

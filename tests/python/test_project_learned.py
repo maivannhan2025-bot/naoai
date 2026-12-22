@@ -1,29 +1,26 @@
-"""A project that fills in its own context: tool `naota_project` and the "learned" layer (2026-11-13).
+"""Projects that build their own context: the `naota_project` tool plus a separate "learned" layer (2026-11-13).
 
     python tests/python/test_project_learned.py
 
-Owner, 13/11/2026: the project drawer (instructions, files, links) should not wait for someone to fill it in by hand.
-Naota notes what it learns about a project while it works, attaches the documents dropped into the chat with one line
-saying what each holds, and the owner reads and fixes all of it in the drawer.
+The owner asked on 13/11/2026 that the project drawer (instructions, files, links) fill itself instead of waiting
+for manual entry. While working, Naota writes down what it finds out about the project and attaches files dropped in
+chat with a one-line summary each; the owner reviews and corrects everything from the drawer.
 
-What is guarded here, because each has a wrong version that looks reasonable:
+Each point below has a tempting wrong design, so each is checked:
 
-1. The INSTRUCTIONS stay the owner's. They are a behaviour contract; what Naota learns is data and lives in its own
-   layer, under its own cap, with a line saying it is not an order.
-2. The learnt block is NOT part of `build_system_prompt`: the qualified native trial rebuilds that output from pinned
-   readers that know nothing of the new tables. It is appended at the call sites.
-3. No new column on `projects`, `project_files` or `project_links`: the same trial reads exact column lists.
-4. A key or an injected command is refused before it is stored, the way the learning loop refuses it.
+1. INSTRUCTIONS belong to the owner alone. They are the rules Naota follows; anything learned is data, kept in a
+   layer of its own with a separate size cap and a note that it is not a command.
+2. `build_system_prompt` does NOT contain the learned block. The qualified native trial recomputes that output with
+   pinned readers unaware of the new tables, so the block is added where the prompt is used instead.
+3. The tables `projects`, `project_files` and `project_links` gain no column, since that trial checks exact columns.
+4. Secrets and injected commands are rejected before storage, matching what the learning loop rejects.
 
-Runs the bundled plugin through the real host (`main` wires `project_context`), no model call.
+The bundled plugin is driven through the real host (`main` hooks up `project_context`); no model is called.
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
-import asyncio
-import importlib.util
-import os
-import re
-import tempfile
+import asyncio, importlib.util, os, re, tempfile
+from dataclasses import dataclass, field
 from pathlib import Path
 
 STATE = tempfile.mkdtemp(prefix='naota-projlearn-')
@@ -31,14 +28,10 @@ os.environ['NAOTA_STATE_DIR'] = STATE
 BR = Path(tempfile.mkdtemp(prefix='naota-projlearn-brain-')).resolve()
 OTHER = Path(tempfile.mkdtemp(prefix='naota-projlearn-other-')).resolve()
 
-import main  # noqa: E402
-import mcp_hub  # noqa: E402
-import memory_control as MC  # noqa: E402
-import project_context as PC  # noqa: E402
-import sessions  # noqa: E402
+import main, mcp_hub, memory_control as MC, project_context as PC, sessions  # noqa: E402
 import turn_context  # noqa: E402
 
-fails = []
+fails: list[str] = []
 
 
 def check(name, cond, extra=''):
@@ -51,32 +44,37 @@ def check(name, cond, extra=''):
         fails.append(name)
 
 
-spec = importlib.util.spec_from_file_location(
-    'naota_project_plugin', ROOT / 'system' / 'plugins' / 'naota-project' / 'plugin.py'
-)
-plugin = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(plugin)
-regs = []
-
-
+@dataclass
 class Ctx:
-    def __init__(self, vault_root):
-        self.vault_root = vault_root
-        self.slug = 'naota-project'
+    """The part of the plugin context the project plugin uses; it keeps the tools it was given."""
 
-    def register_tool(self, *a, **kw):
-        regs.append((a, kw))
+    vault_root: str
+    slug: str = 'naota-project'
+    tools: list = field(default_factory=list)
 
-    def register_hook(self, *a, **k):
-        pass
+    def register_tool(self, *args, **options):
+        self.tools.append((args, options))
+
+    def register_hook(self, *_args, **_options):
+        return None
 
 
-plugin.register(Ctx(str(BR)))
-(name, desc, handler), kw = regs[0]
+def load_project_tool():
+    """Load the system plugin from disk and hand back its single tool: (name, desc, handler), opts."""
+    plugin_file = ROOT / 'system' / 'plugins' / 'naota-project' / 'plugin.py'
+    loader_spec = importlib.util.spec_from_file_location('naota_project_plugin', plugin_file)
+    module = importlib.util.module_from_spec(loader_spec)
+    loader_spec.loader.exec_module(module)
+    boot = Ctx(str(BR))
+    module.register(boot)
+    return boot.tools[0]
+
+
+(name, desc, handler), kw = load_project_tool()
 
 
 def call(args, root=BR):
-    return asyncio.new_event_loop().run_until_complete(handler(args, Ctx(str(root))))
+    return asyncio.run(handler(args, Ctx(str(root))))
 
 
 st = main.get_store()

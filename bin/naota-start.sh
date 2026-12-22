@@ -1,63 +1,65 @@
 #!/bin/bash
-# ============================================================
-# NAOTA - macOS launcher (start)
-# Starts the FastAPI server (if not already running) and opens
-# the dashboard in the default browser. No Docker required.
-#
-# Paths are resolved from this script's own location, so the repo
-# can live anywhere. Run ./install.sh once first to create .venv.
-# ============================================================
+# bin/naota-start.sh: the Mac entry point that shows the Naota dashboard (no Docker involved).
+# A server that already answers is left running and only the window opens. Otherwise the server
+# starts from .venv (./install.sh makes it once) and the window opens as soon as it answers, or
+# after about 30 seconds whatever happened. Paths come from where this file sits, so the repo
+# can live in any folder.
 set -u
 
-# Repo root = parent of this script's directory (bin/)
-APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PORT="${NAOTA_PORT:-7777}"
-URL="http://127.0.0.1:${PORT}"
-LOG="${APP_DIR}/server/naota.log"
-PIDF="${APP_DIR}/server/naota.pid"
-PY="${APP_DIR}/.venv/bin/python"
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+server="$root/server"
+python="$root/.venv/bin/python"
+port="${NAOTA_PORT:-7777}"
+url="http://127.0.0.1:$port"
 
-# A GUI (Finder/LaunchServices) launch starts with a minimal PATH, so add the
-# common CLI locations - the server subprocess needs to find `claude` (the
-# brain), plus node/ffmpeg/rg.
-export PATH="${HOME}/.local/bin:/opt/homebrew/bin:/usr/local/bin:${PATH}"
+# Opened from Finder, the script gets an almost empty PATH, while the server spawns claude,
+# node, ffmpeg and rg. The usual install folders go in front, npm's global bin before them.
+PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 if command -v npm >/dev/null 2>&1; then
-  NPM_BIN="$(npm prefix -g 2>/dev/null)/bin"
-  [ -d "${NPM_BIN}" ] && export PATH="${NPM_BIN}:${PATH}"
+  npm_bin="$(npm prefix -g 2>/dev/null)/bin"
+  [ -d "$npm_bin" ] && PATH="$npm_bin:$PATH"
 fi
+export PATH
 
-# Open the dashboard as an app window (no address bar, own Dock icon) when a Chromium browser
-# is installed, the same way the Windows launcher uses Edge --app. Otherwise the default browser.
-open_ui() {
-  local b
-  for b in "Google Chrome" "Microsoft Edge" "Brave Browser"; do
-    if [ -d "/Applications/${b}.app" ] || [ -d "${HOME}/Applications/${b}.app" ]; then
-      open -na "${b}" --args --app="${URL}" && return 0
-    fi
+up() { curl -sf -o /dev/null "$url/" 2>/dev/null; }
+
+# Chromium browsers found in /Applications or ~/Applications, in order of preference.
+chromium_apps() {
+  local app
+  for app in "Google Chrome" "Microsoft Edge" "Brave Browser"; do
+    if [ -d "/Applications/$app.app" ] || [ -d "$HOME/Applications/$app.app" ]; then echo "$app"; fi
   done
-  open "${URL}"
 }
 
-# Already up? Just open it.
-if curl -sf -o /dev/null "${URL}/" 2>/dev/null; then
-  open_ui
+# The dashboard opens as an app window (no address bar, its own Dock icon) in the first
+# Chromium browser that agrees, like Edge --app on Windows; the default browser is the fallback.
+show_dashboard() {
+  local app
+  while IFS= read -r app; do
+    open -na "$app" --args --app="$url" && return 0
+  done < <(chromium_apps)
+  open "$url"
+}
+
+if up; then
+  show_dashboard
   exit 0
 fi
 
-if [ ! -x "${PY}" ]; then
+if [ ! -x "$python" ]; then
   osascript -e 'display alert "NAOAI" message "Chua cai moi truong. Chay ./install.sh trong thu muc du an truoc."' 2>/dev/null || true
-  echo "Missing venv at ${PY} - run ./install.sh first." >&2
+  echo "Missing venv at $python - run ./install.sh first." >&2
   exit 1
 fi
 
-cd "${APP_DIR}/server" || exit 1
-NAOTA_STATE_DIR="${APP_DIR}/server" nohup "${PY}" \
-  -m uvicorn main:app --host 127.0.0.1 --port "${PORT}" > "${LOG}" 2>&1 &
-echo $! > "${PIDF}"
+cd "$server" || exit 1
+NAOTA_STATE_DIR="$server" nohup "$python" -m uvicorn main:app --host 127.0.0.1 --port "$port" \
+  > "$server/naota.log" 2>&1 &
+echo $! > "$server/naota.pid"
 
-# Wait until healthy (max ~30s), then open the browser
-for _ in $(seq 1 30); do
+# Up to 30 one-second waits for the server; the window opens either way.
+for _ in {1..30}; do
   sleep 1
-  if curl -sf -o /dev/null "${URL}/" 2>/dev/null; then break; fi
+  up && break
 done
-open_ui
+show_dashboard

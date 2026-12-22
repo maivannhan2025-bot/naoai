@@ -7,17 +7,16 @@ so they only depend on ``SourceFixture`` state and module-level helpers.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import copy
-import importlib
-import importlib.util
-import json
-import unittest
+import copy, importlib, importlib.util, json, unittest
 from contextlib import closing
 from unittest.mock import patch
 
-import improvement_store as IM
+# Mã server được kiểm
 from improvement_blobs import AssetUnavailable
 from improvement_experiment_protocol import comparison_hash, matrix_cell
+import improvement_store as IM
+
+# Dữ liệu mẫu mượn từ các file test khác
 import test_improvement_view_sources as sources
 import test_improvement_view_schema as schema_fixtures
 
@@ -263,11 +262,13 @@ class ExplicitModeTests(unittest.TestCase):
 
 
 class OwnerHistoryTests(sources.SourceFixture, unittest.IsolatedAsyncioTestCase):
-    request = ViewLineageTests.request
-    load = ViewLineageTests.load
+    """The ViewLineageTests fixture, but with a semantic verdict that waits for the owner."""
+
+    request, load = ViewLineageTests.request, ViewLineageTests.load
+    service_verdict = 'owner_required'
 
     async def service(self):
-        return await sources.SourceFixture.service(self, verdict='owner_required')
+        return await super().service(verdict=self.service_verdict)
 
     async def test_owner_event_is_kept_in_history_while_live_verdict_stays_unknown(self):
         subject = self.semantic_subject

@@ -9,9 +9,7 @@ cannot stop its own tools before they run is turned away.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import tempfile
+import asyncio, os, tempfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -19,18 +17,10 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-gate-f-')
 TEMP = Path(tempfile.mkdtemp(prefix='naota-team-gate-fw-'))
 # The real Codex config reader stays, pointed at a home owned by this test so the host's own MCP
 # servers never leak in.
-CODEX_CONFIG_HOME = TEMP / 'codex-home'
-CODEX_CONFIG_HOME.mkdir()
+CODEX_CONFIG_HOME = Path(tempfile.mkdtemp(prefix='codex-home-', dir=TEMP))
 
-import main  # noqa: E402
-import aux_engine  # noqa: E402
-import sessions  # noqa: E402
-import task_store  # noqa: E402
-import team_engine  # noqa: E402
-import team_gate  # noqa: E402
-import team_runner as TR  # noqa: E402
-import team_store  # noqa: E402
-import turn_context  # noqa: E402
+import main, aux_engine, sessions, task_store, team_engine, team_gate  # noqa: E402
+import team_runner as TR, team_store, turn_context  # noqa: E402
 from claude_sdk_engine import ClaudeSDK  # noqa: E402
 
 failures = []
