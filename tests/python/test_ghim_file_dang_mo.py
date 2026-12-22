@@ -12,7 +12,7 @@ Chạy:
 
 import re
 
-from _paths import ROOT, SERVER  # noqa: E402,F401  - đưa server/ vào sys.path
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401  - đưa server/ vào sys.path
 
 
 def read(*parts):
@@ -22,7 +22,7 @@ def read(*parts):
 APP = read('dashboard', 'app.js')
 CONSOLE = read('dashboard', 'console.js')
 STYLE = read('dashboard', 'style.css')
-MAIN = read('server', 'main.py')
+MAIN = main_family_source()
 CLAUDE_MD = read('CLAUDE.md')
 DOC05 = read('docs', '05-quan-ly-tep-tin.md')
 DOC02 = read('docs', '02-tro-chuyen-va-giong-noi.md')
@@ -49,7 +49,7 @@ def found(pattern, text, flags=0):
 # Phía trình duyệt không tự ghép được: `path` đi theo trần duyệt, còn engine cần đường dẫn của hệ
 # thống, và hai thứ này lệch nhau khi trần cao hơn gốc brain.
 files_read = between(MAIN, 'def files_read(', '\n@app.')
-check("/files/read có thêm khoá 'abs' trong câu trả", '"abs": str(target)' in files_read)
+check("/files/read có thêm khoá 'abs' trong câu trả", found(r'''["']abs["']: str\(target\)''', files_read))
 
 
 # === app.js: giữ trạng thái ghim ===
@@ -70,14 +70,14 @@ check(
     'pinnedDoc = {' in pin_set and '.push(' not in pin_set,
 )
 
-# Khi chỉ có ghim mà chưa đính kèm gì, thanh chip vẫn phải mở ra. Thiếu vế này thì .attach-bar
-# không có .has-items, cao bằng 0, và ghim biến mất khỏi mắt.
+# Khi chỉ có ghim mà chưa đính kèm gì, thanh chip vẫn phải mở ra. Thiếu vế này thì .dinh-thanh
+# không có .co-cacmuc, cao bằng 0, và ghim biến mất khỏi mắt.
 check(
     'chỉ có ghim thì thanh chip vẫn mở ra',
-    "attachBar.classList.toggle(\n\t\t'has-items',\n\t\tqueuedFiles.length > 0 || !!pinnedDoc"
+    "attachBar.classList.toggle(\n\t\t'co-cacmuc',\n\t\tqueuedFiles.length > 0 || !!pinnedDoc"
     in APP,
 )
-check('chip ghim được vẽ với class .pinned của riêng nó', "'attach-chip pinned'" in APP)
+check('chip ghim được vẽ với class .pinned của riêng nó', "'dinh-the pinned'" in APP)
 check(
     'chip ghim có nút bỏ ghim của riêng nó',
     'data-unpin="1"' in APP and 'if (node.dataset.unpin) NaotaPin.clear();' in APP,
@@ -92,9 +92,9 @@ check(
     "chipEl.setAttribute('role', 'button')" in chips and 'chipEl.tabIndex = 0' in chips,
 )
 check('bấm chip thì file được mở lại', 'reopenPinnedDoc()' in chips)
-check('bấm nút X chỉ bỏ ghim, không mở lại file', "ev.target.closest('.chip-x')) return;" in chips)
+check('bấm nút X chỉ bỏ ghim, không mở lại file', "ev.target.closest('.the-x')) return;" in chips)
 check('phím Enter hoặc Space cũng mở lại được', "ev.key !== 'Enter' && ev.key !== ' '" in chips)
-check('chip có hình cây bút để thấy ngay là bấm được', 'chip-edit' in chips)
+check('chip có hình cây bút để thấy ngay là bấm được', 'the-sua' in chips)
 
 reopen = between(APP, 'function reopenPinnedDoc()', '\n}')
 check(
@@ -191,15 +191,15 @@ check(
 
 
 # === Giao diện và tài liệu ===
-check('chip ghim có kiểu riêng, nhìn khác đính kèm', '.attach-chip.pinned {' in STYLE)
+check('chip ghim có kiểu riêng, nhìn khác đính kèm', '.dinh-the.pinned {' in STYLE)
 check(
     'chip ghim trông bấm được: con trỏ bàn tay, viền nổi khi rê chuột',
     all(
         rule in STYLE
         for rule in (
-            '.attach-chip.pinned { cursor: pointer; }',
-            '.attach-chip.pinned:hover {',
-            '.attach-chip.pinned .chip-edit {',
+            '.dinh-the.pinned { cursor: pointer; }',
+            '.dinh-the.pinned:hover {',
+            '.dinh-the.pinned .the-sua {',
         )
     ),
 )

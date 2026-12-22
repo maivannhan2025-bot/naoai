@@ -8,7 +8,7 @@ then do the delete / delete-all buttons appear. Each assistant needs a reasoning
 Runs the real host, no model call.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import SERVER, main_family_source  # noqa: E402,F401
 import os
 import tempfile
 from pathlib import Path
@@ -310,17 +310,17 @@ check(
     (c.effort == 'medium' and out == 'câu hỏi') or (c.effort is None and out != 'câu hỏi'),
     (c.effort, out),
 )
-src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+src = main_family_source()
 # The chat turn reads its level through _session_reasoning (the window's own, then the assistant's or
 # Naota Core's); tests/python/test_model_effort_isolation.py runs it end to end.
 check(
     "an assistant's chat turn uses its own level",
-    '_assistant_file_reasoning(row.get("brain") or "brain", who[1])' in src
-    and 'meta = _read_md(_agents_dir(brain) / f"{slug}.md")[0]' in src
-    and 'return _agent_reasoning(meta)' in src
+    "_assistant_file_reasoning(row.get('brain') or 'brain', who[1])" in src
+    and "meta = host._read_md(host._agents_dir(brain) / f'{slug}.md')[0]" in src
+    and 'return host._agent_reasoning(meta)' in src
     and 't.reasoning = _session_reasoning(t.mcfg,' in src,
 )
-check("a Naota Core chat turn uses Naota Core's level", 'return _core_reasoning(mcfg or {})' in src)
+check("a Naota Core chat turn uses Naota Core's level", 'return host._core_reasoning(mcfg or {})' in src)
 
 print()
 if fails:

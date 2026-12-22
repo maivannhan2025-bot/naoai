@@ -9,7 +9,7 @@ inbox draft was squeezed by the phone keyboard; the memory receipt listed other 
 page threw after leaving it during an undo countdown. Windows finding Claude Code has its own checks in test_cai_windows.py.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import os
@@ -33,7 +33,7 @@ def check(name, cond, extra=''):
         fails.append(name)
 
 
-MAIN_SRC = (SERVER / 'main.py').read_text(encoding='utf-8')
+MAIN_SRC = main_family_source()
 
 # ---- the run's brain goes to the hub, so its file tools stay in that brain.
 import main  # noqa: E402
@@ -165,11 +165,11 @@ css = (ROOT / 'dashboard/inbox-v5.css').read_text(encoding='utf-8')
 js_chat = (ROOT / 'dashboard/inbox-agent-chat.js').read_text(encoding='utf-8')
 check(
     'chips, composer and footer step aside while a draft is edited with the keyboard up',
-    'body.kb-open .ht-info.ag-on:has(.ag-edit:focus) .ag-compose' in css,
+    'body.kb-open .hthoai-tin2.ag-on:has(.trolyc-sua:focus) .trolyc-compose' in css,
 )
 check(
     "the draft's buttons are scrolled into view",
-    "addEventListener('focusin'" in js_chat and '.ag-sendc, .ag-copy' in js_chat,
+    "addEventListener('focusin'" in js_chat and '.trolyc-sendc, .ag-copy' in js_chat,
 )
 
 # ---- the memory receipt lists this turn's memories only.

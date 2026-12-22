@@ -6,7 +6,7 @@ Code, and a source on every new memory.
 Covers the four picked improvements listed above.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import os
 import tempfile
 import time
@@ -65,7 +65,7 @@ check(
     it.get('brain_ui') == f'path:{main._brain_key(str(OTHER))}',
     it,
 )
-src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+src = main_family_source()
 import json  # noqa: E402
 
 got = []
@@ -127,8 +127,8 @@ check(
 cs = (ROOT / 'dashboard' / 'console.js').read_text(encoding='utf-8')
 check(
     'the owner Telegram field is a select of the allowed ids',
-    '<select class="js-input" id="${id("owner")}">' in cs
-    or '<select class="js-input" id="${id(\'owner\')}">' in cs,
+    '<select class="nhap-o" id="${id("owner")}">' in cs
+    or '<select class="nhap-o" id="${id(\'owner\')}">' in cs,
 )
 
 # ---- 3. hard memory block for Claude Code ----

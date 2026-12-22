@@ -3,7 +3,7 @@
 Run: python tests/run.py fast_mode_cli
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import contextlib
 import json
 import os
@@ -196,8 +196,7 @@ check(
 
 # 3. Wiring: both chat entry points set the per-turn choice right beside the thinking level, and
 # call the helpers.
-with open(os.path.join(SERVER, 'main.py'), encoding='utf-8') as handle:
-    src = handle.read()
+src = main_family_source()
 
 
 def uses(*snippets):
@@ -208,7 +207,7 @@ check(
     'dashboard and Telegram turns set fast_mode next to the thinking level',
     # The level comes from _session_reasoning (dashboard) and _bot_turn_reasoning (Telegram, bots).
     't.reasoning = _session_reasoning(t.mcfg,' in src
-    and 'reasoning = _bot_turn_reasoning(mcfg, prov, bot, agent)' in src
+    and 'reasoning = bot_turn_reasoning(mcfg, prov, bot, agent)' in src
     and uses('fast_mode.use(mcfg.get("fast") is True', 'fast_mode.use(t.mcfg.get("fast") is True')
     >= 2,
 )

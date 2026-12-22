@@ -4,6 +4,63 @@
 
 NAOTA release history. Newest first.
 
+## [1.169.0] - 2026-12-22
+### Added
+- **The bot no longer quotes a wrong price.** The Chatbot page has a new **Check prices before sending** box (off by default). When on, every amount the bot is about to say (450,000 VND, 450k, 1tr2...) is compared with its documents, price sheets, POS results and earlier messages.
+- When an amount is not found, the reply is **not sent to the customer**: it waits as a draft in the Inbox for you to edit or send, and the bell names the doubtful amount. Quantities times a price, plus shipping, still count as found.
+- It costs no extra model turn.
+
+## [1.168.0] - 2026-12-22
+### Improved
+- **The dashboard's inner names were rewritten in NAOTA's own words.** More than 3,000 names used to colour and lay out buttons, tables and dialogs were renamed. The screen looks and works exactly as before, in light mode, dark mode and on phones.
+- If you made your own `theme.css` to restyle Naota: colour changes through variables (the `:root{--...}` lines) keep working. Rules that target a specific button or panel by name need updating to the new names.
+
+## [1.166.0] - 2026-12-22
+### Fixed
+- **No extra model call when the error is about the reply being too large.** When a provider or gateway said the RESPONSE was too large (for example "response payload too large"), Naota took it as a photo that was too heavy, shrank the photos and sent again, spending one more call for the same error. A response-size error no longer shrinks photos. A request that is too large still gets smaller photos and one retry as before.
+
+## [1.165.0] - 2026-12-22
+### Security
+- **Connection (MCP) errors no longer leak keys.** When a connection such as a POS, ads or GitHub reports an error, the error text can carry an API key, token or password. That text used to reach the AI, the Connections page and the server log as is. Keys are now masked before the error goes anywhere, and masked before it is shortened, so half a key at the cut cannot slip through either.
+- Errors still keep the status and the reason (for example "HTTP 401: Invalid API key") so you know what to fix.
+
+## [1.164.0] - 2026-12-22
+### Added
+- **Add a page watch right from the Tasks page, with a sign-in.** On the **Tasks** page, in **Recurring**, press **Web page watch**. Paste the page, pick when to be told, and press **Start watching**. Before, this needed the chat.
+- For a page behind a login, pick an account in the **Sign-in** box. It lists only the sign-ins in the login vault that you let Naota use.
+
+### Fixed
+- **The hand cursor now shows on file links in chat.** Links to files used to show the plain cursor, so they did not look clickable.
+- **Windows PCs with a proxy no longer restart Naota by mistake.** On a PC set up with a proxy, Naota used to think its server was down and restart it, or make you wait a full minute on open. It now asks the server on the same PC directly, never through the proxy.
+- **Running migrate-brain.bat no longer leaves junk files.** The tool that moves an old brain to the new layout used to leave two stray files named `agents` and `workflows` in the Naota folder and lose some progress lines. The folder now stays clean and every step is shown.
+
+### Improved
+- **Interface text in Vietnamese and English was reviewed.** Instructions name the buttons exactly as they appear, and sentences that said the wrong thing were fixed.
+- Naota's insides were reorganised to be lighter and easier to maintain. Nothing changes in how you use it.
+
+## [1.163.0] - 2026-12-22
+### Fixed
+- **Opening the Code tab (terminal) can no longer freeze all of Naota.** Before, opening the terminal at a busy moment could stop the server answering at all: pages did not load, bots stopped replying to customers, and only a restart helped. The terminal now starts in a way that cannot get stuck, and on a slow machine only the person opening it waits while everything else keeps running.
+- Ctrl-C, Tab, colours and full-screen programs in the terminal work as before.
+- A shell that cannot start now shows one short, clear line instead of a long error.
+
+## [1.162.0] - 2026-12-22
+### Fixed
+- **Bots find the right product in a long price list.** A document pasted as one long block (a product catalog, a price list copied from elsewhere) used to reach the bot only from its start, so a customer asking about an item near the end heard that there was no information. The bot now reads the part holding that item, with its price and conditions next to it.
+- **A product code is no longer buried by the word "price".** A price list repeating "price" on every row used to push out the one row with the code the customer asked about, and the bot said it had nothing. A real match is now always weighed first.
+- When a bot searches its documents itself, results also show the matching row instead of the start of the document.
+
+## [1.161.0] - 2026-12-21
+### Security
+- **Bots say plainly that they are an AI assistant.** The first message of a new chat gets one short line, for example "I am the AI assistant of the shop, just tell me if you would like to talk to the owner". When a customer asks "are you a real person or a machine", the bot always tells the truth. This covers every channel: Zalo, Telegram, Facebook, Instagram, web. Why: Vietnam's AI Law 134/2025 (article 11) and Decree 356/2025 require people to know they are talking to an AI.
+- The line is on by default and can be edited under **Tell customers this is an AI assistant** when editing a bot. Turning it off shows a warning that the law asks for it.
+- **AI pictures always keep their origin mark.** The button that removed the C2PA mark is gone, and machines that had it on now count as off. A picture that already has a C2PA mark gets no Naota label, so the mark stays intact. A picture with no mark gets an "AI generated" note written inside the file. Why: Law 134/2025 (articles 7 and 11) forbids removing the marks that identify AI content.
+- **Delete a customer for good when they ask.** Open the chat and the Info panel has **Delete this customer for good**: it deletes every chat with the person, the profile Naota wrote (name, phone, address, email, notes), and the pictures and files they sent. The confirm box says plainly it cannot be undone. Why: Vietnam's Personal Data Protection Law 91/2025 gives customers the right to have their data erased.
+- Editing a bot now has a **Link to your data protection policy** box. With a link, the AI line includes it, and the bot sends it when a customer asks about their personal data.
+- The Stats tab of the Chatbot page has **Delete old chats**: pick 30, 90, 180 or 365 days. The default is Never. Pinned chats are kept.
+- **Advertising messages Naota sends by itself follow the limits.** Only from 7:00 to 22:00, at most 3 advertising messages per person per day, starting with "[QC]". Outside those hours the message waits until 7:00 the next morning and then goes out by itself, never dropped. Replies to a customer who just wrote are never held. Why: Decree 91/2020 against spam messages.
+- Background work (schedules, loops, jobs on the Tasks board) and one text sent to several people count as advertising. For an order or delivery notice the AI marks it "not advertising" so it goes out at once.
+
 ## [1.160.1] - 2026-12-19
 ### Fixed
 - **Share pages no longer hang when a note has a line starting with |.** That line now shows as plain text and the page opens normally.

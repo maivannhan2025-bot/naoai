@@ -17,6 +17,7 @@
       be /static/* only, and pushes for the home page would never arrive.
 */
 const fs = require('fs');
+const { mainFamilySource } = require('./_main_source');
 const path = require('path');
 const vm = require('node:vm');
 
@@ -30,7 +31,7 @@ const swJs = source('dashboard/sw.js');
 const appJs = source('dashboard/app.js');
 const styleCss = source('dashboard/style.css');
 const workspaceJs = source('dashboard/workspace.js');
-const mainPy = source('server/main.py');
+const mainPy = mainFamilySource();
 const selfImprovePy = source('server/self_improve.py');
 // Vietnamese wording moved into the i18n dictionary, so sentences are looked up there
 // instead of in the .js files.
@@ -51,9 +52,9 @@ const countOf = (text, pattern) => (text.match(pattern) || []).length;
 // ---- 1. One list with a filter button instead of two tabs ----
 check(
   'the panel has a filter button and a filter menu',
-  has(indexHtml, 'id="notiFilterBtn"') && has(indexHtml, 'id="notiFilterMenu"'),
+  has(indexHtml, 'id="baoLocNut"') && has(indexHtml, 'id="baoLocBang"'),
 );
-check('the panel header shows an unread counter', has(indexHtml, 'id="notificationCount"'));
+check('the panel header shows an unread counter', has(indexHtml, 'id="thongbaoDem"'));
 check('personal items come from /inbox', has(notiJs, "fetch('/inbox?limit="));
 check('broadcast news still comes from /notifications', has(notiJs, "fetch('/notifications',"));
 check(
@@ -315,7 +316,7 @@ check(
 // ---- 8. CSS and cache busting ----
 check(
   'the filter button and the push switch row are styled',
-  has(styleCss, '.noti-filter-btn') && has(styleCss, '.noti-push'),
+  has(styleCss, '.bao-loc-nut') && has(styleCss, '.bao-day'),
 );
 check(
   'each item category has its own colour',

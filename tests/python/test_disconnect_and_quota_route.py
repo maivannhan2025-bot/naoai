@@ -14,7 +14,7 @@ Two owner reports behind it:
    On top of that the error claimed "no other brain is connected" while ChatGPT was signed in.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
+from _paths import ROOT, main_family_source  # noqa: F401
 import os
 import tempfile
 import time
@@ -184,11 +184,11 @@ check(
 )
 
 # Part 5: wiring in main.py.
-main_source = (Path(SERVER) / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 ENDPOINTS = (
-    '@app.post("/antigravity/logout")',
-    '@app.post("/antigravity/reconnect")',
-    '@app.post("/routing/retry")',
+    '@router.post("/antigravity/logout")',
+    '@router.post("/antigravity/reconnect")',
+    '@router.post("/routing/retry"',
 )
 check(
     'the disconnect and retry endpoints exist',

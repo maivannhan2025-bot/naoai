@@ -15,7 +15,7 @@ Three things used to go wrong, and each has checks here:
    shows on the bot card.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import contextlib
 import os
@@ -585,9 +585,9 @@ def check_reply_paths():
 
 def check_wiring_in_source():
     # Behaviour is covered above; here the source shows both bot paths call the same helpers.
-    source = (SERVER / 'main.py').read_text(encoding='utf-8')
-    start = source.index('async def _bot_tra_loi_co_tool(')
-    tool_path = source[start : source.index('async def _tg_answer_engine(')]
+    source = main_family_source()
+    start = source.index('async def answer_with_tools(')
+    tool_path = source[start : source.index('async def answer_engine(')]
     report(
         'tool path: borrows eyes for a brain without image channel and for a refused image',
         tool_path.count('await _bot_prepare_photos(') == 1
@@ -596,8 +596,8 @@ def check_wiring_in_source():
     )
     report(
         'full-access bot on an engine that cannot open image files gets the description too',
-        'if prov in _MO_ANH_BANG_CONG_CU:\n        return text' in source
-        and 'await _bot_xem_ho(photos, text, prov, api_model, chat_id)' in source,
+        'if prov in OPENS_IMAGES_ITSELF:\n        return question' in source
+        and 'await host._bot_xem_ho(photos, question, prov, api_model, chat_id)' in source,
     )
 
 

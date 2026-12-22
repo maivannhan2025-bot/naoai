@@ -1,46 +1,60 @@
 #!/bin/bash
 # ============================================================
-# NAOAI - one-line install for macOS, no "cannot be opened" block
+# NAOAI - install on macOS with one line, without the "cannot be opened" warning
 #
 #   curl -fsSL https://raw.githubusercontent.com/maivannhan2025-bot/naoai/main/packaging/macos/get-naoai.sh | bash
 #
-# Downloads the same NAOAI-macOS.dmg the website links to, copies NAOAI.app into
-# Applications, then runs its first-time install right here in this Terminal window.
-# Why no Gatekeeper prompt: macOS only checks files a browser saved (they carry a quarantine
-# flag), and the app is not signed with an Apple Developer ID yet. A file curl downloads
-# carries no such flag.
+# Fetches the same NAOAI-macOS.dmg the website offers, puts NAOAI.app in Applications, and
+# runs the first-time setup in this same Terminal window.
+# Why Gatekeeper stays quiet: it only inspects files that carry the quarantine flag, which a
+# browser adds when it saves a download. curl adds no flag, and the app has no Apple
+# Developer ID signature yet, so a browser download would be stopped while this one is not.
 # ============================================================
 set -euo pipefail
 
 URL="https://github.com/maivannhan2025-bot/naoai/releases/download/desktop/NAOAI-macOS.dmg"
-[ "$(uname -s)" = "Darwin" ] || { echo "This installer is for macOS. On Linux run ./install.sh from the repo."; exit 1; }
+if [ "$(uname -s)" != "Darwin" ]; then
+  echo "This installer is for macOS. On Linux run ./install.sh from the repo."
+  exit 1
+fi
 
 TMP="$(mktemp -d)"
+DMG="${TMP}/Naota-macOS.dmg"
 MNT=""
-cleanup() { [ -n "${MNT}" ] && hdiutil detach -quiet "${MNT}" 2>/dev/null; rm -rf "${TMP}"; }
+# Always unmount the image and drop the download, whichever way the script ends.
+cleanup() {
+  if [ -n "${MNT}" ]; then hdiutil detach -quiet "${MNT}" 2>/dev/null; fi
+  rm -rf "${TMP}"
+}
 trap cleanup EXIT
 
 echo ""
 echo "  NAOAI: dang tai bo cai... (downloading)"
-curl -fL --progress-bar -o "${TMP}/Naota-macOS.dmg" "${URL}"
-MNT="$(hdiutil attach -nobrowse -readonly "${TMP}/Naota-macOS.dmg" | awk -F'\t' '/\/Volumes\//{print $NF}')"
-[ -d "${MNT}/NAOAI.app" ] || { echo "The disk image has no NAOAI.app"; exit 1; }
+curl -fL --progress-bar -o "${DMG}" "${URL}"
+MNT="$(hdiutil attach -nobrowse -readonly "${DMG}" | awk -F'\t' '/\/Volumes\//{print $NF}')"
+if [ ! -d "${MNT}/NAOAI.app" ]; then
+  echo "The disk image has no NAOAI.app"
+  exit 1
+fi
 
-# /Applications when it is writable (an admin account), else ~/Applications.
+# An admin account can write to /Applications; anyone else gets ~/Applications.
 DEST="/Applications"
-[ -w "${DEST}" ] || { DEST="${HOME}/Applications"; mkdir -p "${DEST}"; }
-# Replace only the app bundle; the brain lives in ~/Naota and is never touched here.
+if [ ! -w "${DEST}" ]; then
+  DEST="${HOME}/Applications"
+  mkdir -p "${DEST}"
+fi
+APP="${DEST}/NAOAI.app"
+# Only the app bundle is swapped. The brain sits in ~/Naota and this script never touches it.
 rm -rf "${DEST}/NAOAI.app"
 cp -R "${MNT}/NAOAI.app" "${DEST}/"
-xattr -dr com.apple.quarantine "${DEST}/NAOAI.app" 2>/dev/null || true
+xattr -dr com.apple.quarantine "${APP}" 2>/dev/null || true
 echo "  Da chep NAOAI vao ${DEST} (copied to ${DEST})"
 
-APP="${DEST}/NAOAI.app"
 if [ -d "${HOME}/Naota/.git" ] && [ -x "${HOME}/Naota/.venv/bin/python" ]; then
   echo "  NAOAI da cai san, dang mo... (already installed, opening)"
   open "${APP}"
   exit 0
 fi
-# First install in THIS window. stdin is the curl pipe, so give the installer the keyboard
-# back: install.sh asks for the NAOAI admin account and may ask for the Mac password.
+# First install, in this window. Our stdin is the curl pipe, so hand the keyboard back to the
+# installer: install.sh asks for the NAOAI admin account and may ask for the Mac password.
 bash "${APP}/Contents/Resources/bootstrap.sh" < /dev/tty

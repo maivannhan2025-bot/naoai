@@ -1,27 +1,17 @@
-echo   RESET DANG NHAP NAOTA
-echo   (Xoa tai khoan/mat khau -> ve bo cai dat)
-echo ==========================================
-echo.
-.venv\Scripts\python.exe -c "import json,os; p='server/settings.json'; d=(json.load(open(p,encoding='utf-8')) if os.path.exists(p) else {}); d['auth']={'username':'','password_hash':'','salt':''}; d['setup_done']=False; json.dump(d, open(p,'w',encoding='utf-8'), ensure_ascii=False, indent=2); print('OK - da xoa mat khau.')"
-echo.
-echo Da reset. Bay gio:
-echo   1) Chay stop-naota.bat roi start-naota.vbs (hoac de nguyen cung duoc).
-echo   2) Mo lai trang -> se ra bo cai dat de tao tai khoan moi.
-echo.
-pause
-=======
 @echo off
 chcp 65001 >nul
 title Xoa mat khau Naota
 cd /d "%~dp0"
-REM Xoa mat khau dang nhap Naota de dat lai tu dau (trang Tai khoan). Logic nam trong tools\reset_auth.py,
-REM dung chung voi reset-auth.command cua macOS. Giu setup_done nen khong mo lai bo cai dat lan dau.
-if not exist ".venv\Scripts\python.exe" (
-  echo Khong thay .venv\Scripts\python.exe - hay cai Naota xong truoc.
-  echo .venv\Scripts\python.exe not found - finish installing Naota first.
-  pause
-  exit /b 1
-)
+REM Quen mat khau Naota: chay file nay roi dat mat khau moi o trang Tai khoan.
+REM Viec xoa do tools\reset_auth.py lam (reset-auth.command tren Mac goi cung file). Cai dat lan
+REM dau (setup_done) van giu, nen trang chon bo nao khong hien lai.
+if exist ".venv\Scripts\python.exe" goto :xoa
+echo Chua co .venv\Scripts\python.exe - cai Naota cho xong roi chay lai file nay.
+echo No .venv\Scripts\python.exe yet - finish installing Naota, then run this again.
+pause
+exit /b 1
+
+:xoa
 ".venv\Scripts\python.exe" "tools\reset_auth.py"
 echo.
 pause

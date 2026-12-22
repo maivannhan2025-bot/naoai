@@ -15,7 +15,7 @@ in the job has to get done, with no such limit. What is checked here:
      results stay whole.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import os
@@ -112,8 +112,8 @@ else:
     )
 
 # --- 2. bots keep the low ceiling: the bot tool loop does NOT take the owner's flag ---
-main_src = server_source('main.py')
-bot_part = main_src[main_src.find('def _bot_stream_co_tool(') :]
+main_src = main_family_source()
+bot_part = main_src[main_src.find('def bot_tool_stream(') :]
 bot_part = bot_part[: bot_part.find('\ndef ', 10)]
 check(
     "the bot tool loop does not run with the owner's ceiling",

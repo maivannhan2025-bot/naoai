@@ -28,7 +28,7 @@ This file pins the RULE, so whoever later adds a `Form(None)` endpoint and lets 
 post an empty field to it has a place to read why their field keeps snapping back to the default.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import os
 import re
 import tempfile
@@ -103,7 +103,7 @@ check(
 
 # Part 2: the places where the dashboard posts empty fields must declare Form("").
 # A true canary: it reads the source, so pointing a new empty post at a Form(None) field turns red.
-MAIN_SOURCE = (SERVER / 'main.py').read_text(encoding='utf-8', errors='replace')
+MAIN_SOURCE = main_family_source()
 
 # (endpoint path, name of the field the dashboard may send empty)
 EMPTY_FIELD_ROUTES = [
@@ -117,11 +117,12 @@ EMPTY_FIELD_ROUTES = [
 
 
 def form_declaration(route, field):
-    """The `Form(...)` text declaring `field` in the handler right under @app.post(route), or None."""
+    """The `Form(...)` text declaring `field` in the handler right under @app.post(route) or
+    @router.post(route) (a route moved out of main.py), or None."""
     handler = re.search(
-        r'@app\.post\("'
+        r'@(?:app|router)\.post\(["\']'
         + re.escape(route)
-        + r'"\)\s*\n(?:async )?def [^(]+\((.*?)\)\s*(?:->[^:]+)?:',
+        + r'["\']\)\s*\n(?:async )?def [^(]+\((.*?)\)\s*(?:->[^:]+)?:',
         MAIN_SOURCE,
         re.S,
     )
@@ -138,7 +139,7 @@ for route, field in EMPTY_FIELD_ROUTES:
         continue
     check(
         f"{route}: field '{field}' is Form(\"\") so an empty value stays '' (it is {declared})",
-        declared == 'Form("")',
+        declared in ('Form("")', "Form('')"),
     )
 
 if failed_checks:

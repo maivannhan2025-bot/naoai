@@ -23,7 +23,7 @@ No network: stt.py's httpx is swapped for a fake client, and both channels' down
 swapped for a function that returns ready-made bytes.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401  - puts server/ on sys.path
 import asyncio
 import os
 import tempfile
@@ -34,7 +34,7 @@ import stt  # noqa: E402
 import telegram_bot as tb  # noqa: E402
 import zalo_bot as zb  # noqa: E402
 
-MAIN_SOURCE = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+MAIN_SOURCE = main_family_source()
 SPOKEN = 'doanh thu hôm nay bao nhiêu'
 
 failures = []
@@ -437,7 +437,7 @@ check('...nor claimed it was heard', stt.MARK_THOAI not in note)
 # ------------------------------------------------------------------
 check('the Telegram bot is given the listening function', 'stt_fn=_stt_nghe' in MAIN_SOURCE)
 check('the Zalo bot is given it too (same Groq key)', MAIN_SOURCE.count('stt_fn=_stt_nghe') >= 2)
-listen_body = MAIN_SOURCE.split('async def _stt_nghe(', 1)[1].split('\n\n\n', 1)[0]
+listen_body = MAIN_SOURCE.split('async def listen_voice_note(', 1)[1].split('\n\n\n', 1)[0]
 check('the listening function reads the Groq key', 'get("groq_api_key")' in listen_body)
 check(
     'the key is read WHEN CALLED (no bot restart after pasting it)',

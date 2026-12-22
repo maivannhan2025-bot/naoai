@@ -17,7 +17,7 @@ same reason: a half-working feature is worse than none, because users believe it
    document list is lookup data: losing it costs at most a follow-up question.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import os
 import tempfile
 from pathlib import Path
@@ -152,7 +152,7 @@ expect(
 )
 
 # ---- 8. Source canaries: the real call sites pass project_id -------------------------------
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 # The estimate used by the diagnostics page (session_id "uoc-tinh", a fake session) measures
 # the GENERAL prompt, not one conversation, so it intentionally passes no project_id;
 # otherwise its number would jump with whichever project happens to be open.
@@ -171,7 +171,7 @@ SOURCE_CANARIES = [
     ),
     (
         'CANARY: kênh Telegram cũng truyền',
-        'sysprompt = build_system_prompt(brain, lang=lang, project_id=project_id,',
+        'sysprompt = host.build_system_prompt(brain, lang=lang, project_id=project_id,',
     ),
     (
         'CANARY: hàm ước tính KHÔNG gắn project (nó đo prompt chung)',
@@ -179,7 +179,7 @@ SOURCE_CANARIES = [
     ),
     (
         'CANARY: đường tiết kiệm chỉ lấy phần hướng dẫn',
-        'prompt += _project_block(project_id, chi_huong_dan=True)',
+        'prompt += host._project_block(project_id, chi_huong_dan=True)',
     ),
 ]
 for label, snippet in SOURCE_CANARIES:

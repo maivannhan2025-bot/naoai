@@ -24,7 +24,7 @@ different shape:
      brain is intended, but the MODEL must fall back with it, or it becomes
      `claude --model qwen3:4b-instruct`."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import SERVER, main_family_source  # noqa: E402,F401
 import re
 import sys
 
@@ -111,7 +111,7 @@ expect(
     provider == 'anthropic-cli' and model == 'opus',
 )
 
-main_src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 
 # ---- 4. The model bar has to tell the truth ----
 # This is the "broken pin" label from the screenshot: /sessions/{id}/meta computed pin_ok from
@@ -120,8 +120,8 @@ main_src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
 expect(
     'CANARY: pin_ok dùng chung cách giải nghĩa khoá với đường định tuyến',
     # The check moved into `_pin_health`, shared by /sessions/{id}/meta and the Naota Core card.
-    'if spec.get("kind") == "api" and not _provider_key(mcfg, spec):' in main_src
-    and 'healthy, limited_until = _pin_health(model_cfg, pinned)' in main_src
+    "if spec.get('kind') == 'api' and not _provider_key(mcfg, spec):" in main_src
+    and 'healthy, limited_until = _deps().pin_health(model_cfg, pinned)' in main_src
     and 'row["pin_ok"] = healthy' in main_src
     and 'key = mcfg.get(d["key_field"], "") if d and d.get("key_field") else ""' not in main_src,
 )

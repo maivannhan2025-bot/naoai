@@ -17,7 +17,7 @@ the turn ends the session's hub cache is cleared (each turn has its own session 
 that, memory grows with the number of loop turns).
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import os
 import sys
@@ -56,7 +56,10 @@ def cli(allowed=None, disallowed=None, mode='full'):
 
 
 def server_slice(name, start):
-    text = (ROOT / 'server' / name).read_text(encoding='utf-8')
+    if name == 'main.py':
+        text = main_family_source()
+    else:
+        text = (ROOT / 'server' / name).read_text(encoding='utf-8')
     part = text[text.find(start) :]
     return part[: part.find('\ndef ', 10)]
 
@@ -197,7 +200,7 @@ check(
 )
 
 # --- 3. customer bots do not take this path ---
-bot_part = server_slice('main.py', 'def _bot_stream_co_tool(')
+bot_part = server_slice('main.py', 'def bot_tool_stream(')
 check(
     'the bot tool loop does not use the background engine',
     '_ApiAuxEngine' not in bot_part and 'terminal' not in bot_part,

@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
 # What one reply carries: markers, files, photos, receipts.
+import bot_disclosure
 import bot_gateway
 import bot_images
 import bot_linked_docs
@@ -61,6 +62,7 @@ import delivery_ledger
 import limit_learner
 import localefmt
 import order_receipt
+import price_check
 import send_receipt
 import signin_loss
 import staff_requests
@@ -801,6 +803,11 @@ def build_bot_prompt(bot: BotRecord) -> str:
                 question=_no_quotes(staff.get('question')), answer=_no_quotes(staff.get('answer'))
             )
         )
+    # The very last block, so no Agent text or order can talk the bot into posing as a person (AI Law
+    # 134/2025 art. 11.1). The sentence itself is added by code in `_make_answer_fn`, not left to the model.
+    disclosure_rule = bot_disclosure.prompt_block(b)
+    if disclosure_rule:
+        blocks.append(disclosure_rule)
     return '\n'.join(blocks)
 
 
@@ -2740,6 +2747,36 @@ def _ring_need_human(cfg: BotRecord, meta: Optional[TurnMeta], text: str, note: 
     return _goi_chu(cfg, who, note, meta)
 
 
+def unseen_prices(
+    cfg: BotRecord,
+    meta: Optional[TurnMeta],
+    asked: str,
+    reply: str,
+    tool_numbers: set,
+    conversation_id: Any,
+) -> list:
+    """Amounts in `reply` the bot never had in front of it this turn (price_check.py); [] when the
+    bot's `price_check` is off, the reply states no price, or the check itself fails."""
+    if not price_check.on(cfg) or not str(reply or '').strip():
+        return []
+    if not price_check.reply_amounts(reply):
+        return []
+    try:
+        sources = [build_bot_prompt(cfg), asked]
+        if conversation_id:
+            sources.extend(
+                str(m.get('text') or '')
+                for m in conversations.tin_nhan(int(conversation_id), PRICE_HISTORY)
+            )
+        return price_check.unseen(reply, sources, tool_numbers)
+    except Exception as e:  # noqa: BLE001 - a broken check must not hold every answer
+        print(f'[price_check] {type(e).__name__}: {e}', file=sys.stderr)
+        return []
+
+
+PRICE_HISTORY = 30  # recent messages of the chat that count as already said
+
+
 # ---------------------------------------------------------------- one bot turn
 # Phrases that show the bot got stuck, read from its own answer: finding a document does not mean it answered
 # (the file covers item A, the customer asked about B). Old wordings stay because older Agent files still use
@@ -3723,6 +3760,7 @@ def _make_answer_fn(bot_id: str, reply_delay: bool = False) -> Callable:
         reply = (out or {}).get('text') or ''
         turn_sends = send_receipt.take(bot_id, chat_id, turn_started)
         turn_orders = order_receipt.take(bot_id, chat_id, turn_started)
+        turn_numbers = price_check.take(bot_id, chat_id, turn_started)
         if turn_orders:
             await asyncio.to_thread(keep_turn_orders, cfg, meta, turn_orders)
         out, reply, need_human, reaction, private_text = _take_markers(
@@ -3841,6 +3879,38 @@ def _make_answer_fn(bot_id: str, reply_delay: bool = False) -> Callable:
                     keep_turn_sends(cfg, meta, turn_sends)
                     return _quiet(delivered=True, reaction=reaction, private_reply=private_text)
 
+        # A price the bot never saw in its documents, tools or the chat waits for the owner as a draft
+        # (price_check.py, the bot's `price_check` switch, off by default).
+        price_held = []
+        if not failure and filed.strip():
+            price_held = await asyncio.to_thread(
+                unseen_prices,
+                cfg,
+                meta,
+                text,
+                filed,
+                turn_numbers,
+                conversations.conversation_id_of(channel, account, chat_id),
+            )
+        # "I am the shop's AI assistant" on the first reply of a chat and whenever the customer asks
+        # (bot_disclosure.py). Added here by code so it reaches the customer, the inbox and a draft alike.
+        if not failure and reply.strip():
+            drafting = bool(price_held) or conversations.che_do(channel, account, chat_id) == 'draft'
+            shown = bot_disclosure.apply(
+                cfg,
+                reply,
+                text,
+                channel,
+                account,
+                chat_id,
+                split_mark=bot_split.SPLIT_MARK if split_here else '',
+                remember=not drafting,
+            )
+            if shown != reply:
+                reply = shown
+                filed = bot_split.joined(reply) if bot_split.has_mark(reply) else reply
+                out = _set_text(out, reply)
+
         stuck = _stuck(cfg, failure, need_human, reply, found)
         streak = _BI_LIEN_TIEP.get(key, 0) + 1 if stuck else 0
         _BI_LIEN_TIEP[key] = streak
@@ -3869,7 +3939,7 @@ def _make_answer_fn(bot_id: str, reply_delay: bool = False) -> Callable:
         if (
             not failure
             and filed.strip()
-            and conversations.che_do(channel, account, chat_id) == 'draft'
+            and (price_held or conversations.che_do(channel, account, chat_id) == 'draft')
         ):
             _rp_retract(decision, 'owner_review')
             conversation = conversations.conversation_id_of(channel, account, chat_id)
@@ -3877,8 +3947,11 @@ def _make_answer_fn(bot_id: str, reply_delay: bool = False) -> Callable:
                 conversations.save_draft(
                     conversation, filed, conversations.last_customer_message_id(conversation)
                 )
+            if price_held:
+                who = str(meta.get('user_name') or chat_id)
+                _goi_chu(cfg, who, price_check.owner_note(price_held, who), meta)
             keep_turn_sends(cfg, meta, turn_sends)
-            return _quiet(draft=True)
+            return _quiet(draft=True, price_held=bool(price_held))
         # File the reply next to the customer's message (a failed turn files nothing). With `_defer_delivery`
         # the channel files it itself once the provider accepted it.
         if meta.get('_defer_delivery'):
@@ -4237,7 +4310,17 @@ async def manual_answer(
         0
     ]  # the owner is already here
     if reply and not is_silent_answer(reply):
-        return {'ok': True, 'silent': False, 'text': bot_split.joined(reply), 'meta': meta}
+        # The same AI disclosure as a live reply. A draft is not recorded as "told": the owner may drop it.
+        shown = bot_disclosure.apply(
+            cfg,
+            bot_split.joined(reply),
+            customer_said,
+            channel,
+            account,
+            meta.get('chat_id'),
+            remember=not draft,
+        )
+        return {'ok': True, 'silent': False, 'text': shown, 'meta': meta}
     return {'ok': True, 'silent': True, 'text': '', 'meta': meta}
 
 

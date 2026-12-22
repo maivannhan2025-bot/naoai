@@ -26,7 +26,7 @@ safety refresh behind it. The numbered sections below check:
    socket is up.
 """
 
-from _paths import ROOT, SERVER, DASHBOARD  # noqa: F401
+from _paths import ROOT, DASHBOARD, main_family_source  # noqa: F401
 import asyncio
 import os
 import tempfile
@@ -419,8 +419,8 @@ check(
 )
 check(
     '8. main.py starts the loop at start-up',
-    'inbox_live.run(_CHAT_RUNTIME.publish, ui_bridge.has_clients)'
-    in (SERVER / 'main.py').read_text(encoding='utf-8'),
+    'inbox_live.run(chat_runtime().publish, ui_bridge.has_clients)'
+    in main_family_source(),
 )
 
 # ---- 9. dashboard wiring ----

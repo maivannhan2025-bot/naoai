@@ -12,6 +12,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const { khoiTheoId } = require('./_khoi_html');
 
 const DASHBOARD = path.join(__dirname, '..', '..', 'dashboard');
 const readDashboard = (name) => fs.readFileSync(path.join(DASHBOARD, name), 'utf8');
@@ -21,7 +22,7 @@ const PICKER_JS = readDashboard('model-picker.js');
 const TEAMS_JS = readDashboard('teams.js');
 const POPOVER_IDS = ['mbPop', 'effPop', 'limitPop', 'plusMenu'];
 const SHARED_BOTTOM_RULE =
-  '.hud-voice .mb-pop, .hud-voice .eff-pop, .hud-voice .cp-menu { bottom: var(--cp-pop-bottom, calc(100% + 6px)); }';
+  '.man-giong .mauchon-noi, .man-giong .suc-noi, .man-giong .hopc-bang { bottom: var(--cp-pop-bottom, calc(100% + 6px)); }';
 
 let failures = 0;
 function check(label, passed, detail) {
@@ -32,10 +33,7 @@ function check(label, passed, detail) {
 const firstMatch = (text, pattern) => (text.match(pattern) || [''])[0];
 
 // ===== Markup: the row must be a direct child of the card so offsetTop is relative to it =====
-const cardMarkup = firstMatch(
-  INDEX_HTML,
-  /<div class="hud-voice" id="hudVoice">[\s\S]*?<!-- \/hudVoice -->/,
-);
+const cardMarkup = khoiTheoId(INDEX_HTML, 'hudVoice');
 check('index.html has the composer card', !!cardMarkup);
 check(
   'all four popovers are inside the card',
@@ -43,14 +41,14 @@ check(
 );
 const cardWithoutComments = cardMarkup.replace(/<!--[\s\S]*?-->/g, '');
 check(
-  '#cpRow opens straight after the textarea, as a direct child of the card',
-  /<\/textarea>\s*<div class="cp-row" id="cpRow">/.test(cardWithoutComments),
+  '#hopcHang opens straight after the textarea, as a direct child of the card',
+  /<\/textarea>\s*<div class="hopc-hang" id="hopcHang">/.test(cardWithoutComments),
 );
-// #cpRow is a single line without a box of its own (display: contents), so #cpRight, the mic and
+// #hopcHang is a single line without a box of its own (display: contents), so #hopcPhai, the mic and
 // send group inside it, is measured against the card.
 check(
-  "#cpRight (mic, send) is inside #cpRow, so its offsetTop gives the row's position in the card",
-  /<div class="cp-row" id="cpRow">[\s\S]*?<div class="cp-right" id="cpRight">/.test(
+  "#hopcPhai (mic, send) is inside #hopcHang, so its offsetTop gives the row's position in the card",
+  /<div class="hopc-hang" id="hopcHang">[\s\S]*?<div class="hopc-phai" id="hopcPhai">/.test(
     cardWithoutComments,
   ),
 );
@@ -73,14 +71,14 @@ check(
 );
 check(
   'model list and + menu are capped at the room above the row',
-  STYLE_CSS.includes('.hud-voice .mb-pop { max-height: min(62vh, var(--cp-pop-room, 62vh)); }') &&
+  STYLE_CSS.includes('.man-giong .mauchon-noi { max-height: min(62vh, var(--cp-pop-room, 62vh)); }') &&
     STYLE_CSS.includes(
-      '.hud-voice .cp-menu { max-height: min(60vh, 440px, var(--cp-pop-room, 60vh)); }',
+      '.man-giong .hopc-bang { max-height: min(60vh, 440px, var(--cp-pop-room, 60vh)); }',
     ),
 );
 check(
   'on a phone the bottom sheet still overrides (static panels, no height cap)',
-  /\.cp-sheet\.is-open \.mb-pop, \.cp-sheet\.is-open \.eff-pop \{ position: static; width: auto; max-height: none;/.test(
+  /\.hopc-tam\.is-open \.mauchon-noi, \.hopc-tam\.is-open \.suc-noi \{ position: static; width: auto; max-height: none;/.test(
     STYLE_CSS,
   ),
 );
@@ -106,8 +104,8 @@ check(
 // layout:
 //   clipTop        top of the nearest ancestor that clips (overflow hidden)
 //   cardH          card clientHeight
-//   rowTop         #cpRight offsetTop in the card;  rowScreenTop   its top on screen
-//   underTop       #cpUnder offsetTop (chips below the card), left out when there is none;
+//   rowTop         #hopcPhai offsetTop in the card;  rowScreenTop   its top on screen
+//   underTop       #hopcUnder offsetTop (chips below the card), left out when there is none;
 //   underScreenTop its top on screen
 // Returns the two exported functions, the CSS variables the block writes, and the popovers.
 function runOnFakePage(layout) {
@@ -137,22 +135,22 @@ function runOnFakePage(layout) {
     offsetParent: card,
     getBoundingClientRect: () => ({ top: screenTop }),
   });
-  // Without #cpUnder the code is expected to fall back to the row.
+  // Without #hopcUnder the code is expected to fall back to the row.
   const chipsUnder =
     layout.underTop === undefined ? null : positioned(layout.underTop, layout.underScreenTop);
   const popovers = {};
   for (const id of POPOVER_IDS) popovers[id] = { hidden: id !== 'mbPop' };
   const elements = {
     hudVoice: card,
-    cpRight: positioned(layout.rowTop, layout.rowScreenTop),
-    cpUnder: chipsUnder,
+    hopcPhai: positioned(layout.rowTop, layout.rowScreenTop),
+    hopcUnder: chipsUnder,
     ...popovers,
   };
   const header = { getBoundingClientRect: () => ({ height: 52, bottom: 52 }) };
   const fakeDocument = {
     readyState: 'complete',
     body: pageBody,
-    querySelector: (selector) => (selector === '.hud-top' ? header : null),
+    querySelector: (selector) => (selector === '.man-tren' ? header : null),
     addEventListener: () => {},
   };
   class NoopObserver {
@@ -256,12 +254,12 @@ try {
   check('the block runs with chips under the card', false, String(err));
 }
 const chipBottomRule =
-  '.hud-voice .mb-pop, .hud-voice .eff-pop { bottom: var(--cp-chip-pop-bottom, var(--cp-pop-bottom, calc(100% + 6px))); }';
+  '.man-giong .mauchon-noi, .man-giong .suc-noi { bottom: var(--cp-chip-pop-bottom, var(--cp-pop-bottom, calc(100% + 6px))); }';
 check(
-  'CSS: model and Effort (usage is an .eff-pop too) use the chip values, declared after the shared rule',
+  'CSS: model and Effort (usage is an .suc-noi too) use the chip values, declared after the shared rule',
   STYLE_CSS.indexOf(chipBottomRule) > STYLE_CSS.indexOf(SHARED_BOTTOM_RULE) &&
     STYLE_CSS.includes(
-      '.hud-voice .mb-pop { max-height: min(62vh, var(--cp-chip-pop-room, var(--cp-pop-room, 62vh))); }',
+      '.man-giong .mauchon-noi { max-height: min(62vh, var(--cp-chip-pop-room, var(--cp-pop-room, 62vh))); }',
     ),
 );
 
@@ -269,7 +267,7 @@ check(
 const renderComposerSrc = firstMatch(TEAMS_JS, /function renderComposer\(\) \{[\s\S]*?\n\t\}\n/);
 check(
   'Team chat: an open + menu is positioned once the composer has been drawn',
-  /autoGrow\(boxEl\.querySelector\('\.tm-input'\)\);[\s\S]*?if \(state\.plusOpen\) positionPlusMenu\(boxEl\);/.test(
+  /autoGrow\(boxEl\.querySelector\('\.doi-o'\)\);[\s\S]*?if \(state\.plusOpen\) positionPlusMenu\(boxEl\);/.test(
     renderComposerSrc,
   ),
 );

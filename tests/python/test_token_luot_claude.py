@@ -15,7 +15,7 @@ a plain "chào em" cost 60,808 tokens. Three things are pinned here:
      (see the Usage page).
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import datetime
 import json
 import os
@@ -149,10 +149,11 @@ check(
     'phiên mới: không gắn (system prompt vừa dựng đã có giờ đúng)',
     main._gio_luot_noi_mach(SessionHolder(None), 'mấy giờ rồi', 'vi') == 'mấy giờ rồi',
 )
-MAIN_SOURCE = (SERVER / 'main.py').read_text(encoding='utf-8')
+MAIN_SOURCE = main_family_source()
 check(
     'lượt dashboard và lượt Telegram trên Claude Code đều gắn giờ',
-    MAIN_SOURCE.count('_gio_luot_noi_mach(cli, _cli_do_sau(cli, turn.reasoning,') == 1
+    MAIN_SOURCE.count('deep = host._cli_do_sau(cli, turn.reasoning,') == 1
+    and MAIN_SOURCE.count('host._gio_luot_noi_mach(cli, deep)') == 1
     and MAIN_SOURCE.count('_gio_luot_noi_mach(cli, _cli_do_sau(cli, t.reasoning,') == 1,
 )
 
@@ -241,7 +242,7 @@ context_line = app_source[
 check(
     'dòng dưới câu trả lời không còn số token',
     not any(gone in context_line for gone in ('" token"', "' token'", 'ctx_in', 'formatTokens'))
-    and 'msg-ctx' in context_line,
+    and 'tin-canh2' in context_line,
 )
 for lang in ('vi', 'en'):
     strings = json.loads((ROOT / 'dashboard' / 'i18n' / f'{lang}.json').read_text(encoding='utf-8'))

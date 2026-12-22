@@ -15,7 +15,7 @@ shows the same project bar as the Chat page. This file covers:
   4. The static dashboard wiring for the column, the new-chat path and the project chip.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import os
 import tempfile
 from pathlib import Path
@@ -260,9 +260,7 @@ check(
 
 # The dashboard path builds its prompt from the same pieces; the exact order is pinned by
 # test_dm_reactions.py, here we only confirm the project block is part of it.
-import inspect  # noqa: E402
-
-main_source = inspect.getsource(main)
+main_source = main_family_source()
 check(
     'the dashboard agent turn appends the project block too',
     '+ _agent_project_block(slug, self.sid)\n' in main_source,
@@ -280,7 +278,7 @@ def js_body(marker, end='\n\t}'):
 # A single pane builder draws both the compact and the full column, so the bar shows in both.
 check(
     "the compact column (an assistant's history) draws the project bar",
-    "const projectSlot = usesProjects() ? '<div class=\"cside-proj\"></div>' : '';" in sessions_js
+    "const projectSlot = usesProjects() ? '<div class=\"benphien-duan\"></div>' : '';" in sessions_js
     and '${projectSlot}' in js_body('function chatPaneHtml')
     and "chatPaneHtml(true, 'on')" in sessions_js
     and "chatPaneHtml(false, '')" in sessions_js,
@@ -326,7 +324,7 @@ check(
 )
 check(
     "the Partners page bar shows the chat's project chip alone (it has its own paperclip)",
-    'class="proj-chip-host ws-proj-host" data-proj-only' in workspace_js
+    'class="proj-chip-host kgian-duan-chua" data-proj-only' in workspace_js
     and "host.hasAttribute('data-proj-only') ? chipHtml : markup" in sessions_js,
 )
 

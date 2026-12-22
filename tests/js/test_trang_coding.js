@@ -30,6 +30,7 @@
    Chữ hiện ra nằm ở i18n nên mọi khẳng định về LỜI soi đủ hai vế: giao diện gọi đúng khoá, VÀ
    khoá đó mang đúng câu. */
 const fs = require('fs');
+const { mainFamilySource } = require('./_main_source');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..', '..');
@@ -69,7 +70,7 @@ check(
 check(
   'server không đòi thư mục khi mở phiên coding',
   (() => {
-    const MAIN = fs.readFileSync(path.join(ROOT, 'server', 'main.py'), 'utf8');
+    const MAIN = mainFamilySource();
     return (
       /kind == "coding"[\s\S]{0,700}create_session/.test(MAIN) &&
       !/kind == "coding"[\s\S]{0,400}status_code=404/.test(MAIN)
@@ -205,9 +206,9 @@ check(
   /proj-chip-host/.test(CD) && /NaotaChatSide\.chip\(\)/.test(CD),
 );
 check(
-  'khung trang dùng lại bộ lớp .chatpage của trang Trò chuyện',
-  /class="chatpage"/.test(CD) &&
-    /class="chatpage-side"/.test(CD) &&
+  'khung trang dùng lại bộ lớp .trangtro của trang Trò chuyện',
+  /class="trangtro"/.test(CD) &&
+    /class="trangtro-ben"/.test(CD) &&
     /class="chatpage-slot"/.test(CD),
 );
 check('và KHÔNG đẻ bộ lớp bố cục thứ hai', !/\.cd-left|\.cd-main|\.cd-page/.test(CSS));
@@ -250,7 +251,7 @@ check(
 check(
   'the block is appended to the turn prompt (with the brain, for the pinned-folder block)',
   (() => {
-    const MAIN = fs.readFileSync(path.join(ROOT, 'server', 'main.py'), 'utf8');
+    const MAIN = mainFamilySource();
     return (
       (MAIN.match(/\+ _khoi_coding\((?:self|t)\.row, (?:self|t)\.brain\)/g) || []).length >= 2 &&
       /def _khoi_coding\(/.test(MAIN)
@@ -283,7 +284,7 @@ check(
 );
 check(
   'chip KHÔNG viết lại chip model của app',
-  !/class="mb-chip|id="mbOpen/.test(CD) && !/mbModelTxt|mbEffortTxt/.test(CD),
+  !/class="mauchon-the|id="mbOpen/.test(CD) && !/mauchonMohinhChu|mbEffortTxt/.test(CD),
 );
 check('dải chip nhét vào chính #modelBar đã mượn', /getElementById\(['"]modelBar['"]\)/.test(CD));
 
@@ -311,7 +312,7 @@ check(
 );
 check(
   'chip mức quyền giữ màu của nó khi rê chuột, không nhảy về màu chữ thường',
-  /\.cd-chip\.cd-mq-full:hover\s*\{[^}]*color: var\(--warn-ink\)/.test(CSS),
+  /\.lapma-the\.cd-mq-full:hover\s*\{[^}]*color: var\(--warn-ink\)/.test(CSS),
 );
 
 // ---- 7. Thêm thư mục là DUYỆT rồi bấm chọn, không phải gõ đường dẫn ----
@@ -345,7 +346,7 @@ check(
 check(
   'server có đường md=0 và báo thư mục nào là repo git',
   (() => {
-    const MAIN = fs.readFileSync(path.join(ROOT, 'server', 'main.py'), 'utf8');
+    const MAIN = mainFamilySource();
     return (
       /def _browse_sync\(path: str, dem_md: bool = True\)/.test(MAIN) &&
       /def _la_repo\(/.test(MAIN) &&
@@ -354,10 +355,10 @@ check(
   })(),
 );
 check(
-  'hộp duyệt MẶC lại bộ lớp .folder-modal/.fm-* có sẵn, không vẽ kiểu riêng',
-  /class="folder-modal"/.test(FP) &&
+  'hộp duyệt MẶC lại bộ lớp .thumuc-hop2/.fm-* có sẵn, không vẽ kiểu riêng',
+  /class="thumuc-hop2"/.test(FP) &&
     /class="fm-list"/.test(FP) &&
-    /\.folder-modal \{/.test(STYLE) &&
+    /\.thumuc-hop2 \{/.test(STYLE) &&
     !/\.fp-modal|\.fp-list|\.fp-row/.test(STYLE + CSS),
 );
 check(
@@ -389,7 +390,7 @@ check(
 check(
   'server trả điểm xuất phát: bộ não, thư mục chứa các bộ não, thư mục nhà',
   (() => {
-    const MAIN = fs.readFileSync(path.join(ROOT, 'server', 'main.py'), 'utf8');
+    const MAIN = mainFamilySource();
     return (
       /@app\.get\("\/browse\/starts"\)/.test(MAIN) &&
       /_brain_root\(brain\)/.test(MAIN) &&
@@ -401,7 +402,7 @@ check(
 check(
   'chỉ trả chỗ CÓ THẬT và không trùng nhau',
   (() => {
-    const MAIN = fs.readFileSync(path.join(ROOT, 'server', 'main.py'), 'utf8');
+    const MAIN = mainFamilySource();
     const kh = (MAIN.match(/def browse_starts[\s\S]*?return await asyncio/) || [''])[0];
     return /os\.path\.isdir\(folder\)/.test(kh) && /normcase/.test(kh);
   })(),
@@ -490,13 +491,13 @@ check(
 );
 
 // ---- 8. Điện thoại ----
-// Ngăn kéo trên màn hẹp và nút thu gọn nay là của .chatpage (console.js _injectChatCss), nên
+// Ngăn kéo trên màn hẹp và nút thu gọn nay là của .trangtro (console.js _injectChatCss), nên
 // canh ở đó chứ không canh một bộ lớp riêng đã bỏ.
 check(
-  'bề rộng hẹp thì cột hội thoại thành ngăn kéo (luật của .chatpage)',
-  /\.chatpage-side\{ position:absolute/.test(CON) ||
-    /chatpage\.side-mo/.test(CON) ||
-    /\.chatpage\.side-thu \.chatpage-side/.test(CON),
+  'bề rộng hẹp thì cột hội thoại thành ngăn kéo (luật của .trangtro)',
+  /\.trangtro-ben\{ position:absolute/.test(CON) ||
+    /trangtro\.side-mo/.test(CON) ||
+    /\.trangtro\.side-thu \.trangtro-ben/.test(CON),
 );
 check(
   'nút thu gọn cột dùng đúng lớp của trang Trò chuyện',
@@ -510,8 +511,8 @@ check(
 );
 check(
   'chữ trên điện thoại không nhỏ hơn 16px',
-  /@media \(max-width: 900px\)[\s\S]{0,400}\.cd-chip \{ font-size: 16px/.test(CSS) &&
-    /@media \(max-width: 900px\)[\s\S]{0,600}\.cd-menu button \{ font-size: 16px/.test(CSS) &&
+  /@media \(max-width: 900px\)[\s\S]{0,400}\.lapma-the \{ font-size: 16px/.test(CSS) &&
+    /@media \(max-width: 900px\)[\s\S]{0,600}\.lapma-bang button \{ font-size: 16px/.test(CSS) &&
     /\.fm-path \.fp-go \{[^}]*font-size: 16px/.test(STYLE),
 );
 
@@ -520,12 +521,12 @@ check(
 // hình; danh sách dài lại tràn khỏi khung, đè cả thanh điều hướng (đã được báo).
 check(
   'trên máy tính, tên thư mục và đường dẫn là chữ nhỏ',
-  /\.cd-menu button \{[^}]*font-size: 14px/.test(CSS) &&
-    /\.cd-menu button small \{[^}]*font-size: 12px/.test(CSS),
+  /\.lapma-bang button \{[^}]*font-size: 14px/.test(CSS) &&
+    /\.lapma-bang button small \{[^}]*font-size: 12px/.test(CSS),
 );
 check(
   'menu dài thì tự cuộn chứ không tràn ra ngoài',
-  /\.cd-menu \{[^}]*overflow-y: auto/.test(CSS) && /\.cd-menu \{[^}]*max-height:/.test(CSS),
+  /\.lapma-bang \{[^}]*overflow-y: auto/.test(CSS) && /\.lapma-bang \{[^}]*max-height:/.test(CSS),
 );
 // Luật cho ô chữ CO được phải chừa ô tích ra: nới cả hai thì ô vuông 16px bị kéo dài thành
 // thanh ngang (thấy khi thử trên máy).

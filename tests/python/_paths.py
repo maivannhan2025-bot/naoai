@@ -57,6 +57,9 @@ _NO_REAL_SERVICES = {
     # Live bots wait a few random seconds before answering (chatbot_runtime._reply_sleep). Tests
     # look for the answer immediately; test_bot_reply_delay is the one that checks the wait.
     'NAOTA_NO_REPLY_DELAY': '1',
+    # Live bots add "I am the shop's AI assistant" to a new chat (server/bot_disclosure.py, AI Law
+    # 134/2025). Tests compare exact replies and prompts; test_bot_disclosure is the one that checks it.
+    'NAOTA_TEST_NO_AI_DISCLOSURE': '1',
 }
 _os.environ.update(_NO_REAL_SERVICES)
 
@@ -241,3 +244,83 @@ def moi_route(app):
 def moi_duong_dan(app):
     """The `path` of every route that moi_route() finds, as a set."""
     return {getattr(route, 'path', '') for route in moi_route(app)}
+
+
+# The main.py family
+# ------------------
+# server/main.py is being split into smaller modules. Tests that read the TEXT of main.py (to find
+# a route, a string or a function body) read the whole family instead, so a block that moves to a
+# module stays visible to them. A split adds its new file to MAIN_PARTS in the same commit that
+# creates it; tests/js/_main_source.js keeps the same list in the same order. Paths are relative to
+# server/, and a file that does not exist yet is skipped, so with only main.py present the result
+# is exactly the text of main.py.
+MAIN_PARTS = (
+    'main.py',
+    'routes/model_signin.py',
+    'routes/connect.py',
+    'routes/settings_page.py',
+    'routes/backup.py',
+    'routes/provider_models.py',
+    'routes/memory_page.py',
+    'routes/brains.py',
+    'routes/studio.py',
+    'routes/notes_share.py',
+    'routes/usage_page.py',
+    'workflow_runner.py',
+    'routes/autostart.py',
+    'routes/changelog.py',
+    'routes/terminal_socket.py',
+    'routes/chat_sessions.py',
+    'routes/projects.py',
+    'routes/runtime_page.py',
+    'routes/owner_chat_channels.py',
+    'routes/bot_webhooks.py',
+    'team_host.py',
+    'app_guards.py',
+    'memory_layout.py',
+    'prompt_assembly.py',
+    'routes/owner_auth.py',
+    'provider_cards.py',
+    'resonance_glue.py',
+    'chat_routing.py',
+    'engine_streams.py',
+    'write_path.py',
+    'reasoning_levels.py',
+    'routes/provider_settings.py',
+    'brain_paths.py',
+    'routes/file_manager.py',
+    'improvement_loops.py',
+    'scheduler_glue.py',
+    'chat_background.py',
+    'capabilities_index.py',
+    'routes/media_plugins.py',
+    'routes/app_update.py',
+    'routes/voice.py',
+    'chat_turn.py',
+    'routes/web_chat.py',
+    'chat_socket.py',
+    'model_gates.py',
+    'routes/home_ollama.py',
+    'telegram_core.py',
+    'bot_turn_parts.py',
+    'bot_tool_turns.py',
+    'telegram_menus.py',
+    'github_watch.py',
+    'routes/cli_channel.py',
+    'web_chat_commands.py',
+    'routes/team_share.py',
+    'pulse_glue.py',
+    'learned_tab.py',
+    'improvement_wiring.py',
+    'routes/office_page.py',
+)
+
+
+def main_family_source() -> str:
+    """server/main.py, then every existing module of MAIN_PARTS, joined by newlines."""
+    texts = []
+    for part in MAIN_PARTS:
+        path = SERVER / part
+        if path.exists():
+            texts.append(path.read_text(encoding='utf-8'))
+    return '\n'.join(texts)

@@ -278,7 +278,8 @@ check(
 )
 check('X-Forwarded-For is still not passed on', 'x-forwarded-for' not in read_batch._FORWARD)
 
-main_src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+# The last route of the app is the last block of main.py itself, not of the modules split out of it.
+main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
 check(
     'the route is registered at the end of main.py',
     main_src.rstrip().endswith('return await read_batch.handle(app, request)'),

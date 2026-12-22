@@ -16,7 +16,7 @@ quick manual try:
    password which accounts have 2FA on.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import os
 import sys
 import tempfile
@@ -222,7 +222,7 @@ check('CANARY: KHÔNG để nền trong suốt', 'light=None' not in totp_source
 # A CSS size rule is the quietest way to undo all of the above: the server sends the right size,
 # the browser shrinks it, and no server-side test would ever notice.
 console_css = (ROOT / 'dashboard' / 'console.css').read_text(encoding='utf-8')
-qr_rules = [line for line in console_css.splitlines() if '.tfa-qr svg' in line]
+qr_rules = [line for line in console_css.splitlines() if '.xacthuc-qr svg' in line]
 check('có luật CSS cho ảnh QR', len(qr_rules) == 1)
 check(
     'CANARY: CSS KHÔNG ép ảnh QR về một cỡ pixel cố định',
@@ -350,13 +350,13 @@ check(
 # --- 4. The 2FA endpoints refuse API tokens --------------------------------------------------
 # Same reasoning as /auth/tokens: if a token could change how the owner signs in, a leaked token
 # would let its holder attach their own 2FA and lock the owner out.
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 tfa_block = main_source[
-    main_source.index('def _doi_phien_that(') : main_source.index('@app.post("/auth/2fa/recovery")')
+    main_source.index('def _browser_session_refusal(') : main_source.index('@app.post("/auth/2fa/recovery")')
 ]
 check(
     'CANARY: mọi endpoint 2FA đều đòi session trình duyệt',
-    tfa_block.count('_doi_phien_that(request)') == 3 and 'valid_session' in tfa_block,
+    tfa_block.count('_browser_session_refusal(request)') == 3 and 'valid_session' in tfa_block,
 )
 public_start = main_source.index('_AUTH_PUBLIC_EXACT = ')
 check(

@@ -25,7 +25,7 @@ every safeguard a Chatbot has, and this file pins each one in code:
     handed_over.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import itertools
 import json
@@ -196,8 +196,8 @@ check(
 
 style_css = (ROOT / 'dashboard' / 'style.css').read_text(encoding='utf-8')
 check(
-    'the token row really hides for a generated-key channel (.cb-row is display:flex, which beats [hidden])',
-    '.cb-row[hidden] { display: none; }' in style_css,
+    'the token row really hides for a generated-key channel (.bot-hang is display:flex, which beats [hidden])',
+    '.bot-hang[hidden] { display: none; }' in style_css,
 )
 
 channels_app = FastAPI()
@@ -873,10 +873,10 @@ async def all_phases():
 asyncio.run(all_phases())
 
 # main.py makes this one route public (it does its own key check), and nothing more.
-main_src = (Path(SERVER) / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 check(
     'main.py: the turn route exists and is in the public list',
-    '@app.post("/chatbot-api/v1/turn")' in main_src and '"/chatbot-api/v1/turn")' in main_src,
+    "@router.post('/chatbot-api/v1/turn')" in main_src and '"/chatbot-api/v1/turn",' in main_src,
 )
 check(
     'main.py: a bot turn carries the scope list to the doc tools',
@@ -905,7 +905,7 @@ check(
 )
 check(
     'main.py: the route runs the gate first and reads the body with a cap',
-    'api_channel.gate(authorization, caller_ip, headers_seen)' in main_src
+    'api_channel.gate(bearer, caller, headers)' in main_src
     and 'request.stream()' in main_src
     and 'api_channel.BODY_MAX' in main_src,
 )

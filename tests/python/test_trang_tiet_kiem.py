@@ -17,7 +17,7 @@ whether a turn had really taken the cheap path or quietly fallen back to the old
 found out when the provider reported a blown quota, and by then it was too late.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import os
@@ -63,7 +63,7 @@ def strip_js_comments(source):
 CONSOLE_JS = read_repo('dashboard', 'console.js')
 USAGE_JS = read_repo('dashboard', 'usage.js')
 APP_JS = read_repo('dashboard', 'app.js')
-MAIN_PY = read_repo('server', 'main.py')
+MAIN_PY = main_family_source()
 # The Vietnamese wording of the page now sits in the i18n dictionary and the .js files only call
 # window.t("key"). So every claim about what the page SAYS has two halves to check: the .js asks
 # for the right key, and vi.json gives that key the right sentence. Checking the key alone stays
@@ -471,11 +471,11 @@ expect(
     '**self.usage_fields()' in MAIN_PY and MAIN_PY.count('t.respond(') >= 3,
 )
 expect('có cộng dồn token vào của lượt', MAIN_PY.count('t.tokens_in +=') >= 3)
-expect('giao diện có hàm vẽ dòng đó', 'function drawContextLine(' in APP_JS and 'msg-ctx' in APP_JS)
+expect('giao diện có hàm vẽ dòng đó', 'function drawContextLine(' in APP_JS and 'tin-canh2' in APP_JS)
 # The definition also contains "drawContextLine(msgNode, pkt", so the check looks for the CALL with
 # its semicolon; otherwise removing the call would stay green (verified by mutation, it slipped once).
 expect('CANARY: và THẬT SỰ gọi khi lượt kết thúc', 'drawContextLine(msgNode, pkt);' in APP_JS)
-expect('CSS cho dòng đó có thật', '.msg-ctx' in read_repo('dashboard', 'style.css'))
+expect('CSS cho dòng đó có thật', '.tin-canh2' in read_repo('dashboard', 'style.css'))
 expect('bấm vào dòng đó thì sang trang Mức dùng', "usageGoto = 'usage'" in APP_JS)
 
 # Section 7: the Usage panel in the chat view tells the same story.

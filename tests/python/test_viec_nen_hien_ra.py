@@ -32,7 +32,7 @@ import os
 import re
 import tempfile
 
-from _paths import ROOT, SERVER, DASHBOARD, SYSTEM  # noqa: E402,F401
+from _paths import ROOT, DASHBOARD, SYSTEM, main_family_source  # noqa: E402,F401
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-bgstatus-test-'))
 
@@ -213,7 +213,7 @@ check(
 
 
 # --- 3. server: endpoint and hooks ---
-MAIN = read(SERVER, 'main.py')
+MAIN = main_family_source()
 check('main.py has the /background endpoint', '@app.get("/background")' in MAIN)
 check(
     '/background takes chat_id to mark the work of the right chat box',
@@ -230,7 +230,7 @@ TELEGRAM_HOOK = (
 check('telegram: the correction is appended to the message (not yet sent)', TELEGRAM_HOOK in MAIN)
 check(
     'dedicated bots do NOT get the internal correction pasted on',
-    'if not bot and isinstance(out, dict):' in MAIN,
+    'if not bot:\n        await _owner_turn_notes(out, brain, chat_id, channel, runtime_trace)' in MAIN,
 )
 check(
     'if the task store cannot be read it stays quiet instead of warning at random',
@@ -296,7 +296,7 @@ VI = json.loads(read(DASHBOARD, 'i18n', 'vi.json'))
 
 check(
     'index.html has the background strip slot, hidden by default',
-    'id="bgStrip"' in HTML and re.search(r'id="bgStrip"[^>]*hidden', HTML) is not None,
+    'id="nenStrip"' in HTML and re.search(r'id="nenStrip"[^>]*hidden', HTML) is not None,
 )
 check(
     'index.html loads background-strip.js AFTER app.js',
@@ -305,8 +305,8 @@ check(
 # The strip sits in the header status line on every page, so the chat page no longer borrows it.
 check(
     'the strip sits in the top status line, visible on every page',
-    re.search(r'id="statusLine"[\s\S]{0,300}id="bgStrip"', HTML) is not None
-    and '"bgStrip"' not in CONSOLE,
+    re.search(r'id="statusLine"[\s\S]{0,300}id="nenStrip"', HTML) is not None
+    and '"nenStrip"' not in CONSOLE,
 )
 strip_pins = [
     ('the strip asks /background with brain + chat_id', ["'/background?brain='", 'chat_id=']),

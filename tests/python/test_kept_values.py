@@ -10,7 +10,7 @@ call site that was moved onto it, makes the underlying read hang, and confirms t
 gets the previous answer straight away. The last group reads the server source for the wiring.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import threading
 import time
@@ -251,7 +251,7 @@ def test_report_names_the_reads_the_loop_did_not_wait_for(monkeypatch, release_l
     rows = rows_for_it()
     assert rows and rows[0]['late'] == 1 and kept.report()['late_total'] >= 1
     # The owner reads this report through GET /health/loop.
-    endpoint = body_after(server_source('main.py'), 'async def health_loop():', '\n\n\n')
+    endpoint = body_after(main_family_source(), 'async def health_loop():', '\n\n\n')
     assert 'report = dict(loop_watch.report())' in endpoint
     assert 'report["disk"] = kept.report()' in endpoint
 
@@ -422,17 +422,17 @@ def test_resolved_brain_paths_answer_from_memory(tmp_path, hang_reads):
 # These share and connect endpoints must stay plain `def` so FastAPI runs them on a worker
 # thread instead of the event loop.
 PLAIN_DEF_ENDPOINTS = (
-    'share_xem',
+    'share_view',
     'share_raw',
     'share_asset',
     'share_sibling',
-    'share_xem_html',
+    'share_view_html',
     'connect_catalog',
 )
 
 
 def test_main_py_uses_kept_values():
-    main_py = server_source('main.py')
+    main_py = main_family_source()
     assert (
         '_DEFAULT_BRAIN_DIR = kept.Value(' in main_py
         and 'return _DEFAULT_BRAIN_DIR.get()' in main_py

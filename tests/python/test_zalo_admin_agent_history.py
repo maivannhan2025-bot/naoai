@@ -14,7 +14,7 @@ trên chat." This file pins the behaviour through the real Zalo admin functions 
   4. A dedicated bot can neither verify nor poll with the admin bot's token.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import os
 import sys
@@ -222,7 +222,7 @@ expect(
     cancelled_tags == ['telegram:zalo:' + OWNER],
     cancelled_tags,
 )
-server_main = (Path(SERVER) / 'main.py').read_text(encoding='utf-8')
+server_main = main_family_source()
 restart_zalo = server_main[server_main.index('def restart_zalo_bot():') :]
 restart_zalo = restart_zalo[: restart_zalo.index('\n\n\n')]
 expect(
@@ -345,7 +345,8 @@ expect(
 )
 expect(
     'restarting an admin bot makes the dedicated bots release its token',
-    'chatbot_runtime.release_admin_token("zalo")' in restart_zalo
+    '_release_admin_token("zalo")' in restart_zalo
+    and 'chatbot_runtime.release_admin_token(channel)' in server_main
     and 'admin_tokens=_admin_bot_tokens' in server_main,
 )
 

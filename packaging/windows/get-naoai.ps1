@@ -1,37 +1,42 @@
 # ============================================================
-# NAOAI - one-line install for Windows, no red SmartScreen screen
+# get-naoai.ps1: one-line NAOAI install for Windows, no red SmartScreen page.
 #
 #   irm https://raw.githubusercontent.com/maivannhan2025-bot/naoai/main/packaging/windows/get-naoai.ps1 | iex
 #
-# Downloads the same NAOAI-Setup.exe the website links to and opens its wizard.
-# Why this avoids "Windows protected your PC": SmartScreen checks files the BROWSER saved
-# (they carry a "downloaded from the Internet" mark) and the .exe is not code-signed yet.
-# A file PowerShell downloads itself carries no such mark. Claude Code, Antigravity and Grok
-# install the same way. Once the .exe is signed (desktop-installers.yml, WINDOWS_CERT_*), the
-# normal download stops warning too and this script stays as a shortcut.
+# It downloads the NAOAI-Setup.exe the website links to and starts its wizard.
+# SmartScreen ("Windows protected your PC") only looks at files a BROWSER saved: those carry
+# a "downloaded from the Internet" mark, and the .exe is not code-signed yet. A download made
+# by PowerShell itself gets no such mark, which is also how Claude Code, Antigravity and Grok
+# install. When the .exe gets signed (desktop-installers.yml, WINDOWS_CERT_*), the browser
+# download stops warning too, and this script remains a shortcut.
 #
-# Everything runs inside & { } so nothing leaks into the person's PowerShell session.
-# ASCII only: Windows PowerShell 5.1 reads text without BOM in the ANSI codepage.
+# The body is wrapped in & { } so the person's PowerShell session keeps none of its settings.
+# ASCII only: Windows PowerShell 5.1 reads text without a BOM in the ANSI code page.
 # ============================================================
 & {
-  $ErrorActionPreference = "Stop"
-  $ProgressPreference = "SilentlyContinue"   # the PS 5.1 progress bar makes downloads 10x slower
-  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-  $url = "https://github.com/maivannhan2025-bot/naoai/releases/download/desktop/NAOAI-Setup.exe"
-  $out = Join-Path $env:TEMP "NAOAI-Setup.exe"
-  Write-Host ""
-  Write-Host "  NAOAI: dang tai bo cai... (downloading the installer)" -ForegroundColor Cyan
-  try {
-    Invoke-WebRequest -Uri $url -OutFile $out -UseBasicParsing
+  # No progress bar (in PowerShell 5.1 it slows a download about tenfold), and TLS 1.2 for GitHub.
+  $ProgressPreference = 'SilentlyContinue'
+  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]'Tls12'
+  # Prints each text as its own indented line in one colour.
+  $tell = { param([string]$Colour, [string[]]$Text) foreach ($t in $Text) { Write-Host "  $t" -ForegroundColor $Colour } }
+  $out = "$env:TEMP\Naota-Setup.exe"
+
+  Write-Host
+  & $tell Cyan 'NAOAI: dang tai bo cai dat... (downloading the installer)'
+  # The download is the one step that may fail for an ordinary reason (no Internet). It reports
+  # that and stops; anything else that goes wrong stops the block with PowerShell's own error.
+  $saved = try {
+    $null = Invoke-WebRequest -UseBasicParsing -OutFile $out -ErrorAction Stop -Uri 'https://github.com/maivannhan2025-bot/naoai/releases/download/desktop/NAOAI-Setup.exe'
+    $true
   } catch {
-    Write-Host "  Khong tai duoc bo cai: $($_.Exception.Message)" -ForegroundColor Red
-    Write-Host "  Kiem tra mang Internet roi chay lai lenh." -ForegroundColor Red
-    return
+    & $tell Red "Tai bo cai dat khong duoc: $($_.Exception.Message)", 'Xem lai mang Internet roi chay lai lenh nay.'
+    $false
   }
-  Write-Host "  Da tai xong, dang mo trinh cai dat NAOAI... (opening the setup wizard)" -ForegroundColor Green
-  Start-Process -FilePath $out
-  # The rest happens inside the NAOAI Setup window, progress included. Say so, or people keep
-  # watching this console and think the install is stuck.
-  Write-Host "  Moi thu tiep theo hien trong cua so NAOAI Setup. Co the dong cua so nay." -ForegroundColor Cyan
-  Write-Host "  (Everything else shows in the NAOAI Setup window. You can close this one.)" -ForegroundColor Cyan
+  if (-not $saved) { return }
+
+  & $tell Green 'Tai xong, dang mo trinh cai dat NAOAI... (opening the setup wizard)'
+  Start-Process -FilePath $out -ErrorAction Stop
+  # From here on everything, progress included, shows in the NAOAI Setup window. Saying so keeps
+  # people from watching this console and thinking the install hangs.
+  & $tell Cyan 'Phan con lai hien trong cua so NAOAI Setup. Cua so nay dong duoc roi.', '(The rest happens in the NAOAI Setup window. You can close this one.)'
 }

@@ -24,7 +24,7 @@ reason. Registry access exists only on Windows and is not simulated; instead eve
 in the pure helpers exercised below rather than inside the `winreg` branch.
 """
 
-from _paths import ROOT, SERVER
+from _paths import ROOT, main_family_source
 import contextlib
 import json
 import os
@@ -134,18 +134,18 @@ for status in (
 # ---- 4. Turning it back on must really clear the block, not just rewrite the Run value ----
 # Rewriting the Run value leaves the StartupApproved flag as it was. Without clearing the flag the
 # button would do nothing: the card says on, and the next boot still starts nothing.
-main_src = read(Path(SERVER) / 'main.py')
+main_src = main_family_source()
 check(
     'CANARY: re-enabling clears the Task Manager block flag',
-    'StartupApproved' in main_src and '_AUTOSTART_APPROVED_ON' in main_src,
+    'StartupApproved' in main_src and '_APPROVAL_ON' in main_src,
 )
 check(
     'only an EXISTING flag is flipped; none is created (no flag already means enabled)',
-    'if _autostart_bi_chan(flag):' in main_src,
+    'if switched_off_in_windows(flag):' in main_src,
 )
 check(
     'the status includes the log path so there is somewhere to look',
-    '"log": str(PROJECT_ROOT / "server" / "naota.log")' in main_src,
+    '"log": str(install / \'server\' / \'naota.log\')' in main_src,
 )
 
 # ---- 5. The dashboard SHOWS that reason, on BOTH pages ----

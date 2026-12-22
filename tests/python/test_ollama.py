@@ -16,7 +16,7 @@ silently swallows any provider someone forgot to wire up. Second, nothing of the
 left half alive.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import os
 import re
@@ -123,10 +123,10 @@ finally:
     engine.ollama_stream, engine.ollama_chat_with_mcp, engine.anthropic_stream = saved_engine
 
 # Part 5: with MCP tools available Ollama acts as an agent, not just a chat box.
-main_py = source('server', 'main.py')
+main_py = main_family_source()
 check(
     'ollama nằm trong danh sách provider được phát tool',
-    '"ollama", "openai-compat", "muse")' in main_py,
+    'ollama' in main._API_TOOL_PROVIDERS,
 )
 check('có nhánh gọi vòng tool cho ollama', 'engine.ollama_chat_with_mcp(*loop_args)' in main_py)
 check(

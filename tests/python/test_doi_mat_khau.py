@@ -21,7 +21,7 @@ This file guards the new route (`/auth/password`) and four easy mistakes around 
    owner's account.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import json
 import os
 import sys
@@ -167,7 +167,7 @@ check(
     c.verify_password(OLD_PW) is True and c.verify_password('cuasau123456') is False,
 )
 
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 refuse_block = between(main_source, 'def _refuse_password_settings(', '_SETTINGS_WRITERS = {')
 check('CANARY: that branch no longer hashes any password', 'hash_password' not in refuse_block)
 
@@ -176,7 +176,7 @@ check('CANARY: that branch no longer hashes any password', 'hash_password' not i
 password_route = between(main_source, '@app.post("/auth/password")', '@app.get("/auth/tokens")')
 check(
     'CANARY: /auth/password requires a browser session',
-    '_doi_phien_that(request)' in password_route,
+    '_browser_session_refusal(request)' in password_route,
 )
 public_start = main_source.index('_AUTH_PUBLIC_EXACT = ')
 public_list = main_source[public_start : public_start + 400]
@@ -196,7 +196,7 @@ check(
 )
 check('and has a current password field', 'id="acCur"' in console_js)
 check('the account block in Settings also calls /auth/password', "'/auth/password'" in app_js)
-check('index.html has the current password field for that block', 'id="setAuthCur"' in index_html)
+check('index.html has the current password field for that block', 'id="datDnhapCur"' in index_html)
 
 # The #quickSet block is EMBEDDED into the console Settings page without openSettings(), so
 # _settingsCache is empty there. Trusting the cache picks the "first setup" branch: a silent 400.

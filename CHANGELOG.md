@@ -6,6 +6,63 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.169.0] - 2026-12-22
+### Thêm mới
+- **Bot không báo sai giá cho khách.** Trang Chatbot có ô mới **Kiểm giá trước khi gửi** (tắt sẵn). Bật lên thì mỗi số tiền bot định nói (450.000đ, 450k, 1tr2...) được so với tài liệu, bảng giá, kết quả POS và tin nhắn trước đó.
+- Số nào không tìm thấy thì câu trả lời **không gửi cho khách**: nó nằm thành bản nháp trong Hộp thư để bạn sửa hoặc bấm gửi, chuông báo rõ số tiền bị nghi. Tính ra từ số lượng nhân giá, cộng phí ship vẫn coi là đúng.
+- Không tốn thêm lượt model.
+
+## [1.168.0] - 2026-12-22
+### Cải thiện
+- **Bên trong giao diện được viết lại bằng tên riêng của NAOTA.** Hơn 3.000 tên dùng để tô màu và sắp xếp các nút, bảng, hộp thoại đã được đặt lại. Màn hình nhìn và bấm y hệt bản trước, ở cả nền sáng, nền tối và trên điện thoại.
+- Ai đã tự làm file `theme.css` riêng để đổi giao diện: phần đổi màu bằng biến (dòng `:root{--...}`) vẫn chạy như cũ. Phần nào nhắm thẳng vào tên của từng nút hay từng khung thì cần sửa lại theo tên mới.
+
+## [1.166.0] - 2026-12-22
+### Sửa lỗi
+- **Không tốn thêm lượt model khi lỗi là do câu trả lời quá lớn.** Khi nhà cung cấp hay cổng trung gian báo câu TRẢ LỜI quá lớn (ví dụ "response payload too large"), Naota từng hiểu nhầm là ảnh gửi đi quá nặng, nên thu nhỏ ảnh rồi gửi lại, tốn một lượt mà vẫn lỗi y như cũ. Giờ lỗi về câu trả lời không còn làm thu nhỏ ảnh. Lỗi về yêu cầu gửi đi quá lớn vẫn được thu nhỏ ảnh và thử lại như trước.
+
+## [1.165.0] - 2026-12-22
+### Bảo mật
+- **Lỗi của kết nối (MCP) không còn làm lộ khoá.** Khi một kết nối như POS, quảng cáo hay GitHub báo lỗi, chữ lỗi có thể chứa API key, token hay mật khẩu. Trước đây chữ đó đi nguyên vẹn tới AI, trang Kết nối và nhật ký máy chủ. Giờ khoá được che trước khi chữ lỗi đi đâu, và che trước khi cắt ngắn nên nửa khoá ở chỗ cắt cũng không lọt.
+- Lỗi vẫn giữ đủ mã lỗi và lý do (ví dụ "HTTP 401: Invalid API key") để biết phải sửa gì.
+
+## [1.164.0] - 2026-12-22
+### Thêm mới
+- **Tạo theo dõi trang web ngay trên trang Việc cần làm, có chọn đăng nhập.** Ở trang **Việc cần làm**, mục **Lặp lại**, bấm nút **Theo dõi trang web**. Dán địa chỉ trang, chọn khi nào cần báo, rồi bấm **Bắt đầu theo dõi**. Trước đây phải nhờ trong chat mới tạo được.
+- Trang phải đăng nhập mới xem được thì chọn tài khoản ở ô **Đăng nhập**. Ô này chỉ hiện các tài khoản trong Kho đăng nhập mà bạn cho Naota dùng.
+
+### Sửa lỗi
+- **Con trỏ bàn tay hiện đúng khi rê chuột lên link file trong chat.** Trước đây link tới file vẫn hiện con trỏ thường, nhìn không biết là bấm được.
+- **Máy Windows có cài proxy không còn bị khởi động lại Naota nhầm.** Trước đây trên máy dùng proxy, Naota tưởng máy chủ chưa chạy nên khởi động lại, hoặc bắt chờ cả phút khi mở. Giờ Naota hỏi thẳng máy chủ trên chính máy, không đi qua proxy.
+- **Chạy migrate-brain.bat không còn để lại file rác.** Trước đây công cụ chuyển bộ não cũ sang cấu trúc mới để lại hai file lạ tên `agents` và `workflows` trong thư mục Naota, và mất mấy dòng báo tiến độ. Giờ thư mục sạch và hiện đủ từng bước.
+
+### Cải thiện
+- **Chữ trên giao diện tiếng Việt và tiếng Anh được rà lại.** Lời hướng dẫn gọi đúng tên nút trên màn hình, các câu sai nghĩa đã được sửa.
+- Bên trong Naota được sắp xếp lại cho nhẹ và dễ bảo trì. Cách dùng không đổi.
+
+## [1.163.0] - 2026-12-22
+### Sửa lỗi
+- **Mở tab Code (terminal) không còn làm đứng cả Naota.** Trước đây, gặp đúng lúc máy đang bận, bấm mở terminal có thể làm server ngừng trả lời hẳn: trang không tải, bot không trả lời khách, chỉ khởi động lại mới hết. Giờ terminal mở theo cách không thể kẹt, và nếu máy chậm thì chỉ người mở terminal phải chờ, mọi việc khác vẫn chạy.
+- Ctrl-C, phím Tab, màu và các chương trình toàn màn hình trong terminal vẫn chạy như cũ.
+- Shell không khởi động được thì terminal báo một dòng ngắn dễ hiểu thay vì một đoạn lỗi dài.
+
+## [1.162.0] - 2026-12-22
+### Sửa lỗi
+- **Bot tìm đúng sản phẩm trong bảng giá dài.** Trước đây tài liệu dán thành một đoạn dài (danh mục sản phẩm, bảng giá chép từ nơi khác) chỉ có phần đầu tới được bot, nên khách hỏi món ở cuối danh sách thì bot nói chưa có thông tin. Giờ bot đọc đúng chỗ có món khách hỏi, kèm giá và điều kiện ngay bên cạnh.
+- **Mã sản phẩm không bị chữ "giá" lấn át.** Bảng giá lặp chữ "giá" ở mọi dòng từng đẩy dòng có đúng mã khách hỏi ra ngoài, rồi bot trả lời là không có. Giờ đoạn khớp thật luôn được xét trước.
+- Khi bot tự tra tài liệu, kết quả cũng hiện đúng dòng khớp thay vì phần đầu tài liệu.
+
+## [1.161.0] - 2026-12-21
+### Bảo mật
+- **Bot nói thật mình là trợ lý AI.** Tin đầu tiên của một cuộc chat mới có thêm một câu ngắn, ví dụ "Dạ em là trợ lý AI của shop, cần gặp trực tiếp chủ shop thì cứ nhắn em nhé". Khách hỏi "bạn là người thật hay máy" thì bot luôn nói thật. Đúng cho mọi kênh: Zalo, Telegram, Facebook, Instagram, web. Vì Luật Trí tuệ nhân tạo 134/2025 (điều 11) và Nghị định 356/2025 bắt người dùng phải biết mình đang nói chuyện với AI.
+- Câu này bật sẵn, sửa được trong phần **Báo khách đây là trợ lý AI** khi chỉnh bot. Tắt đi thì Naota hiện cảnh báo luật đang yêu cầu.
+- **Ảnh AI luôn giữ dấu nguồn gốc.** Nút xoá dấu C2PA đã bỏ, máy nào từng bật thì coi như tắt. Ảnh đã có dấu C2PA thì Naota không đóng thêm nhãn của mình, để dấu không bị hỏng. Ảnh chưa có dấu thì Naota ghi thêm dòng "ảnh do AI tạo" vào trong tệp. Vì Luật 134/2025 (điều 7 và 11) cấm xoá dấu nhận biết nội dung AI.
+- **Xoá hẳn một khách khi họ yêu cầu.** Mở cuộc chat, bảng Thông tin có nút **Xoá hẳn khách này**: xoá mọi cuộc chat với người đó, hồ sơ máy tự lập (tên, số điện thoại, địa chỉ, email, ghi chú), ảnh và tệp họ gửi. Hộp hỏi lại nói rõ không lấy lại được. Vì Luật Bảo vệ dữ liệu cá nhân 91/2025 cho khách quyền đòi xoá thông tin của mình.
+- Khi chỉnh bot có thêm ô **Link chính sách bảo vệ thông tin**. Điền link thì câu giới thiệu kèm link đó, và khách hỏi về thông tin cá nhân thì bot gửi link.
+- Tab Thống kê trang Chatbot có thêm ô **Tự xoá hội thoại cũ**: chọn 30, 90, 180 hoặc 365 ngày. Mặc định là Không tự xoá. Cuộc chat đã ghim được giữ lại.
+- **Tin quảng cáo Naota tự gửi đi theo đúng giới hạn.** Chỉ gửi từ 7 giờ sáng tới 22 giờ, mỗi người nhận tối đa 3 tin quảng cáo một ngày, đầu tin có chữ "[QC]". Ngoài giờ thì tin chờ tới 7 giờ sáng hôm sau rồi tự gửi, không bị bỏ. Trả lời khách vừa nhắn thì không bị chặn. Vì Nghị định 91/2020 về chống tin nhắn rác.
+- Việc chạy ngầm (lịch, vòng lặp, việc trong bảng Công việc) và một nội dung gửi cho nhiều người được tính là quảng cáo. Tin báo đơn, báo giao hàng thì AI đánh dấu "không phải quảng cáo" để gửi ngay.
+
 ## [1.160.1] - 2026-12-19
 ### Sửa lỗi
 - **Trang chia sẻ không còn bị treo khi ghi chú có dòng bắt đầu bằng dấu |.** Dòng đó giờ hiện như chữ thường, trang mở ra bình thường.

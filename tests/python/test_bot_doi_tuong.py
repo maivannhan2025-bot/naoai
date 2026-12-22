@@ -19,7 +19,7 @@ What this file guards:
   4. PICKING FROM THE INBOX. The list of known chats feeds the picker; nobody has to paste ids.
 """
 
-from _paths import ROOT  # noqa: E402  (also puts server/ on sys.path)
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import asyncio
 import contextlib
 import os
@@ -416,18 +416,18 @@ check(
 )
 
 # ---- 5. the routes ----
-main_source = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 check(
     'the create and edit routes accept audience and people',
     'audience: str = Form(' in main_source and 'people: str = Form(' in main_source,
 )
 check(
     'there is a route to allow or remove ONE person and a route that lists chats',
-    '"/chatbots/{bot_id}/people"' in main_source and '"/chatbots/chats"' in main_source,
+    "'/chatbots/{bot_id}/people'" in main_source and "'/chatbots/chats'" in main_source,
 )
 check(
     "the chat-list route is registered BEFORE the {bot_id} routes (or 'chats' would be read as a bot id)",
-    main_source.index('"/chatbots/chats"') < main_source.index('"/chatbots/{bot_id}/log"'),
+    main_source.index("'/chatbots/chats'") < main_source.index("'/chatbots/{bot_id}/log'"),
 )
 
 # ---- 6. end to end on personal Zalo (fake MCP): outsiders get silence, listed people an answer ----

@@ -4,6 +4,7 @@
 const M = require('../../dashboard/mic-test.js');
 const fs = require('fs');
 const path = require('path');
+const { khoiTheoId } = require('./_khoi_html');
 
 let fails = [];
 function check(name, cond) {
@@ -28,8 +29,9 @@ const root = path.join(__dirname, '..', '..');
 const html = fs.readFileSync(path.join(root, 'dashboard/index.html'), 'utf8');
 const vi = JSON.parse(fs.readFileSync(path.join(root, 'dashboard/i18n/vi.json'), 'utf8'));
 const en = JSON.parse(fs.readFileSync(path.join(root, 'dashboard/i18n/en.json'), 'utf8'));
-const card = html.slice(html.indexOf('id="voiceCard"'), html.indexOf('<!-- THƯƠNG HIỆU.'));
-for (const id of ['vcMicTest', 'vcSpkTest', 'vcMicBar', 'vcMicResult'])
+const card = khoiTheoId(html, 'voiceCard');
+check('index.html has the voice card', !!card);
+for (const id of ['giongMicThu', 'giongSpkThu', 'giongMicThanh', 'giongMicKq2'])
   check(`voice card has #${id}`, card.includes(`id="${id}"`));
 check('mic-test.js is loaded', html.includes('/static/mic-test.js'));
 for (const k of [
@@ -50,7 +52,7 @@ check(
   vi['settings.vc_mic_ok'].includes('{pct}') && en['settings.vc_mic_low'].includes('{pct}'),
 );
 const css = fs.readFileSync(path.join(root, 'dashboard/style.css'), 'utf8');
-check('result text is at least 16px', /\.mic-result \{[^}]*font-size: 16px/.test(css));
+check('result text is at least 16px', /\.mic-kq2 \{[^}]*font-size: 16px/.test(css));
 
 if (fails.length) {
   console.log('\nFAIL:', fails.length, fails);

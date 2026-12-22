@@ -11,6 +11,7 @@
    While waiting, the note also shows a true percentage: the page polls the server for the bytes
    packed so far and compares them with the measured folder size (part 7 below). */
 const fs = require('fs');
+const { mainFamilySource } = require('./_main_source');
 const path = require('path');
 
 const REPO = path.join(__dirname, '../..');
@@ -187,7 +188,7 @@ async function partNormalRun() {
   check('start() answers "started"', outcome === 'started', outcome);
   check(
     'a status note appears that a screen reader announces',
-    !!note && note.className === 'mp-toast dl-note' && note.attrs.role === 'status',
+    !!note && note.className === 'mdon-bao2 tai-ghi' && note.attrs.role === 'status',
   );
   check(
     'the note gives folder name, file count and size',
@@ -205,7 +206,7 @@ async function partNormalRun() {
   check(
     'the token fits the pattern the server checks',
     /^[a-z0-9]{4,16}$/.test(token) &&
-      /_ZIP_TOKEN_RE = re\.compile\(r"\[a-z0-9\]\{4,16\}"\)/.test(readRepoFile('server/main.py')),
+      /_TOKEN_SHAPE = re\.compile\(r'\[a-z0-9\]\{4,16\}'\)/.test(mainFamilySource()),
     token,
   );
   check(
@@ -439,8 +440,8 @@ function partWiring() {
   const consoleCss = readRepoFile('dashboard/console.css');
   check(
     'the note takes taps and has a spinning ring',
-    /\.mp-toast\.dl-note \{[^}]*pointer-events: auto;/.test(consoleCss) &&
-      /\.mp-toast\.dl-note::before \{[^}]*animation: dlSpin/.test(consoleCss),
+    /\.mdon-bao2\.tai-ghi \{[^}]*pointer-events: auto;/.test(consoleCss) &&
+      /\.mdon-bao2\.tai-ghi::before \{[^}]*animation: dlSpin/.test(consoleCss),
   );
   for (const lang of ['vi', 'en']) {
     const dictionary = JSON.parse(readRepoFile('dashboard/i18n/' + lang + '.json'));
@@ -492,9 +493,9 @@ async function partProgress(consoleCss) {
   check(
     'the first count adds a bar plus a number',
     !!first &&
-      first.line.className === 'dl-prog' &&
-      first.bar.className === 'dl-bar' &&
-      first.num.className === 'dl-pct' &&
+      first.line.className === 'tai-tien' &&
+      first.bar.className === 'tai-thanh' &&
+      first.num.className === 'tai-phantram' &&
       first.num.textContent === '25%' &&
       first.fill.style.width === '25%',
     first && first.num.textContent,
@@ -590,16 +591,16 @@ async function partProgress(consoleCss) {
 
   check(
     'the CSS puts the bar under the text, number at its right end',
-    /\.mp-toast\.dl-note \{[^}]*display: grid;/.test(consoleCss) &&
-      /\.dl-note \.dl-prog \{[^}]*grid-column: 1 \/ -1;[^}]*display: flex;/.test(consoleCss) &&
-      /\.dl-note \.dl-bar \{[^}]*flex: 1;/.test(consoleCss) &&
-      /\.dl-note \.dl-bar i \{[^}]*transition: width/.test(consoleCss),
+    /\.mdon-bao2\.tai-ghi \{[^}]*display: grid;/.test(consoleCss) &&
+      /\.tai-ghi \.tai-tien \{[^}]*grid-column: 1 \/ -1;[^}]*display: flex;/.test(consoleCss) &&
+      /\.tai-ghi \.tai-thanh \{[^}]*flex: 1;/.test(consoleCss) &&
+      /\.tai-ghi \.tai-thanh i \{[^}]*transition: width/.test(consoleCss),
   );
-  const mainPy = readRepoFile('server/main.py');
+  const mainPy = mainFamilySource();
   check(
     'the same server route answers the progress question',
     /progress: int = Query\(0\)/.test(mainPy) &&
-      /done = _ZIP_DONE\.get\(t\)[^\n]*\n\s*return \{"done": done\}/.test(mainPy),
+      /return \{'done': ZIP_PROGRESS\.get\(t\) if isinstance\(t, str\) else None\}/.test(mainPy),
   );
 }
 

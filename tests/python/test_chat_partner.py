@@ -17,7 +17,7 @@ own partner. Covered here:
      turn, the page has the button, and both dictionaries have the strings.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import os
@@ -349,7 +349,7 @@ check(
 )
 check(
     'the turn carries the partner for the doc tools',
-    'turn["bot_partner"]' in source('server', 'main.py'),
+    'turn["bot_partner"]' in main_family_source(),
 )
 check(
     "the doc tools list that partner's documents",
@@ -362,8 +362,8 @@ check(
 panel_js = source('dashboard', 'inbox-agent-chat.js')
 check(
     'panel: a Change button and a search list outside the redrawn head',
-    'ag-swap' in panel_js
-    and '<div class="ag-pick" hidden></div>' in panel_js
+    'trolyc-swap' in panel_js
+    and '<div class="trolyc-chon" hidden></div>' in panel_js
     and "'/partner'" in panel_js
     and 'picker.filterItems(others, query)' in panel_js,
 )

@@ -20,7 +20,7 @@ folder is deleted with the connection, and a "sign in again" button drops the to
 the connection.
 """
 
-from _paths import ROOT, SERVER, DASHBOARD  # noqa: E402,F401
+from _paths import ROOT, SERVER, DASHBOARD, main_family_source  # noqa: E402,F401
 import json
 import re
 import sys
@@ -195,7 +195,7 @@ finally:
         shutil.rmtree(cached_tokens, ignore_errors=True)
 
 # Part 5: signing in again does not require deleting the connection.
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 check('there is a /connect/relogin endpoint', '"/connect/relogin"' in main_source)
 relogin_body = main_source.split('@app.post("/connect/relogin")')[1].split('@app.post')[0]
 check('relogin calls the token-clearing helper', 'forget_cred_dir_by_id' in relogin_body)
@@ -211,7 +211,7 @@ check(
 console_js = (DASHBOARD / 'console.js').read_text(encoding='utf-8', errors='replace')
 check('the dashboard has a sign-in-again button', 'data-m="relogin"' in console_js)
 button_gated = re.search(
-    r'\((\w+) && \1\.cred_dir\s*\?\s*\'<button class="conn-menu-btn" data-m="relogin">', console_js
+    r'\((\w+) && \1\.cred_dir\s*\?\s*\'<button class="noi-bang-nut" data-m="relogin">', console_js
 )
 check(
     'the button is gated on cred_dir so other sources get no extra button', button_gated is not None

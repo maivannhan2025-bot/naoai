@@ -20,7 +20,7 @@ It also checks the next-route picker, the Telegram path, and the wiring in the
 source.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import os
@@ -368,7 +368,7 @@ def main_test(patcher, tmp) -> None:
     )
 
     # Part 6: wiring in the source.
-    main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
+    main_src = main_family_source()
 
     def between(start, end):
         return main_src[main_src.index(start) : main_src.index(end)]
@@ -394,7 +394,7 @@ def main_test(patcher, tmp) -> None:
         < do_turn_src.index('_persist_limit_notice(t.store, t.sid'),
     )
     check('a turn that keeps its route releases the held frames', 'await t.ws.flush()' in do_turn_src)
-    telegram_src = between('async def _tg_answer(text', 'async def _tg_answer_engine(')
+    telegram_src = between('async def _tg_answer(text', 'async def answer_engine(')
     # Since 2026-11-12 the loop also moves on after a lost sign-in
     # (tests/python/test_signin_loss_route.py), and there a bot moves too. On
     # quota, a customer bot only moves when its own switch is on

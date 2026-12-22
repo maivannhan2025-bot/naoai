@@ -17,7 +17,7 @@ in the BACKGROUND, so after boot there was no sign of Naota. What is checked:
      a fake launchctl and the plists are read back with plistlib.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import os
 import plistlib
 import shutil
@@ -94,11 +94,11 @@ expect(
     'dashboard: lệnh cũ là đúng lệnh trước đây',
     main._autostart_legacy_command() + ' /open' == autostart,
 )
-main_py = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+main_py = main_family_source()
 expect(
     'lệnh cũ không bị báo đường dẫn cũ (vẫn chạy được, chỉ chưa mở trình duyệt)',
-    'known = (expected, _autostart_legacy_command())' in main_py
-    and 'command.strip() not in known' in main_py,
+    'current_forms = (wanted, legacy_command())' in main_py
+    and 'command.strip() not in current_forms' in main_py,
 )
 autostart_ps1 = repo_text('naota-autostart.ps1')
 expect(

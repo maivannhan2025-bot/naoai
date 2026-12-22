@@ -18,7 +18,7 @@ What is guarded here, because each has a wrong version that looks reasonable:
 Runs the bundled plugin through the real host (`main` wires `project_context`), no model call.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import importlib.util
 import os
@@ -851,7 +851,7 @@ check(
 # ============================================================
 # 11. Where the block is wired, and what was left alone
 # ============================================================
-src = (SERVER / 'main.py').read_text(encoding='utf-8')
+src = main_family_source()
 import inspect  # noqa: E402
 
 body = inspect.getsource(main.build_system_prompt)
@@ -971,18 +971,18 @@ for _lang in ('vi', 'en'):
     )
 check(
     'styles exist for the new rows',
-    '.pd-nrow' in css and '.pd-row-desc' in css and '.pd-ntext' in css,
+    '.ngan-nrow' in css and '.pd-row-desc' in css and '.ngan-ntext' in css,
 )
 tm = (ROOT / 'dashboard' / 'teams.js').read_text(encoding='utf-8')
 ccss = (ROOT / 'dashboard' / 'console.css').read_text(encoding='utf-8')
-# 19/11/2026: the line sits under the name, inside the row's name column (`.tm-as-main`), and the pencil follows it.
+# 19/11/2026: the line sits under the name, inside the row's name column (`.doi-as-chinh`), and the pencil follows it.
 check(
     "the team panel shows each document's line and a pencil to write it",
     re.search(r"describeLine\(fileObj\) \+\s*'</span>' \+\s*describeBtn\(fileObj, 'file'\)", tm)
     and re.search(r"describeLine\(ln\) \+\s*'</span>' \+\s*describeBtn\(ln, 'link'\)", tm)
     and 'if (data.infoDesc) return explainDoc(' in tm
     and "postAsset('/describe', fileObj)" in tm
-    and '.tm-info-desc' in ccss,
+    and '.doi-tin2-mta' in ccss,
 )
 check('the team panel escapes the line', 'escapeHtml(it.description)' in tm)
 
