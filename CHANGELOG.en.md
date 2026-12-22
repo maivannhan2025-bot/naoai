@@ -4,19 +4,74 @@
 
 NAOTA release history. Newest first.
 
+## [1.175.0] - 2026-12-23
+### Fixed
+- **Renaming a Zalo group from NAOTA now really renames it**, so everyone in the group on Zalo sees the new name. The list of friends' nicknames is read correctly too.
+- **Going back to a restore point while coding no longer loses files.** NAOTA saves the present state first, then puts files back. A file that cannot go back safely is left alone and listed with the reason. A file another program has open keeps working, and a database in use is not touched, with the reason given.
+- **NAOTA no longer edits the wrong place in a file.** When the text to change does not match exactly, NAOTA stops and shows the closest passage instead of guessing.
+- **Delete on a Zalo chat now really deletes it on Zalo.** NAOTA still asks first. When Zalo will not delete a chat, NAOTA says why and what to do.
+- **Reading past messages and pictures of a Zalo group works again.** Zalo changed how messages are fetched, so this had been failing. Group messages can be read from the moment you connected Zalo here; Zalo does not hand out older ones, and NAOTA says so when some may be missing.
+- **A Zalo group you just joined now shows its name** instead of a number until the next restart.
+- **Declining the Zalo QR sign-in on the phone ends it at once** instead of leaving it waiting. A power cut no longer damages the list of signed-in accounts.
+
+### Improved
+- **The Docker (VPS) version is about a third smaller, and please read this before you press Update.** Claude Code no longer comes inside it: on the first start NAOTA downloads it from Anthropic's official source, which takes a few minutes and needs about 800 MB of free disk space. The server must be able to reach `registry.npmjs.org` or `downloads.claude.ai`; if both are blocked, Claude cannot be used until you open the network or follow the steps on the Claude Code card of the Models page. Your Claude sign-in is kept.
+- **Scheduled work is not lost while Claude is on its way.** Reminders, Kanban jobs and loops that need Claude step back and run by themselves once it is installed, each one once, and NAOTA tells you one time. Work that does not use Claude runs on time as usual.
+- **Store packs with their own licence now show you the terms and ask for a tick before installing**, then download straight from the author's source.
+- **Hear a ChatGPT Live voice on your own ChatGPT plan.** The first time you listen to each voice, ChatGPT reads one short sentence, which counts on your plan as a very short call. The browser keeps it, so listening again uses nothing. If ChatGPT is not signed in or the plan is used up, NAOTA says so.
+- **NAOTA now learns in smaller steps.** In each round it tries up to three fixes one after the other, each changing one thing, and keeps a fix only when it scores higher. Before, it wrote two versions and merged them. Earlier results can still be opened.
+- **Ordering through the TTS Dropship pack also works when you chat on Grok Build.**
+- **The permission level on the Connections page always matches what NAOTA really allows.** A connection without a level follows the default of its service, usually View only. If a job says it may not write after this update, open the Connections page, click the account name and choose Edit access.
+- **The Zalo tool moves to version 1.13.2.** Accounts stay signed in, with no QR code to scan again.
+
+### Security
+- **More dangerous commands are blocked while coding**, such as wiping a disk or a system folder, on Windows, Mac and Linux.
+- **Only a person pressing Update can put a new version on the machine.** Scheduled jobs, Kanban jobs and assistants now only say that a new version is out and where to press; they can no longer update by themselves.
+
+## [1.174.1] - 2026-12-23
+### Security
+- **A Gmail connection at Drafts only can no longer send real mail.** Sending, replying, forwarding, trashing and marking spam now run only at Can do everything. The text on the Gmail card is corrected too.
+- **Google Ads at View only can no longer change negative keywords.** Any tool Google adds later also needs Can do everything until NAOTA has checked it.
+- **Google Keep, Search Console, NotebookLM, Google Sheets and Google Workspace were checked tool by tool** against their makers' own lists. Removing a site from Search Console, replacing a whole Keep list, publishing a Google Form and scheduling Apps Script now need Can do everything.
+- **A tool NAOTA does not know is no longer treated as read-only.** That goes for every connection, including the ones you add yourself.
+- **A tool with a word like send, reply, delete, pay or publish in its name always needs Can do everything**, unless NAOTA has checked that very tool.
+- **Slack, WhatsApp, Discord, Lark and your own Zalo bot turn strangers away at the door.** Commands, files and voice notes from someone you have not allowed are never read. They only get a code for you to approve.
+- **Every chat keeps a folder of its own.** Deleting a chat cannot touch any other NAOTA data.
+- **Customer bots on Grok Build answer in text only**, except bots you gave Full power. At every other level Grok cannot open files, run commands or use the web on your machine.
+- **When Grok on your machine is too old, bots move to another connected model by themselves**, and your inbox asks you to update Grok. With no other model connected, customers get no answer until you do.
+- **An HTML preview only takes pictures, sound, fonts, CSS and JS** from the same top folder as the page or from the attachments folder. A page someone else sent you gets none of your files. A line above the preview names whatever was left out. Share links of pages in inbox or memory follow the same rule: if the page is yours, move it to another folder and share it again.
+
+### Improved
+- **When a level blocks something, NAOTA says exactly where to change it:** the Connections page, click the account name, choose Edit access.
+
+### You may have to click once
+- **To let NAOTA send real Gmail mail**: raise the Gmail connection to Can do everything. The same goes for changing Google Ads negative keywords.
+- **A connection you added yourself is at View only and no longer reads data**: raise it to Drafts only. If a background job or customer bot at the read-only level needs data from it, raise that job or bot.
+- **A connection from the Store says it may not read**: update that pack in the Store first. Raise its level only if that does not help.
+
+## [1.174.0] - 2026-12-22
+### Added
+- **Switch each built-in bot rule on or off.** The bot form has a new "Rules the bot always follows" part: reply in the customer's language, stay out of private chats on personal Zalo, stay out of group small talk, tell you when a customer needs a person, send pictures, split long replies, react with emoji... Every rule is on by default, so existing bots work as before.
+- **Turning a rule off asks first and says what can go wrong.** A rule that is off shows "Off", and the bot card in the list says how many rules are off.
+- **"I am the AI assistant" when a customer asks "person or machine?" is always on and cannot be switched off**, because Vietnamese law makes the maker of the software tell people they are talking to a machine. You can rewrite the sentence in your shop's voice, and "Use the sample" brings the original back.
+
+### Fixed
+- **Your own sentence cannot be saved if it loses the "this is an AI" meaning**, and NAOTA says why. A saved sentence that lacks it is replaced by the sample.
+- **A few German labels on the shared buttons** (Save, Cancel, Close, Delete, Edit) are reworded to read more naturally.
+
 ## [1.173.0] - 2026-12-22
 ### Improved
-- **The last rewrite round: all of NAOTA's code is now NAOTA's own.** Server, dashboard, plugins, system skills, docs and tests. Everything works as before.
+- **Code rewritten to be tidier and easier to maintain**: server, dashboard, plugins, system skills, docs and tests. Everything works as before.
 - **Screen text rewritten to read more easily**, in both Vietnamese and English. Every button stays in the same place and does the same thing.
 - **Update copes with a future move of the code repository.** If the repository history is ever started over, your machine still gets new versions as usual, no reinstall needed.
 
 ## [1.172.0] - 2026-12-22
 ### Improved
-- **More of NAOTA's code is rewritten in its own words**: server, dashboard, plugins, tests, docs and tools. Everything works as before, no button or text changed.
+- **Code rewritten to be tidier and easier to maintain**: server, dashboard, plugins, tests, docs and tools. Everything works as before, no button or text changed.
 
 ## [1.171.0] - 2026-12-22
 ### Improved
-- **More of NAOTA's code is rewritten in its own words**: plugins, system skills, installers, tests and the command line tool. Everything works as before.
+- **Code rewritten to be tidier and easier to maintain**: plugins, system skills, installers, tests and the command line tool. Everything works as before.
 - **Clearer screen text.** Over a thousand short strings were rewritten. Two buttons that do the same thing (connect a new channel) now share one name, and the finished background job notice uses the same words as its card.
 
 ### Fixed
@@ -27,7 +82,7 @@ NAOTA release history. Newest first.
 
 ## [1.170.0] - 2026-12-22
 ### Improved
-- **More of NAOTA's code is rewritten in its own words**: server, dashboard, plugins, docs, tests and install scripts. Everything works as before. No button or panel names changed, so a custom `theme.css` keeps working.
+- **Code rewritten to be tidier and easier to maintain**: server, dashboard, plugins, docs, tests and install scripts. Everything works as before. No button or panel names changed, so a custom `theme.css` keeps working.
 - **Clearer screen text.** Many sentences were rewritten to read more plainly, wrong page names were fixed, and warnings stay firm.
 
 ### Fixed
@@ -42,7 +97,7 @@ NAOTA release history. Newest first.
 
 ## [1.168.0] - 2026-12-22
 ### Improved
-- **The dashboard's inner names were rewritten in NAOTA's own words.** More than 3,000 names used to colour and lay out buttons, tables and dialogs were renamed. The screen looks and works exactly as before, in light mode, dark mode and on phones.
+- **The dashboard's inner names were renamed to be tidier and easier to maintain.** More than 3,000 names used to colour and lay out buttons, tables and dialogs were renamed. The screen looks and works exactly as before, in light mode, dark mode and on phones.
 - If you made your own `theme.css` to restyle Naota: colour changes through variables (the `:root{--...}` lines) keep working. Rules that target a specific button or panel by name need updating to the new names.
 
 ## [1.166.0] - 2026-12-22
@@ -108,7 +163,7 @@ NAOTA release history. Newest first.
 
 ## [1.158.0] - 2026-12-18
 ### Improved
-- **NAOTA source code rewritten in its own house style.** Nothing changes for you: every feature works exactly as before.
+- **Code reformatted to be tidier and easier to read.** Nothing changes for you: every feature works exactly as before.
 
 ## [1.157.0] - 2026-12-18
 ### Added

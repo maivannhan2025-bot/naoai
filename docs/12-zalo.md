@@ -22,24 +22,25 @@ Naota nối với Zalo cá nhân qua MCP của [`naota-zalo`](https://github.com
 - Một điện thoại đang đăng nhập tài khoản Zalo muốn nối.
 - Naota đã chạy và bạn vào được dashboard.
 
-Naota ghim `naota-zalo` theo tag phát hành (hiện là `v1.2.0`) và cài thẳng từ tarball của tag đó trên GitHub, không cần tài khoản npm hay Git. Chỉ thư viện `zca-js` nằm bên dưới là lấy bản chính thức trên npm. Bản riêng này thay cho `zalo-agent-cli` 1.6.2 của tác giả bên ngoài; kết nối đã đăng nhập từ trước tự chuyển sang, không phải quét QR lại.
+Naota ghim `naota-zalo` theo tag phát hành (hiện là `v1.13.2`) và cài thẳng từ tarball của tag đó trên GitHub, không cần tài khoản npm hay Git. Chỉ thư viện `zca-js` nằm bên dưới là lấy bản chính thức trên npm. Bản riêng này thay cho `zalo-agent-cli` 1.6.2 của tác giả bên ngoài; kết nối đã đăng nhập từ trước tự chuyển sang, không phải quét QR lại.
 
 ## Nối bằng mã QR
 
-1. Vào **Kết nối**, tìm **Zalo Agent MCP**, bấm **Kết nối**.
-2. Đọc cảnh báo rủi ro, đặt tên gợi nhớ nếu muốn, rồi bấm **Hiện mã QR**.
+1. Vào **Kết nối dữ liệu**, tìm **Zalo Agent MCP**, bấm **Nối vào**.
+2. Đọc cảnh báo rủi ro, đặt tên gợi nhớ nếu muốn, rồi bấm **Cho xem mã QR**.
 3. Mở trình quét QR trong app Zalo trên điện thoại, quét mã đang hiện trên dashboard.
-4. Thẻ tài khoản hiện ra ở phần **Đã kết nối** là xong.
-5. Cần nối thêm tài khoản thì bấm **＋ Thêm tài khoản**. Mỗi tài khoản có thư mục phiên riêng nên không đè lên nhau.
+4. Thẻ tài khoản hiện ra ở phần **Đã nối** là xong.
+5. Cần nối thêm tài khoản thì bấm **＋ Nối thêm tài khoản**. Mỗi tài khoản có thư mục phiên riêng nên không đè lên nhau.
 
-Nút **Hướng dẫn trên GitHub** trên thẻ Zalo luôn mở đúng trang này: <https://github.com/maivannhan2025-bot/naoai/blob/main/docs/12-zalo.md>
+Nút **Xem hướng dẫn ở GitHub** trên thẻ Zalo luôn mở đúng trang này: <https://github.com/maivannhan2025-bot/naoai/blob/main/docs/12-zalo.md>
 
 ## Đưa tin cũ vào Hộp thư
 
-Vừa đăng nhập Zalo vào Naota thì Hộp thư chỉ có tin từ lúc bật **Ghi hội thoại** trở đi. Muốn có cả tin cũ, vào trang Chatbot, thẻ Bot, mục Kênh chưa có bot, bấm **Nhập tin cũ** trên thẻ tài khoản Zalo. Zalo đã gắn bot thì bấm vào ô Zalo trên thẻ bot đó.
+Vừa đăng nhập Zalo vào Naota thì Hộp thư chỉ có tin từ lúc bật **Lưu cuộc chat** trở đi. Muốn có cả tin cũ, vào trang Chatbot, thẻ Các bot, mục Kênh chưa có bot, bấm **Lấy tin cũ vào** trên thẻ tài khoản Zalo. Zalo đã gắn bot thì bấm vào ô Zalo trên thẻ bot đó.
 
 - Naota lấy những tin naota-zalo tự kéo về mỗi lần kết nối: chừng **2 tuần** gần nhất, vì Zalo không cho lấy xa hơn. Mỗi lần tối đa 5.000 tin.
-- Cuộc chat **chưa có tin** nào thì nhập hết. Cuộc chat **đã có tin** thì chỉ thêm những tin **cũ hơn tin đầu tiên** của nó, xếp lên trên cùng theo đúng thứ tự thời gian (trước bản này, cuộc chat đã có tin bị bỏ qua hẳn).
+- **Với nhóm, chỉ có tin từ lúc Zalo được nối ở đây.** Tin nhóm trước đó Zalo không cho lấy.
+- Cuộc chat **chưa có tin** nào thì nhập hết phần lấy được. Cuộc chat **đã có tin** thì chỉ thêm những tin **cũ hơn tin đầu tiên** của nó, xếp lên trên cùng theo đúng thứ tự thời gian (trước bản này, cuộc chat đã có tin bị bỏ qua hẳn).
 - Bot **không trả lời** các tin này, chúng **không bị tính là chưa đọc**, và nhóm vẫn chỉ giữ 1.000 tin gần nhất như mọi khi.
 - Mới quét QR xong thì chờ vài phút cho Zalo tải hết tin cũ rồi mới bấm. Bấm lại nhiều lần cũng không bị trùng.
 
@@ -48,8 +49,8 @@ Vừa đăng nhập Zalo vào Naota thì Hộp thư chỉ có tin từ lúc bậ
 Nhóm chỉ đọc:
 
 - `zalo_get_messages`: đọc tin mới trong bộ đệm, đọc tiếp bằng `since` (số thứ tự).
-- `zalo_get_history`: lấy lịch sử một cuộc chat (cả nhóm), có chia trang, kèm `replyTo` và `mentions`.
-- `zalo_search_history`: tìm trong lịch sử mọi cuộc chat theo người gửi hoặc theo khoảng ngày.
+- `zalo_get_history`: đọc lại tin cũ của một cuộc chat, có chia trang, kèm `replyTo` và `mentions`. Tin nhóm chỉ đọc được từ lúc Zalo được nối ở đây.
+- `zalo_search_history`: tìm trong các tin đã lưu của mọi cuộc chat theo người gửi hoặc theo khoảng ngày.
 - `zalo_get_group_joins`: ai đã vào nhóm và vào lúc nào, lọc được theo nhóm, theo người hay theo khoảng ngày.
 - `zalo_list_join_requests`: ai đang xin vào một nhóm có bật duyệt.
 - `zalo_list_threads`: liệt kê các cuộc chat đang có trong bộ đệm.
@@ -64,7 +65,7 @@ Nhóm ghi và nhóm nguy hiểm:
 - `zalo_send_message` (nguy hiểm): gửi tin cho một người hoặc một nhóm.
 - `zalo_send_file` (nguy hiểm): gửi file (Excel, PDF, Word...) kèm lời nhắn, chỉ với file nằm trong hộp gửi của phiên (xem "Gửi ảnh và file").
 
-Danh sách này theo mã nguồn `naota-zalo` 1.5.0, tên tham số cũng lấy từ đó. Kiểu cuộc chat của `zalo_send_message` là `threadType` (0 là chat riêng, 1 là nhóm), còn `zalo_get_messages` đọc bằng `since` chứ không có `cursor`. Lịch sử chỉ có từ lúc MCP kết nối, cộng phần Zalo gửi lại khi vừa kết nối (chừng hai tuần gần nhất). Tin cũ hơn thì không API nào lấy được.
+Danh sách này theo mã nguồn `naota-zalo` 1.5.0, tên tham số cũng lấy từ đó. Kiểu cuộc chat của `zalo_send_message` là `threadType` (0 là chat riêng, 1 là nhóm), còn `zalo_get_messages` đọc bằng `since` chứ không có `cursor`. Lịch sử chỉ có từ lúc MCP kết nối, cộng phần Zalo gửi lại khi vừa kết nối (chừng hai tuần gần nhất). Tin cũ hơn thì không API nào lấy được. Riêng nhóm thì chỉ có tin từ lúc Zalo được nối ở đây; đọc lại tin nhóm còn thiếu thì kết quả ghi `complete: false` kèm lý do.
 
 ### Lúc nào có thể thiếu tin (naota-zalo 1.5.0)
 
@@ -91,7 +92,7 @@ Với nhóm có bật "duyệt thành viên":
 - **Có người xin vào là Naota báo bạn**, qua chuông hòm thư và Telegram của bạn: mỗi nhóm một tin, ghi tên người xin và tên nhóm.
 - **Bạn bảo, Naota làm.** Hỏi "ai đang xin vào nhóm Zoom | NAOTA?" thì Naota kể ra; bảo "duyệt hết" hay "duyệt Lan, từ chối Minh" thì Naota làm rồi báo lại kết quả từng người.
 - **Bot chuyên trách không bao giờ tự duyệt.** Sự kiện xin vào nhóm không được gửi tới bot.
-- Tài khoản Zalo đã quét QR phải là **trưởng hoặc phó nhóm**, không thì Zalo từ chối. Duyệt là thao tác nguy hiểm (thay đổi thành viên nhóm), nên kết nối Zalo phải để mức Toàn quyền.
+- Tài khoản Zalo đã quét QR phải là **trưởng hoặc phó nhóm**, không thì Zalo từ chối. Duyệt là thao tác nguy hiểm (thay đổi thành viên nhóm), nên kết nối Zalo phải để mức Được làm hết.
 
 ## Người mới vào nhóm
 
@@ -103,10 +104,10 @@ Naota biết ai vừa vào nhóm và vào **lúc nào**, kể cả người do c
 
 ## Gói Zalo mở rộng (Naota Store)
 
-Ba nhóm tool dưới đây (đọc ảnh; gửi ảnh và file; tag người kèm ghi chú, nhắc hẹn, poll) bù đúng những chỗ MCP chuẩn còn thiếu. Chúng nằm trong gói **`naota.zalo`** trên Naota Store chứ không đi sẵn trong app, để ai không dùng Zalo thì khỏi phải mang theo:
+Ba nhóm tool dưới đây (đọc ảnh; gửi ảnh và file; tag người kèm ghi chú, nhắc hẹn, poll) bù đúng những chỗ MCP chuẩn còn thiếu. Chúng nằm trong gói **`naota.zalo`** trên Chợ ứng dụng chứ không đi sẵn trong app, để ai không dùng Zalo thì khỏi phải mang theo:
 
 - **Quét QR Zalo xong là Naota mời cài gói**, qua đúng màn hình đồng ý của kho: kể ra từng file mã, công tắc "chạy ngay" bật sẵn vì bạn vừa tự nối Zalo. Bấm Cài là có đủ tool.
-- **Máy đã nối Zalo từ trước** thì trang Kết nối hiện dải nhắc với nút **Cài gói đi kèm**. Naota không bao giờ tự cài một gói có mã mà không hỏi.
+- **Máy đã nối Zalo từ trước** thì trang Kết nối dữ liệu hiện dải nhắc với nút **Cài gói cần kèm**. Naota không bao giờ tự cài một gói có mã mà không hỏi.
 - Kết nối Zalo, Hộp thư và chatbot Zalo vẫn nằm trong app, chạy bình thường dù chưa cài gói. Thiếu gói thì chỉ thiếu các tool mở rộng.
 
 ## Đọc ảnh trong nhóm
@@ -123,7 +124,7 @@ Phần ChatGPT xem ảnh nằm sẵn trong app (plugin `image-chatgpt`, tool `na
 
 ## Gửi ảnh và file
 
-`zalo_send_message` ở trên **chỉ gửi chữ**. Muốn gửi ảnh (ví dụ ảnh Naota vừa tạo) hay file (báo cáo PDF, bảng tính) thì dùng tool `zalo_send_image` trong gói `naota.zalo` (mức nguy hiểm, cần Toàn quyền): gửi ảnh hoặc file kèm lời nhắn, bằng đúng tài khoản Zalo bạn đã quét QR.
+`zalo_send_message` ở trên **chỉ gửi chữ**. Muốn gửi ảnh (ví dụ ảnh Naota vừa tạo) hay file (báo cáo PDF, bảng tính) thì dùng tool `zalo_send_image` trong gói `naota.zalo` (mức nguy hiểm, cần Được làm hết): gửi ảnh hoặc file kèm lời nhắn, bằng đúng tài khoản Zalo bạn đã quét QR.
 
 Cứ nói trong chat như thường, ví dụ “gửi ảnh này cho nhóm Kinh doanh” hay “gửi báo cáo tháng 7 cho anh Nam qua Zalo”.
 
@@ -153,10 +154,10 @@ Lệnh `naota-zalo msg send-file` trên dòng lệnh, khi không có kết nối
 `zalo_send_message` chỉ gửi chữ nên không tag được ai, mà MCP của Zalo cũng không có ghi chú, nhắc hẹn hay poll. Gói `naota.zalo` bù đúng chỗ đó bằng năm tool, bộ não nào cũng gọi được:
 
 - `zalo_group_members` (chỉ đọc): kể thành viên một nhóm (id kèm tên), hoặc tra một người theo tên.
-- `zalo_send_mention` (nguy hiểm, cần Toàn quyền): gửi tin vào nhóm và tag đúng người.
-- `zalo_create_note` (nguy hiểm, cần Toàn quyền): tạo ghi chú nhóm, ghim được.
-- `zalo_create_reminder` (nguy hiểm, cần Toàn quyền): nhắc hẹn hiện ngay trong Zalo, chọn giờ và kiểu lặp (hằng ngày, tuần, tháng).
-- `zalo_create_poll` (nguy hiểm, cần Toàn quyền): poll cho nhóm, có chọn nhiều đáp án, ẩn danh, hạn đóng.
+- `zalo_send_mention` (nguy hiểm, cần Được làm hết): gửi tin vào nhóm và tag đúng người.
+- `zalo_create_note` (nguy hiểm, cần Được làm hết): tạo ghi chú nhóm, ghim được.
+- `zalo_create_reminder` (nguy hiểm, cần Được làm hết): nhắc hẹn hiện ngay trong Zalo, chọn giờ và kiểu lặp (hằng ngày, tuần, tháng).
+- `zalo_create_poll` (nguy hiểm, cần Được làm hết): poll cho nhóm, có chọn nhiều đáp án, ẩn danh, hạn đóng.
 
 Cứ nói trong chat như thường, ví dụ “nhắn nhóm Kinh doanh tag @vuong họp lúc 9h nhé” hay “tạo poll trưa nay ăn gì trong nhóm Lớp Naota”.
 
@@ -191,13 +192,13 @@ Khi gửi tin, nên nói rõ tên hay `threadId`, nội dung, và đó là một
 
 ## Quyền của kết nối
 
-Kết nối mới mặc định để mức **Toàn quyền** để dùng được `zalo_send_message`.
+Kết nối mới mặc định để mức **Được làm hết** để dùng được `zalo_send_message`.
 
-- **Chỉ đọc**: chỉ dùng năm tool đọc.
-- **Ghi nháp**: thêm `zalo_mark_read`, vẫn chặn gửi tin.
-- **Toàn quyền**: cho gửi tin (`zalo_send_message`, `zalo_send_image`) và các tool tag người, ghi chú, nhắc hẹn, poll.
+- **Chỉ xem**: chỉ dùng năm tool đọc.
+- **Viết nháp**: thêm `zalo_mark_read`, vẫn chặn gửi tin.
+- **Được làm hết**: cho gửi tin (`zalo_send_message`, `zalo_send_image`) và các tool tag người, ghi chú, nhắc hẹn, poll.
 
-Đổi quyền trong menu của chip tài khoản ở trang **Kết nối**. Việc nền chạy ở chế độ giới hạn vẫn bị MCP Hub chặn gửi tin, dù tài khoản đang để Toàn quyền.
+Đổi quyền trong menu của chip tài khoản ở trang **Kết nối dữ liệu**. Việc nền chạy ở chế độ giới hạn vẫn bị MCP Hub chặn gửi tin, dù tài khoản đang để Được làm hết.
 
 ## Khác gì cách nối Zalo cũ
 
@@ -208,9 +209,9 @@ Vì vậy Naota không tự chuyển tin Zalo sang Telegram ở nền. Muốn xe
 ## Khi gặp lỗi
 
 - **Không hiện QR**: xem `node --version` phải từ 20 trở lên, và máy vào được npm và GitHub (`codeload.github.com`).
-- **QR hết hạn**: đóng cửa sổ kết nối rồi bấm **Kết nối** để lấy mã mới.
+- **QR hết hạn**: đóng cửa sổ kết nối rồi bấm **Nối vào** để lấy mã mới.
 - **Không thấy cuộc chat**: thử `zalo_search_threads`; cần tin cũ thì dùng `zalo_get_history` chứ đừng chỉ dùng `zalo_get_messages`.
-- **Tool gửi bị chặn**: mở menu chip tài khoản, chuyển quyền sang **Toàn quyền**.
+- **Tool gửi bị chặn**: mở menu chip tài khoản, chuyển quyền sang **Được làm hết**.
 - **Báo phiên đang được dùng ở nơi khác**: đóng Zalo Web, hoặc tiến trình `naota-zalo` (hay `zalo-agent-cli` cũ) khác đang dùng cùng tài khoản, rồi thử lại.
 - **Bot im sau khi Naota khởi động lại**: trước đây, nếu Naota tắt không êm (sập, bị dừng cứng khi cập nhật) thì tiến trình `naota-zalo` cũ vẫn sống. Máy chủ mới mở thêm một phiên, thành ra một tài khoản có hai phiên nghe. Zalo chỉ đẩy tin về một phiên nên bot đọc phiên kia và chẳng thấy gì. Nay Naota ghi lại mọi tiến trình MCP nó mở và tự dọn tiến trình sót lại từ lần chạy trước. Bản cũ hơn thì khởi động lại cả máy chủ (hoặc container) là sạch.
 - **Muốn đăng nhập lại từ đầu**: xoá connection trên dashboard, rồi kết nối và quét QR lại. Thư mục phiên của connection khác không bị ảnh hưởng.

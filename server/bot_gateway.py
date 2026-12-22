@@ -317,6 +317,25 @@ class HangLuot:
         running = self._current.get(chat)
         return bool(running) and not running.done()
 
+    # The owner's own channels hand out pairing codes instead of keeping an allow-list here, so they
+    # set a doorman: doorman(meta) is None for somebody the owner let in, otherwise the text to answer
+    # ('' to stay silent). Customer bots have none and talk to everybody.
+    doorman: Optional[Callable[[dict], Optional[str]]] = None
+
+    def _stranger_notice(self, meta: Meta) -> Optional[str]:
+        """None to go on with this message, otherwise what to tell the stranger who wrote it.
+
+        A transport asks right after its own allow-list, while it has only looked at who is writing:
+        a stranger's command, /stop, file or voice note is then never even read. When the doorman
+        itself fails (settings unreadable, say) nobody is let in and nothing is said."""
+        if self.doorman is None:
+            return None
+        try:
+            return self.doorman(dict(meta or {}))
+        except Exception as exc:  # noqa: BLE001
+            print(f'[bot doorman] {type(exc).__name__}: {exc}', file=sys.stderr)
+            return ''
+
     async def _dispatch(self, client: Any, chat: Any, text: str, meta: Meta = None) -> None:
         if text.startswith('/'):
             parts = text.split(maxsplit=1)
@@ -429,7 +448,7 @@ class HangLuot:
         unknown, else their own batch in `_queued_others`, new ones going last. None once
         QUEUE_MAX_SENDERS senders are waiting, so strangers cannot grow the queue.
 
-        Adapted from Hermes Agent (MIT, Nous Research): gateway/platforms/event.py, per-sender text batches."""
+        Each sender keeps a batch of their own, so two people writing at once never get their lines merged."""
         who = _sender(meta)
         if not who or _sender(head.get('meta')) in ('', who):
             return head

@@ -2400,7 +2400,7 @@ textarea.sug-ghosted::placeholder { color: transparent; }
     z-index: 60; height: 38px; padding-left: 12px; }
 }
 
-/* 0.64.48: background-work strip text raised from 11-13px to 14-16px so it reads on a phone. */
+/* Background-work strip text raised from 11-13px to 14-16px so it reads on a phone. */
 /* Attachment chips */
 .dinh-thanh {
   display: flex; flex-wrap: wrap; gap: var(--gap-md); max-height: 0;
@@ -4524,6 +4524,28 @@ div.bot-quyen > svg { flex: none; margin-top: 2px; }
 /* Active hours: start and end side by side so they read as one range. */
 .bot-gio-truc { display: flex; gap: var(--gap-xl); }
 .bot-gio-truc label { flex: 1; min-width: 0; }
+/* AI sentence box: the "Use the sample" button sits under it, the live check under that. */
+.cb-ai-lam { display: flex; justify-content: flex-end; margin-top: 6px; }
+.cb-ai-lam button {
+  display: inline-flex; gap: var(--gap-xs); align-items: center; padding: 4px 10px; font-size: var(--fs-xs); }
+/* Label above its box (AI sentence, policy link) instead of beside it. */
+.bot-gio-truc.cb-cot { flex-direction: column; gap: 6px; }
+.bot-gio-truc.cb-cot input, .bot-gio-truc.cb-cot textarea { width: 100%; }
+/* Built-in bot rules: one row each. An OFF rule says so in words ("Off"), not only by an empty
+   box, and the locked rule shows a lock instead of a switch. */
+.cb-luat { padding: 8px 0; border-top: 1px solid var(--border); }
+.cb-luat-dong {
+  display: flex; flex-wrap: wrap; gap: var(--gap-sm); align-items: center; font-size: var(--fs-ui); }
+.cb-luat-dong input[type="checkbox"] { flex: none; }
+.cb-luat-ten { font-weight: 600; color: var(--text); }
+.cb-luat .bot-nhac { margin-top: 2px; }
+.cb-luat.is-off .cb-luat-ten { color: var(--text3); }
+.cb-luat-tat, .cb-luat-khoa {
+  display: inline-flex; gap: var(--gap-xs); align-items: center; padding: 1px 8px;
+  font-size: var(--fs-xs); font-weight: 600; border-radius: var(--radius-round); }
+.cb-luat-tat { margin-left: 4px; color: var(--warn-ink); background: var(--warn-wash); border: 1px solid var(--warn-line); }
+.cb-luat-tat[hidden] { display: none; }
+.cb-luat-khoa { color: var(--text2); background: var(--surface-3); border: 1px solid var(--border); }
 /* Random reply delay: "[3] to [10] seconds" on one line under its label. */
 .bot-delay-hang { flex-direction: column; gap: 0; }
 .bot-delay {
@@ -5510,7 +5532,7 @@ div.bot-quyen > svg { flex: none; margin-top: 2px; }
   stroke: var(--pet-face, var(--c-orange)); stroke-width: 8;
   filter: drop-shadow(0 0 5px var(--pet-face, var(--c-orange))); }
 .thucung-rig { transform-origin: 160px 160px; }
-/* Quiet rest (pet.js, 0.418.0): the JS drawing loop stops and the eyes glance with a transition.
+/* Quiet rest (pet.js): the JS drawing loop stops and the eyes glance with a transition.
    The transition uses steps(10): changing the transform of an SVG group makes the browser relayout
    EVERY frame, measured at 17% busy versus 14% with only 10 changes per glance (each step moves
    less than 1px, so the eye sees no jumps). The ring no longer spins on a CSS animation here
@@ -6633,6 +6655,10 @@ a.hopc-mi.gh-more-conn { color: inherit; text-decoration: none; }
   display: flex; flex-direction: column; padding: 0; background: var(--c-white); border-left: none; }
 .sua-html-truoc .nt-html-frame {
   display: block; flex: 1; width: 100%; min-height: 0; background: var(--c-white); border: 0; }
+/* What an .html preview went without, above the page (html-preview.js). */
+.nt-html-note {
+  flex: none; padding: 8px 12px; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere;
+  color: #7a4a00; background: #fff6dc; border-bottom: 1px solid #f0dca6; }
 
 /* Brain picker (brain-picker.js): drawn by Naota over the hidden #graphSource, identical on every
    device. */

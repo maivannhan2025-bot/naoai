@@ -15,6 +15,8 @@ Trợ lý AI chạy trên máy bạn hoặc VPS riêng, đổi được bộ nã
 
 Phát hành bởi **[Mai Văn Nhận](https://maivannhan.com)** · phần mềm gốc NAOTA của **[Hoàng Ngọc Vương](https://vuong.ai)**
 
+NAOAI do Hoàng Ngọc Vương làm ra, AI (Claude) viết mã. Có dùng một số phần mã nguồn mở được phép dùng, ghi ở [LICENSE](LICENSE).
+
 [Hướng dẫn đầy đủ](docs/i18n/vi/README.md) · [Cài nhanh](QUICKSTART.md) · [Lên VPS](DEPLOY.md) · [Tài liệu](docs/README.md) · [English](README.en.md)
 
 </div>
@@ -45,7 +47,7 @@ Cần có Git (Windows: `winget install -e --id Git.Git`). Mở PowerShell hoặ
 | **Windows** | `git clone https://github.com/maivannhan2025-bot/naoai.git naoai; cd naoai; powershell -ExecutionPolicy Bypass -File install.ps1` |
 | **Linux / macOS** | `git clone https://github.com/maivannhan2025-bot/naoai.git naoai && cd naoai && chmod +x install.sh && ./install.sh` |
 
-Lệnh cài Python, thư viện, các bộ não CLI, rồi mở NAOAI ở `http://localhost:7777`. Có bản mới thì bấm nút **Cập nhật** trong app. Phải tải bằng `git clone` như trên: tải file ZIP vẫn chạy được nhưng **không cập nhật được**. Trên Windows, lần sau chỉ cần bấm đúp **`NAOAI.bat`**. Các bước chi tiết ở [QUICKSTART.md](QUICKSTART.md), lên VPS xem [DEPLOY.md](DEPLOY.md).
+Lệnh cài Python, thư viện, các bộ não CLI, rồi mở NAOAI ở `http://localhost:7777`. Có bản mới thì bấm nút **Có bản mới** ở đáy cột bên trái trong app. Phải tải bằng `git clone` như trên: tải file ZIP vẫn chạy được nhưng **không cập nhật được**. Trên Windows, lần sau chỉ cần bấm đúp **`NAOAI.bat`**. Các bước chi tiết ở [QUICKSTART.md](QUICKSTART.md), lên VPS xem [DEPLOY.md](DEPLOY.md).
 
 ## Bản quyền
 
